@@ -344,6 +344,81 @@ class QQ3Repository(
         return resolve(ticket, waitMillis)
     }
 
+    /**
+     * 开启空调（可指定温度与时长）。
+     *
+     * 协议字段（`/asc/v1/vc/airControl`）：
+     * - `airType="0"`、`airControlType="1"` 开 / `"0"` 关（实测值）
+     * - `temperature` 摄氏度字符串
+     * - `times` 运行分钟数字符串
+     *
+     * ⚠️ 协议未定义温度与时长范围，这里做本地兜底校验：
+     * 温度限制在 [MIN_TEMP, MAX_TEMP]，时长限制在 [MIN_MINUTES, MAX_MINUTES]，
+     * 避免把明显越界的值发给服务端。
+     *
+     * 注意：协议里**没有风量字段**，因此不提供风量设置。
+     */
+    fun turnOnAir(
+        vin: String,
+        temperature: Int,
+        minutes: Int,
+        waitMillis: Long = 30_000,
+    ): CommandOutcome {
+        val t = temperature.coerceIn(MIN_TEMP, MAX_TEMP)
+        val m = minutes.coerceIn(MIN_MINUTES, MAX_MINUTES)
+        return submitRaw(
+            vin = vin,
+            path = "/asc/v1/vc/airControl",
+            params = JSONObject()
+                .put("airType", "0")
+                .put("airControlType", "1")
+                .put("temperature", t.toString())
+                .put("times", m.toString()),
+            action = "air_on",
+            waitMillis = waitMillis,
+        )
+    }
+
+    /**
+     * 提交带自定义参数的 NTSP 控制。
+     *
+     * 与 [submit] 的区别：不经 ControlAction 枚举，参数由调用方提供。
+     * 仍保持「不自动重发、超时保留 seq」的语义。
+     */
+    private fun submitRaw(
+        vin: String,
+        path: String,
+        params: JSONObject,
+        action: String,
+        waitMillis: Long,
+    ): CommandOutcome {
+        val ticket: CommandTicket = try {
+            client.qqControlRaw(vin, action, path, params)
+        } catch (e: CheryException) {
+            val seq = e.ticket?.seq ?: ""
+            return when (e.kind) {
+                "business", "authentication", "http" ->
+                    CommandOutcome.Failed(seq, e.code, e.message ?: e.kind)
+                else -> CommandOutcome.Uncertain(seq, e.message ?: "网络结果不确定")
+            }
+        }
+        return resolve(ticket, waitMillis)
+    }
+
+    companion object {
+        /** 温度下限：多数车型空调最低 16℃ */
+        const val MIN_TEMP = 16
+
+        /** 温度上限：多数车型空调最高 30℃ */
+        const val MAX_TEMP = 30
+
+        /** 时长下限（分钟） */
+        const val MIN_MINUTES = 5
+
+        /** 时长上限（分钟）：保守取 30，避免过长无人看管 */
+        const val MAX_MINUTES = 30
+    }
+
     /** 查询既有票据的最终回执；不会重发命令。 */
     fun queryResult(ticket: CommandTicket): CommandOutcome = resolve(ticket, 0)
 

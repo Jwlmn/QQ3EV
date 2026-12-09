@@ -39,6 +39,7 @@ fun ControlPage(
     onScene: (Scene) -> Unit,
     onOpenCharge: () -> Unit,
     chargeSummary: String,
+    onOpenAir: () -> Unit,
 ) {
     Column(
         Modifier
@@ -64,6 +65,7 @@ fun ControlPage(
             busy = busy,
             enabled = true,
             onAction = onAction,
+            onOpenAir = onOpenAir,
         )
 
         SectionTitle("快捷场景")

@@ -44,6 +44,8 @@ fun ControlSection(
     busy: Boolean,
     enabled: Boolean,
     onAction: (ControlAction) -> Unit,
+    /** 点击空调按钮时进入设置页（温度/时长可选） */
+    onOpenAir: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var pending by remember { mutableStateOf<ControlAction?>(null) }
@@ -80,12 +82,11 @@ fun ControlSection(
             ControlButton(
                 // 空调开=雪花（制冷态），关=气流（可用态）。温度计留给电池温度展示。
                 icon = if (airOn) IconKind.Snowflake else IconKind.Wind,
-                label = if (airOn) "空调开" else "开空调",
+                label = if (airOn) "空调开" else "空调",
                 active = airOn,
                 enabled = enabled && !busy,
-                onClick = {
-                    trigger(if (airOn) ControlAction.AIR_OFF else ControlAction.AIR_ON)
-                },
+                // 进入设置页，由用户指定温度与时长
+                onClick = onOpenAir,
                 modifier = Modifier.weight(1f),
             )
         }

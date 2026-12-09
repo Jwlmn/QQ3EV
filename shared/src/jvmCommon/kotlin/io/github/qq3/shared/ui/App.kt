@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.cheryvehiclesdk.CheryException
+import io.github.cheryvehiclesdk.QQLoginException
 import io.github.qq3.shared.CaptchaImage
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction
@@ -54,6 +56,7 @@ import io.github.qq3.shared.ChargeSchedule
 import io.github.qq3.shared.AlertDetector
 import io.github.qq3.shared.Notifier
 import io.github.qq3.shared.ChargeSaveResult
+import io.github.qq3.shared.ui.pages.AirPage
 import io.github.qq3.shared.ui.pages.ChargePage
 import io.github.qq3.shared.ui.pages.ControlPage
 import io.github.qq3.shared.ui.pages.HomePage
@@ -78,14 +81,45 @@ private const val TOAST_DURATION_MS = 2500L
 private enum class LoginStep { PHONE, IMAGE, SMS_CODE }
 
 /**
+ * 「凭据已确定不可用」——只有这一类才允许清本地会话。
+ *
+ * 判据刻意收得很紧：只认 HTTP 401 / 本地根本没有会话（SDK 报 authentication）。
+ * QQ 通道被顶下线时返回的是 HTTP 200 + 业务码 `code != 0`，与「服务端偶发业务
+ * 错误」在协议上无法区分；凭据一旦被清，用户就要重走图片验证码 + 短信全流程。
+ * 因此业务码失败一律**不清凭据**，只把原因摆到错误页上，由用户点「重新登录」。
+ */
+internal fun isAuthFailure(e: Throwable): Boolean = when (e) {
+    is CheryException -> e.kind == "authentication"
+    else -> false
+}
+
+/** 鉴权失败的补充说明：优先用服务端原话，避免只剩一句笼统的「登录已失效」。 */
+internal fun authReason(e: Throwable): String? = when (e) {
+    is QQLoginException -> e.serverMessage.takeIf { it.isNotBlank() }
+    else -> null
+}
+
+/**
+ * 是否像是「登录态被服务端拒绝」。
+ *
+ * 只用于决定错误页把哪个按钮当主操作（重新登录 vs 重试），
+ * **不**用于清凭据——见 [isAuthFailure] 的说明。
+ */
+internal fun looksLikeSessionRejected(e: Throwable): Boolean = e is QQLoginException
+
+/**
  * 把底层异常翻译成用户能看懂的提示。
  *
  * SDK 内部用 `require(...)` 做参数校验，抛出的消息是
  * "Failed requirement." 这类无意义文本，直接展示会让人困惑。
+ * QQ 通道的异常默认文案是英文 "QQ login business error"，
+ * 必须改读 `serverMessage`，否则界面上会出现英文报错。
  */
-private fun friendlyError(e: Throwable): String {
+internal fun friendlyError(e: Throwable): String {
     val raw = e.message.orEmpty()
     return when {
+        e is QQLoginException ->
+            e.serverMessage.takeIf { it.isNotBlank() } ?: "账号请求被拒绝（${e.code}）"
         raw.contains("Failed requirement", ignoreCase = true) ->
             "输入格式不正确，请检查手机号"
         raw.contains("authentication", ignoreCase = true) ->
@@ -123,6 +157,22 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    /** 已登录但首次加载失败的原因；非空即展示错误页，等用户手动重试 */
+    var loadError by remember { mutableStateOf<String?>(null) }
+    /**
+     * 该失败是否更像「登录态被服务端拒绝」。
+     *
+     * 只影响错误页把「重新登录」还是「重试」当主操作，
+     * 不影响是否清凭据——凭据只在 HTTP 401 时才清。
+     */
+    var loadErrorNeedsLogin by remember { mutableStateOf(false) }
+    /**
+     * 登录页的常驻提示（如「登录已失效」）。
+     *
+     * 与 [message] 的浮动提示不同，它不会自动消失——用户是被动踢出来的，
+     * 必须能一直看到原因，直到开始下一次登录。
+     */
+    var loginNotice by remember { mutableStateOf<String?>(null) }
     // 浮动提示的自动消失：每次 message 变化都重置计时器
     LaunchedEffect(message) {
         if (message != null) {
@@ -150,6 +200,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
         scope.launch {
             loading = true
             message = null
+            loginNotice = null
             try {
                 val data = withContext(Dispatchers.IO) { repo.fetchImageChallenge(phone) }
                 imageData = data
@@ -173,15 +224,60 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
         }
     }
 
+    /**
+     * 清空所有与「已登录」相关的界面状态，回到手机号登录页。
+     *
+     * 退出登录与被顶下线共用同一套清理，避免两处状态漏清。
+     */
+    fun clearLocalState() {
+        loggedIn = false
+        vehicle = null
+        snapshot = null
+        carImage = null
+        chargeSchedule = null
+        tripSettings = null
+        lastTrip = null
+        lastTripDetail = null
+        tripDates = emptyList()
+        loadError = null
+        loadErrorNeedsLogin = false
+        // 主动退出登录时不该留下「登录已失效」的提示；
+        // dropSession() 在调用本方法之后才写入提示，顺序不能颠倒。
+        loginNotice = null
+        step = LoginStep.PHONE
+        phone = ""
+        imageData = null
+        imageAnswer = ""
+        smsCode = ""
+        nav = NavState()
+    }
+
+    /**
+     * 鉴权失效的统一收尾：清本地会话、回登录页。
+     *
+     * 被顶下线后服务端不会再恢复这个 token，留在原页面只会继续报错，
+     * 所以这里直接把用户送回登录页，而不是让他自己猜。
+     * [reason] 用服务端原话（如「账号已在其他设备登录」），比笼统的
+     * 「登录已失效」更能解释为什么被踢出来。
+     */
+    fun dropSession(reason: String? = null) {
+        repo.clearSession()
+        clearLocalState()
+        // 常驻在登录页，不随浮动提示一起消失
+        loginNotice = "登录已失效，请重新登录" + (reason?.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: "")
+    }
+
     fun loadVehicle() {
         scope.launch {
             loading = true
             message = null
+            loadError = null
+            loadErrorNeedsLogin = false
             try {
                 val cars = withContext(Dispatchers.IO) { repo.discoverVehicles() }
                 val car = cars.firstOrNull { it.isDefault } ?: cars.firstOrNull()
                 if (car == null) {
-                    message = "未发现车辆。授权账号需手工提供 VIN。"
+                    loadError = "未发现车辆。授权账号需手工提供 VIN。"
                 } else {
                     vehicle = car
                     loadCarImage(car.imageUrl)
@@ -191,7 +287,14 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                     }.getOrNull()
                 }
             } catch (e: Exception) {
-                message = "加载失败：${friendlyError(e)}"
+                // 只有 HTTP 401 这种「凭据确定不可用」才清会话回登录页；
+                // 其余（含 QQ 业务码失败）一律停在错误页，凭据保留，用户可重试。
+                if (isAuthFailure(e)) {
+                    dropSession(authReason(e))
+                } else {
+                    loadError = friendlyError(e)
+                    loadErrorNeedsLogin = looksLikeSessionRejected(e)
+                }
             } finally {
                 loading = false
             }
@@ -212,7 +315,8 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                     AlertDetector.diff(prev, next).forEach { notifier.notify(it) }
                 }
             } catch (e: Exception) {
-                message = "读取车况失败：${friendlyError(e)}"
+                if (isAuthFailure(e)) dropSession(authReason(e))
+                else message = "读取车况失败：${friendlyError(e)}"
             } finally {
                 loading = false
             }
@@ -309,9 +413,14 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
         return "${c.startTime} → ${c.endTime} · $days"
     }
 
-    // 首次进入已登录状态时自动加载
-    if (loggedIn && vehicle == null && !loading) {
-        loadVehicle()
+    // 首次进入已登录状态时自动加载。
+    //
+    // ⚠️ 必须放在 LaunchedEffect 里：直接写在组合体内会在失败后（loading 复位、
+    // vehicle 仍为 null）立刻再次触发，形成「请求→失败→再请求」的死循环，
+    // 表现为登录页与骨架屏高频交替闪烁，且持续打服务端。
+    // 现在每个会话只自动尝试一次，失败由错误页交给用户决定是否重试。
+    LaunchedEffect(loggedIn) {
+        if (loggedIn && vehicle == null && snapshot == null) loadVehicle()
     }
 
     Scaffold { padding ->
@@ -343,6 +452,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                             onScene = { runScene(it) },
                             onOpenCharge = { nav = nav.push(Route.Charge) },
                             chargeSummary = chargeSummary(),
+                            onOpenAir = { nav = nav.push(Route.Air) },
                         )
 
                         Route.Profile -> ProfilePage(
@@ -350,13 +460,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                             snapshot = snapshot,
                             onLogout = {
                                 repo.clearSession()
-                                loggedIn = false
-                                vehicle = null
-                                snapshot = null
-                                carImage = null
-                                step = LoginStep.PHONE
-                                phone = ""
-                                nav = NavState()
+                                clearLocalState()
                             },
                         )
 
@@ -397,6 +501,37 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                                     }
                                 }
                             },
+                        )
+
+                        Route.Air -> AirPage(
+                            airOn = snapshot!!.airOn == true,
+                            busy = busy,
+                            onBack = { nav = nav.back() },
+                            onTurnOn = { temp, mins ->
+                                val v = vehicle ?: return@AirPage
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        val outcome = withContext(Dispatchers.IO) {
+                                            repo.turnOnAir(v.vin, temp, mins)
+                                        }
+                                        message = when (outcome) {
+                                            is CommandOutcome.Success -> "空调已开启：${temp}℃ · ${mins} 分钟"
+                                            is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
+                                            is CommandOutcome.Failed -> "开启失败：${outcome.reason}"
+                                            is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"
+                                        }
+                                        if (outcome is CommandOutcome.Success) {
+                                            snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+                                        }
+                                    } catch (e: Exception) {
+                                        message = "开启失败：${friendlyError(e)}"
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                            onTurnOff = { runAction(ControlAction.AIR_OFF) },
                         )
 
                         Route.Trip -> TripPage(
@@ -465,6 +600,19 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
             Box(Modifier.fillMaxSize().padding(padding).background(QQ3Colors.Cream)) {
                 HomeSkeleton()
             }
+        } else if (loggedIn && loadError != null) {
+            // ---------- 已登录但加载失败：静态错误页，等用户决定 ----------
+            // 这里绝不能自动重试：被顶下线或服务端持续报错时会变成请求风暴。
+            LoadErrorView(
+                reason = loadError!!,
+                preferRelogin = loadErrorNeedsLogin,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                onRetry = { loadVehicle() },
+                onLogout = {
+                    repo.clearSession()
+                    clearLocalState()
+                },
+            )
         } else {
             // ---------- 登录 ----------
             Column(
@@ -477,6 +625,11 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
             ) {
                 Text("奇瑞 QQ3 EV", fontSize = 22.sp, color = QQ3Colors.Ink)
                 Spacer(Modifier.height(4.dp))
+
+                // 被顶下线/登录过期的原因常驻在这里，直到用户重新发起登录
+                loginNotice?.let {
+                    Text(it, fontSize = 13.sp, color = QQ3Colors.Danger)
+                }
 
                 run {
                     LoginSection(
@@ -511,8 +664,10 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                                 message = null
                                 try {
                                     withContext(Dispatchers.IO) { repo.loginWithSms(phone, smsCode) }
+                                    // 不在这里手动 loadVehicle：loggedIn 置 true 后
+                                    // LaunchedEffect(loggedIn) 会自动触发一次，避免重复请求
+                                    loginNotice = null
                                     loggedIn = true
-                                    loadVehicle()
                                 } catch (e: Exception) {
                                     message = "登录失败：${friendlyError(e)}"
                                 } finally {
@@ -650,5 +805,61 @@ private fun QQ3PrimaryButton(
         modifier = Modifier.fillMaxWidth().height(50.dp),
     ) {
         Text(text, fontSize = 15.sp)
+    }
+}
+
+/**
+ * 已登录但加载失败的静态错误页。
+ *
+ * 设计取舍：不做自动重试、不做定时轮询——最常见的失败原因是
+ * 「账号在别处登录被顶」，任何自动重试都只会放大服务端压力并让界面抖动。
+ * 因此只给两个明确出口：手动重试 / 重新登录。
+ *
+ * [preferRelogin] 为真时把「重新登录」提到主按钮位置：这种情况重试大概率
+ * 仍然失败，让用户少点一次无用功。注意它**不代表**已清凭据——凭据还在，
+ * 用户仍可选择重试。
+ */
+@Composable
+private fun LoadErrorView(
+    reason: String,
+    preferRelogin: Boolean,
+    onRetry: () -> Unit,
+    onLogout: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .background(QQ3Colors.Cream)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+        ) {
+            Text(
+                "暂时读不到车辆信息",
+                fontSize = 18.sp,
+                color = QQ3Colors.Ink,
+            )
+            Text(
+                reason,
+                fontSize = 13.sp,
+                color = QQ3Colors.InkSecondary,
+            )
+            Spacer(Modifier.height(QQ3Spacing.sm))
+            if (preferRelogin) {
+                QQ3PrimaryButton(text = "重新登录", enabled = true, onClick = onLogout)
+                TextButton(onClick = onRetry) {
+                    Text("重试", fontSize = 13.sp, color = QQ3Colors.QQBlue)
+                }
+            } else {
+                QQ3PrimaryButton(text = "重试", enabled = true, onClick = onRetry)
+                TextButton(onClick = onLogout) {
+                    Text("重新登录", fontSize = 13.sp, color = QQ3Colors.QQBlue)
+                }
+            }
+        }
     }
 }

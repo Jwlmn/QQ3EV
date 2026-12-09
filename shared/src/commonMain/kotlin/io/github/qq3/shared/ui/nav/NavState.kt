@@ -39,6 +39,9 @@ sealed interface Route {
 
     /** 行驶记录（二级页，从状态页进入） */
     data object Trip : Route
+
+    /** 空调设置（二级页，从控制页进入） */
+    data object Air : Route
 }
 
 /**

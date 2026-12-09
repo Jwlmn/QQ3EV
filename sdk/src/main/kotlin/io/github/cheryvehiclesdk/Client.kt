@@ -257,6 +257,22 @@ class CheryClient(config: Config,private val transport: HTTPTransport=NativeHTTP
         }
         return submitNtsp(action,"/asc/v1/vc/"+path,params,vin)
     }
+
+    /**
+     * QQ3 带自定义参数的 NTSP 控制。
+     *
+     * 用于 air_on 这类需要调用方指定温度/时长的场景。
+     * [path] 必须是 `/asc/v1/vc/` 下的已知控制路径，避免误发到任意接口。
+     * 参数只做结构校验（不含 VIN/seq/clientType，由 submitNtsp 自动补齐）。
+     */
+    @Synchronized fun qqControlRaw(vin: String, action: String, path: String, params: JSONObject): CommandTicket {
+        require(Regex("[A-HJ-NPR-Z0-9]{17}").matches(vin))
+        require(path.startsWith("/asc/v1/vc/") && path.length > "/asc/v1/vc/".length)
+        // 禁止调用方覆盖公共字段
+        require(!params.has("vin") && !params.has("seq") && !params.has("clientType"))
+        return submitNtsp(action, path, JSONObject(params.toString()), vin)
+    }
+
     @Synchronized fun qqChargeSchedule(vin: String): Any? = queryNtspVehicle(vin,"/asd/v1/vehicle/charge")
     /** Replace with one recurring HH:mm plan; weekday protocol values 1..7. */
     @Synchronized fun setQQChargeSchedule(vin: String,start: String,end: String,weekdays: List<Int>,enabled: Boolean=true,planEnabled: Boolean=true): CommandTicket {
