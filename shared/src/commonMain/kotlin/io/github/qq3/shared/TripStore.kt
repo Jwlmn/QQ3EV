@@ -18,9 +18,7 @@ package io.github.qq3.shared
  * ## 平台实现
  *
  * - Android：`android.database.sqlite.SQLiteOpenHelper`（系统内置，无额外依赖）
- * - Desktop：`org.xerial:sqlite-jdbc`
- *
- * 两者共用本文件里的 [SCHEMA] 与行映射，避免 DDL 漂移。
+ * 实现见 [io.github.qq3.shared.platform.AndroidTripStore]（系统 SQLiteOpenHelper）。
  */
 interface TripStore {
 
@@ -114,7 +112,7 @@ object GeoKey {
 }
 
 /**
- * 建表语句（Android / Desktop 共用，避免 DDL 漂移）。
+ * 建表语句（与行映射同放共享层，避免各处 DDL 漂移）。
  *
  * `trip` 用 `(vin, trip_id)` 复合主键：trip id 是服务端雪花 id，全局唯一，
  * 但按 VIN 分区能让「清除某车数据」与查询都走索引。

@@ -8,7 +8,7 @@ build/
 local.properties
 
 # ---------- 凭据 / 会话 ----------
-# macOS 端会话文件（含 accessToken / sdk_token）
+# 会话文件（含 accessToken / sdk_token）
 *.session
 session.json
 .chery-qq3/
@@ -33,5 +33,5 @@ __pycache__/
 *.iml
 .vscode/
 
-# ---------- macOS ----------
+# ---------- 系统杂项 ----------
 .DS_Store

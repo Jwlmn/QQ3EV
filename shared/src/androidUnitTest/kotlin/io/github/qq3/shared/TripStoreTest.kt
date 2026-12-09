@@ -1,12 +1,16 @@
 package io.github.qq3.shared
 
-import java.io.File
-import kotlin.test.AfterTest
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * 行程本地库测试（用真实 SQLite，临时文件）。
@@ -16,17 +20,18 @@ import kotlin.test.assertTrue
  * 2. upsert 语义——厂商修正里程/时长时必须覆盖旧值，不能留两份。
  * 3. 清除与统计——「我的」页的数字必须和实际数据一致。
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class TripStoreTest {
 
-    private val tempDir = File(System.getProperty("java.io.tmpdir"), "qq3-trip-test-${System.nanoTime()}")
-    private val store by lazy {
-        io.github.qq3.shared.platform.DesktopTripStore(File(tempDir, "trips.db"))
-    }
+    // Robolectric 提供真实的 android.database.sqlite 实现
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val store by lazy { io.github.qq3.shared.platform.AndroidTripStore(context) }
 
-    @AfterTest
+    @BeforeTest
     fun cleanup() {
-        runCatching { store.close() }
-        runCatching { tempDir.deleteRecursively() }
+        // 每个用例前清库，避免相互影响
+        runCatching { store.clearAll() }
     }
 
     private fun trip(
@@ -52,6 +57,7 @@ class TripStoreTest {
     /** 空库读取应返回空列表而不是抛异常。 */
     @Test
     fun emptyStoreReturnsEmptyList() {
+        store.clearAll()
         assertTrue(store.loadTrips("VIN1").isEmpty())
         assertNull(store.findPlaceName("116.919,38.277"))
     }

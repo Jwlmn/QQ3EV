@@ -57,7 +57,7 @@ import io.github.qq3.shared.ChargeSchedule
 import io.github.qq3.shared.AlertDetector
 import io.github.qq3.shared.Notifier
 import io.github.qq3.shared.ChargeSaveResult
-import io.github.qq3.shared.platform.PlatformBackHandler
+import androidx.activity.compose.BackHandler
 import io.github.qq3.shared.ui.pages.AirPage
 import io.github.qq3.shared.ui.pages.ChargePage
 import io.github.qq3.shared.ui.pages.ControlPage
@@ -165,22 +165,21 @@ internal fun friendlyError(e: Throwable): String {
     }
 }
 
-@Composable
 /**
- * [showBackButton]：是否在二级页顶栏显示返回按钮。
- * macOS 传 true（无系统手势，必须显式按钮）；Android 传 false
- * （边缘内滑手势走 [io.github.qq3.shared.platform.PlatformBackHandler]）。
+ * 应用根组合。
+ *
+ * 二级页顶栏不显示返回按钮：用系统边缘内滑手势返回，显式按钮多余且占空间。
  */
+@Composable
 fun App(
     repo: QQ3Repository,
     notifier: Notifier? = null,
-    showBackButton: Boolean = true,
     amapKey: String = "",
     amapSecurityJsCode: String = "",
     amapRestKey: String = "",
 ) {
     QQ3Theme {
-        AppContent(repo, notifier, showBackButton, amapKey, amapSecurityJsCode, amapRestKey)
+        AppContent(repo, notifier, amapKey, amapSecurityJsCode, amapRestKey)
     }
 }
 
@@ -188,7 +187,6 @@ fun App(
 private fun AppContent(
     repo: QQ3Repository,
     notifier: Notifier?,
-    showBackButton: Boolean,
     amapKey: String,
     amapSecurityJsCode: String,
     amapRestKey: String,
@@ -517,8 +515,8 @@ private fun AppContent(
         if (loggedIn && vehicle == null && snapshot == null) loadVehicle()
     }
 
-    // 系统返回桥：Android 二级页拦截边缘内滑回 Tab 根页；桌面 no-op。
-    PlatformBackHandler(enabled = nav.isSecondary) { nav = nav.back() }
+    // 系统返回：二级页拦截边缘内滑回 Tab 根页；非二级页交给系统退出应用。
+    BackHandler(enabled = nav.isSecondary) { nav = nav.back() }
 
     Scaffold { padding ->
         if (loggedIn && vehicle != null && snapshot != null) {
@@ -596,7 +594,7 @@ private fun AppContent(
                         Route.Charge -> ChargePage(
                             current = chargeSchedule,
                             busy = busy,
-                            showBack = showBackButton,
+                            showBack = false,
                             onBack = { nav = nav.back() },
                             onSave = { schedule ->
                                 val v = vehicle ?: return@ChargePage
@@ -636,7 +634,7 @@ private fun AppContent(
                         Route.Air -> AirPage(
                             airOn = snapshot!!.airOn == true,
                             busy = busy,
-                            showBack = showBackButton,
+                            showBack = false,
                             onBack = { nav = nav.back() },
                             onTurnOn = { mode, temp, mins ->
                                 val v = vehicle ?: return@AirPage
@@ -708,7 +706,7 @@ private fun AppContent(
                                     endName = placeNames["${entry.id}:end"],
                                     amapKey = amapKey,
                                     amapSecurityJsCode = amapSecurityJsCode,
-                                    showBack = showBackButton,
+                                    showBack = false,
                                     onBack = { nav = nav.back() },
                                 )
                             }

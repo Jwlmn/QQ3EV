@@ -1,7 +1,7 @@
 package io.github.qq3.shared.platform
 
 /**
- * 高德轨迹地图 HTML 模板（Android/Desktop 共用内容，各自 actual 提供）。
+ * 高德轨迹地图 HTML 模板。
  *
  * 结构：
  * 1. `window._AMapSecurityConfig` 必须在 loader.js 之前声明（2021-12 后 key 必配安全密钥）。

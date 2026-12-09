@@ -12,7 +12,7 @@ import org.json.JSONObject
 /**
  * 凭据存储抽象。
  *
- * 平台各自实现：macOS 用 Keychain，Android 用 EncryptedSharedPreferences/Keystore。
+ * 实现见 `KeystoreSessionStore`（AES-GCM + Android Keystore）。
  * 绝不把会话写进普通文件或日志。
  */
 interface SessionStore {

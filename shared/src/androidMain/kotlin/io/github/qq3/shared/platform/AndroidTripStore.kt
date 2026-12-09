@@ -14,8 +14,7 @@ import io.github.qq3.shared.TripStoreStats
  * Android 端行程本地库。
  *
  * 用系统内置的 `SQLiteOpenHelper`，不引第三方依赖。
- * 表结构与行映射来自共享的 [TripSchema] / [TripRowCodec]，
- * 与 Desktop 实现保持完全一致。
+ * 表结构与行映射来自共享的 [TripSchema] / [TripRowCodec]。
  *
  * 所有方法都可能被 IO 线程并发调用，故统一 `synchronized`：
  * SQLite 本身支持并发，但这里的「先查再写」逻辑需要串行。

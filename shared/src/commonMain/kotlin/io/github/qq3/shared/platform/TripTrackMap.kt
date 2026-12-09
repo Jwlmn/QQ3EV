@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
  *
  * 双端各自内嵌 WebView 渲染高德 JS API 2.0（Web 端 key，见 secrets.properties）：
  * - Android：系统 WebView，加载内联 HTML。
- * - Desktop：KCEF（首次运行自动下载 Chromium 组件），加载内联 HTML。
+ * - 具体实现见各平台 actual。
  *
  * [amapKey] / [securityJsCode] 来自本地 secrets.properties，由各端入口注入，
  * 不进 git、不硬编码。轨迹坐标通过 evaluateJavaScript 注入页面。

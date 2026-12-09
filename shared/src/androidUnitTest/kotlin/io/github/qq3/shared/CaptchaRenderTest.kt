@@ -3,6 +3,10 @@ package io.github.qq3.shared
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import org.jetbrains.compose.resources.decodeToImageBitmap
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * 端到端渲染验证：data URL → 字节 → ImageBitmap。
@@ -10,6 +14,10 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
  * 使用 /tmp/cap_raw.txt 中的真实服务端返回（若存在），
  * 验证 Compose 能真正解码出图片，而不只是字节数组正确。
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+// 用真实 Skia 图形栈解码，否则 BitmapFactory 是空实现
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CaptchaRenderTest {
 
     @Test

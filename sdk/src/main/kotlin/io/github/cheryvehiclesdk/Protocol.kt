@@ -14,8 +14,8 @@ class Config(val values: JSONObject) {
     fun get(key: String): String = values.getString(key)
     companion object {
         /**
-         * JVM/desktop entry point: reads the bundled protocol JSON from the classpath
-         * instead of Android assets, so the same SDK sources build for both targets.
+         * 从 classpath 读取内置的协议 JSON（不打进 Android assets，
+         * 便于单元测试直接引用同一份配置）。
          */
         fun bundled(): Config {
             fun read(name: String): String = Config::class.java.getResourceAsStream("/$name")

@@ -1,4 +1,4 @@
-// 纯 JVM 库：desktop 与 android 共用同一份源码。
+// 纯 JVM 库：Android 端通过 compileOnly 引用 org.json。
 // 注意 org.json 在 Android 上由平台提供，故用 compileOnly，避免 APK 内重复类。
 plugins {
     kotlin("jvm")

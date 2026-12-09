@@ -1,6 +1,6 @@
 # QQ3EV · 奇瑞 QQ3 EV 非官方远控客户端
 
-面向 **2026 款全新奇瑞 QQ3 EV** 的 macOS / Android 远控应用，基于
+面向 **2026 款全新奇瑞 QQ3 EV** 的 Android 远控应用，基于
 [chery-cloud-sdk](https://github.com/q10283245/chery-cloud-sdk)（MIT）的协议实现。
 
 > ⚠️ 非官方项目，与奇瑞汽车无隶属关系。仅用于**本人拥有或已获授权**的账号和车辆。
@@ -54,24 +54,22 @@
 天窗（本车无）、启动车辆（纯电车不适用）等一律不出现在界面上，
 避免造出大量禁用按钮。
 
-图标为自绘矢量（Canvas + 圆头粗线），不使用 emoji——emoji 在
-macOS / Android 渲染差异大且风格不可控。
+图标为自绘矢量（Canvas + 圆头粗线），不使用 emoji——emoji 在不同
+设备与字体下的渲染差异大且风格不可控。
 
 ## 技术栈
 
-**单一 Kotlin**，macOS 与 Android 共享业务逻辑与 UI：
+**Kotlin Multiplatform**，业务逻辑与 UI 分层组织：
 
 ```
 sdk/          纯 JVM 化的 chery-cloud-sdk（无 Android 依赖）
 shared/       KMP 共享层
   commonMain/   平台无关：车况模型、控制动作、UI 组件
-  jvmCommon/    两端共用：仓库层、主界面
-desktop/      macOS 外壳（Compose Desktop）
+  androidMain/  Android 实现：仓库层、主界面、SQLite 本地库
 androidapp/   Android 外壳（Compose + Keystore）
 ```
 
 - Kotlin 2.2.20 / Compose Multiplatform 1.9.0 / AGP 8.9.2 / Gradle 8.14.3
-- macOS 端**不需要 Xcode**
 
 ---
 
@@ -79,33 +77,29 @@ androidapp/   Android 外壳（Compose + Keystore）
 
 ### 环境要求
 
-- JDK 21（`brew install openjdk@21`）
-- Android 构建需 Android SDK（`compileSdk 36`）
+- JDK 21
+- Android SDK（`compileSdk 36`）
 
-> macOS 上 Homebrew 的 JDK 不会注册到系统 JVM 目录，直接跑 `./gradlew`
-> 会报 `Unable to locate a Java Runtime`。请使用项目自带的 `./gw` 包装器，
-> 它会自动探测 JDK。
+> 构建请使用项目自带的 `./gw` 包装器：它会自动探测 JDK，避免
+> `Unable to locate a Java Runtime`。
 
 ### 构建与运行
 
 ```bash
-# macOS：直接运行
-./gw :desktop:run
+# 构建并安装到已连接的设备
+./gw :androidapp:installDebug
 
-# macOS：打包 .app / .dmg
-./gw :desktop:createDistributable
-./gw :desktop:packageDmg
-
-# Android：构建 APK
+# 只构建 APK
 ./gw :androidapp:assembleDebug
+
+# 单元测试
+./gw :shared:testDebugUnitTest
 
 # 全量构建 + 测试
 ./gw build
 ```
 
-产物位置：
-- macOS：`desktop/build/compose/binaries/main/app/CheryQQ3.app`
-- Android：`androidapp/build/outputs/apk/debug/androidapp-debug.apk`
+产物位置：`androidapp/build/outputs/apk/debug/androidapp-debug.apk`
 
 ---
 
@@ -132,7 +126,7 @@ androidapp/   Android 外壳（Compose + Keystore）
 
 ### 安全设计
 
-- 凭据：macOS 存受限权限文件；Android 用 **AES-GCM + Keystore**
+- 凭据：**AES-GCM + Android Keystore**，绝不存明文
 - 高风险动作（解锁、全开车窗）**二次确认**
 - 控制指令**绝不自动重发**；超时/不确定保留 seq
 - 未知值显示 `—`，不猜测成 0 或"正常"

@@ -1,11 +1,10 @@
 package io.github.qq3.shared
 
 /**
- * 行程行 ↔ 领域对象映射（Android / Desktop 共用）。
+ * 行程行 ↔ 领域对象映射。
  *
- * 两个平台各自用不同的 SQLite 驱动（系统 `android.database` vs `sqlite-jdbc`），
- * 但列顺序、JSON 编解码、空值处理必须完全一致——否则同一份数据在两端行为不同。
- * 因此把「列定义」与「值编解码」都集中在这里，平台实现只负责执行 SQL。
+ * 把「列定义」与「值编解码」集中在这里，存储实现只负责执行 SQL，
+ * 保证列顺序、JSON 编解码、空值处理只有一份定义。
  */
 internal object TripRowCodec {
 

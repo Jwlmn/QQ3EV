@@ -26,7 +26,6 @@ class MainActivity : ComponentActivity() {
             App(
                 repo,
                 AndroidNotifier(this),
-                showBackButton = false,
                 amapKey = amapKey,
                 amapSecurityJsCode = amapSecurity,
                 amapRestKey = amapRest,

@@ -127,7 +127,7 @@ object AlertDetector {
 /**
  * 平台通知发送器。
  *
- * macOS 用 osascript，Android 用 NotificationManager。
+ * Android 用 NotificationManager。
  * 实现放在各平台源集，共享层只依赖这个接口。
  */
 interface Notifier {

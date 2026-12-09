@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
  * 设计原则：
  * - 全部用**圆头粗线**（StrokeCap.Round），呼应车身圆润造型
  * - 统一 24×24 画布、2.2 线宽，保证视觉重量一致
- * - 不用 emoji：emoji 在 macOS / Android 渲染差异大，且风格不可控
+ * - 不用 emoji：emoji 在不同设备与字体下渲染差异大，且风格不可控
  *
  * 所有图标都通过 [QQ3Icon] 统一入口调用，方便后续换风格。
  */
