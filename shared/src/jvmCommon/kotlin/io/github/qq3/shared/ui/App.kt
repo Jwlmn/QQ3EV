@@ -46,6 +46,9 @@ import io.github.qq3.shared.ui.nav.NavState
 import io.github.qq3.shared.ui.nav.Route
 import io.github.qq3.shared.ui.nav.Tab
 import io.github.qq3.shared.ui.components.BottomNav
+import io.github.qq3.shared.ChargeSchedule
+import io.github.qq3.shared.ChargeSaveResult
+import io.github.qq3.shared.ui.pages.ChargePage
 import io.github.qq3.shared.ui.pages.ControlPage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.ProfilePage
@@ -97,6 +100,7 @@ private fun AppContent(repo: QQ3Repository) {
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
     var vehicle by remember { mutableStateOf<Vehicle?>(null) }
     var carImage by remember { mutableStateOf<ByteArray?>(null) }
+    var chargeSchedule by remember { mutableStateOf<ChargeSchedule?>(null) }
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -156,6 +160,9 @@ private fun AppContent(repo: QQ3Repository) {
                     vehicle = car
                     loadCarImage(car.imageUrl)
                     snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(car.vin) }
+                    chargeSchedule = runCatching {
+                        withContext(Dispatchers.IO) { repo.readChargeSchedule(car.vin) }
+                    }.getOrNull()
                 }
             } catch (e: Exception) {
                 message = "加载失败：${friendlyError(e)}"
@@ -239,6 +246,15 @@ private fun AppContent(repo: QQ3Repository) {
         }
     }
 
+    /** 控制页里充电入口的一行摘要 */
+    fun chargeSummary(): String {
+        val c = chargeSchedule ?: return "未设置预约"
+        if (!c.masterEnabled) return "预约已关闭"
+        val days = if (c.weekdays.size == 7) "每天"
+        else c.weekdays.sorted().joinToString("")
+        return "${c.startTime} → ${c.endTime} · $days"
+    }
+
     // 首次进入已登录状态时自动加载
     if (loggedIn && vehicle == null && !loading) {
         loadVehicle()
@@ -270,6 +286,8 @@ private fun AppContent(repo: QQ3Repository) {
                             onBack = { nav = nav.selectTab(Tab.HOME) },
                             onAction = { runAction(it) },
                             onScene = { runScene(it) },
+                            onOpenCharge = { nav = nav.push(Route.Charge) },
+                            chargeSummary = chargeSummary(),
                         )
 
                         Route.Profile -> ProfilePage(
@@ -294,6 +312,48 @@ private fun AppContent(repo: QQ3Repository) {
                             onBack = { nav = nav.back() },
                             onAction = { runAction(it) },
                             onScene = { runScene(it) },
+                            onOpenCharge = { nav = nav.push(Route.Charge) },
+                            chargeSummary = chargeSummary(),
+                        )
+
+                        Route.Charge -> ChargePage(
+                            current = chargeSchedule,
+                            busy = busy,
+                            message = message,
+                            onBack = { nav = nav.back() },
+                            onSave = { schedule ->
+                                val v = vehicle ?: return@ChargePage
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            repo.saveChargeSchedule(v.vin, schedule)
+                                        }
+                                        message = when (result) {
+                                            is ChargeSaveResult.Success ->
+                                                "已保存：${schedule.startTime} → ${schedule.endTime}"
+                                            is ChargeSaveResult.Pending ->
+                                                "已受理但回执超时，请稍后刷新确认"
+                                            is ChargeSaveResult.Failed ->
+                                                "保存失败：${result.reason}"
+                                            is ChargeSaveResult.Uncertain ->
+                                                "结果不确定（${result.message}），请刷新确认"
+                                            is ChargeSaveResult.Rejected ->
+                                                result.reason
+                                            is ChargeSaveResult.Mismatch ->
+                                                "保存后读回不一致（预期 ${result.expected}，实际 ${result.actual}）"
+                                        }
+                                        // 无论成败都重读一次，让界面反映真实状态
+                                        chargeSchedule = runCatching {
+                                            withContext(Dispatchers.IO) { repo.readChargeSchedule(v.vin) }
+                                        }.getOrNull()
+                                    } catch (e: Exception) {
+                                        message = "保存失败：${friendlyError(e)}"
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
                         )
 
                         Route.Status -> StatusPage(

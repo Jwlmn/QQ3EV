@@ -114,10 +114,127 @@ class QQ3Repository(
         return VehicleSnapshot.fromRaw(map)
     }
 
-    /** 预约充电计划（只读）。 */
+    /** 预约充电原始响应（只读）。 */
     fun readChargePlan(vin: String): JSONObject =
         client.queryNtspVehicle(vin, "/asd/v1/vehicle/charge", JSONObject()) as? JSONObject
             ?: JSONObject()
+
+    /**
+     * 读取充电预约，解析为领域对象。
+     *
+     * 返回 null 表示服务端没有配置任何计划（不是错误）。
+     * 服务端字段为字符串（如 "22:00"、"1,2,3,4,5,6,7"），需自行转换。
+     */
+    fun readChargeSchedule(vin: String): ChargeSchedule? {
+        val raw = readChargePlan(vin)
+        val plans = raw.optJSONArray("plans") ?: return null
+        if (plans.length() == 0) return null
+        // 只取第一条：QQ3 实测只有一条计划，SDK 的设置接口也是整条替换语义
+        val plan = plans.optJSONObject(0) ?: return null
+
+        val start = plan.optString("chargeStartTime").takeIf { it.isNotBlank() } ?: return null
+        val mins = plan.optInt("chargeLongMins", -1)
+
+        // 实测：写入后服务端**可能不再返回 chargeEndTime**（只有 chargeLongMins）。
+        // 此时用 开始时间 + 时长 推算，避免误判为「无计划」。
+        val end = plan.optString("chargeEndTime").takeIf { it.isNotBlank() }
+            ?: mins.takeIf { it > 0 }?.let { formatMinutes((parseMinutes(start) ?: 0) + it) }
+            ?: return null
+
+        val days = plan.optString("weekdayArr")
+            .split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in 1..7 }
+            .toSet()
+
+        return ChargeSchedule(
+            startTime = start,
+            endTime = end,
+            weekdays = days.ifEmpty { (1..7).toSet() },
+            planEnabled = plan.optString("switchStatus") != "0",
+            masterEnabled = raw.optString("chargeSwitchStatus") != "0",
+            durationMinutes = mins.takeIf { it >= 0 },
+        )
+    }
+
+    /**
+     * 写入充电预约。
+     *
+     * 重要语义（来自 SDK 文档）：
+     * - 该接口**用传入的一条计划替换**服务端全部预约内容，不做合并。
+     * - 结束时间早于开始时间时视为次日。
+     * - 相同时间存在全天/零时长歧义，调用方必须先拒绝。
+     *
+     * 返回前会重新读取一次以确认实际生效内容——「受理」不等于「已写入」。
+     */
+    fun saveChargeSchedule(vin: String, schedule: ChargeSchedule): ChargeSaveResult {
+        val duration = chargeDurationMinutes(schedule.startTime, schedule.endTime)
+            ?: return ChargeSaveResult.Rejected("开始与结束时间不能相同")
+        if (schedule.weekdays.isEmpty()) {
+            return ChargeSaveResult.Rejected("至少选择一个重复日")
+        }
+
+        val ticket = try {
+            client.setQQChargeSchedule(
+                vin = vin,
+                start = schedule.startTime,
+                end = schedule.endTime,
+                weekdays = schedule.weekdays.sorted(),
+                enabled = schedule.masterEnabled,
+                planEnabled = schedule.planEnabled,
+            )
+        } catch (e: CheryException) {
+            return when (e.kind) {
+                "business", "authentication", "http" ->
+                    ChargeSaveResult.Failed(e.code, e.message ?: e.kind)
+                else -> ChargeSaveResult.Uncertain(e.message ?: "网络结果不确定")
+            }
+        }
+
+        // 等待回执；超时不推断失败，保留 seq 让用户自行刷新确认
+        val outcome = try {
+            val result = client.waitForCommand(ticket, 30_000, 3_000)
+            when (result.status) {
+                "success" -> ChargeSaveResult.Success(ticket.seq, duration)
+                "failed" -> ChargeSaveResult.Failed(
+                    result.result,
+                    result.message.ifBlank { "执行失败（码 ${result.result}）" },
+                )
+                else -> ChargeSaveResult.Pending(ticket.seq)
+            }
+        } catch (e: CheryException) {
+            return if (e.kind == "timeout" || e.kind == "uncertain")
+                ChargeSaveResult.Pending(ticket.seq)
+            else
+                ChargeSaveResult.Failed(e.code, e.message ?: e.kind)
+        } catch (e: Exception) {
+            return ChargeSaveResult.Uncertain(e.message ?: "未知错误")
+        }
+
+        // 成功后读回验证，确认服务端真的存了。
+        // 只比对开始时间与时长：服务端写入后可能不返回 chargeEndTime，
+        // 此时 endTime 是本地推算值，直接比对会产生假告警。
+        if (outcome is ChargeSaveResult.Success) {
+            val actual = runCatching { readChargeSchedule(vin) }.getOrNull()
+            if (actual == null) {
+                return ChargeSaveResult.Mismatch(
+                    expected = "${schedule.startTime} 起",
+                    actual = "读回为空",
+                )
+            }
+            val expectedDuration = chargeDurationMinutes(schedule.startTime, schedule.endTime)
+            if (actual.startTime != schedule.startTime ||
+                (expectedDuration != null && actual.durationMinutes != null &&
+                    actual.durationMinutes != expectedDuration)
+            ) {
+                return ChargeSaveResult.Mismatch(
+                    expected = "${schedule.startTime} 起 $expectedDuration 分",
+                    actual = "${actual.startTime} 起 ${actual.durationMinutes} 分",
+                )
+            }
+        }
+        return outcome
+    }
 
     /**
      * 车辆权限。
@@ -219,3 +336,23 @@ class QQ3Repository(
 }
 
 data class PermissionNode(val id: String, val parentId: String, val text: String)
+
+/** 充电预约保存结果。 */
+sealed interface ChargeSaveResult {
+    data class Success(val seq: String, val durationMinutes: Int) : ChargeSaveResult
+
+    /** 已受理但回执超时，结果未知 */
+    data class Pending(val seq: String) : ChargeSaveResult
+
+    /** 服务端明确拒绝 */
+    data class Failed(val code: String, val reason: String) : ChargeSaveResult
+
+    /** 网络中断，结果不确定 */
+    data class Uncertain(val message: String) : ChargeSaveResult
+
+    /** 本地参数校验不通过，未发送请求 */
+    data class Rejected(val reason: String) : ChargeSaveResult
+
+    /** 回执成功但读回内容与预期不一致 */
+    data class Mismatch(val expected: String, val actual: String) : ChargeSaveResult
+}

@@ -38,6 +38,8 @@ fun ControlPage(
     onBack: () -> Unit,
     onAction: (ControlAction) -> Unit,
     onScene: (Scene) -> Unit,
+    onOpenCharge: () -> Unit,
+    chargeSummary: String,
 ) {
     Column(
         Modifier
@@ -70,6 +72,14 @@ fun ControlPage(
             scenes = defaultScenes,
             enabled = !busy,
             onRun = onScene,
+        )
+
+        SectionTitle("充电")
+        io.github.qq3.shared.ui.components.EntryRow(
+            icon = io.github.qq3.shared.ui.components.IconKind.Plug,
+            title = "充电预约",
+            summary = chargeSummary,
+            onClick = onOpenCharge,
         )
 
         message?.let {

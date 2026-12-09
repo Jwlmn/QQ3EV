@@ -31,6 +31,9 @@ sealed interface Route {
 
     /** 完整状态页（门窗/胎压/电池温度等） */
     data object Status : Route
+
+    /** 充电预约 */
+    data object Charge : Route
 }
 
 /**
