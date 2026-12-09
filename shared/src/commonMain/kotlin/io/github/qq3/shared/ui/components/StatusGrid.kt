@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.VehicleSnapshot
@@ -76,26 +75,6 @@ fun StatusGrid(
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
             Spacer(Modifier.height(QQ3Spacing.sm))
-        }
-
-        // 电池温度单独一行（数值型，不适合网格）
-        snapshot.batteryTemperature?.let { temp ->
-            Spacer(Modifier.height(QQ3Spacing.xs))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                QQ3Icon(IconKind.Thermometer, QQ3Colors.InkSecondary, size = 16.dp)
-                Spacer(Modifier.size(6.dp))
-                Text("电池温度", fontSize = 12.sp, color = QQ3Colors.InkSecondary)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "$temp ℃",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = tempColor(temp),
-                )
-            }
         }
     }
 }
@@ -159,11 +138,4 @@ private fun tyreState(warning: Boolean?): Triple<String, Color, Color> = when (w
     true -> Triple("告警", QQ3Colors.Danger, QQ3Colors.Danger)
     false -> Triple("正常", QQ3Colors.Success, QQ3Colors.Success)
     null -> Triple("未知", QQ3Colors.Neutral, QQ3Colors.InkSecondary)
-}
-
-private fun tempColor(temp: Double): Color = when {
-    temp < 0 -> QQ3Colors.QQBlue
-    temp > 45 -> QQ3Colors.Danger
-    temp > 35 -> QQ3Colors.Warning
-    else -> QQ3Colors.Success
 }

@@ -110,15 +110,8 @@ fun HomeSkeleton(modifier: Modifier = Modifier) {
             }
         }
 
-        // 场景区
+        // 电量管理入口行（原「场景区」已随快捷场景一起移除）
         SkeletonBox(Modifier.fillMaxWidth(0.2f), height = 13.dp)
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-        ) {
-            repeat(4) {
-                SkeletonBox(Modifier.fillMaxWidth(0.22f), height = 62.dp, corner = QQ3Shapes.Chip)
-            }
-        }
+        SkeletonBox(Modifier.fillMaxWidth(), height = 62.dp, corner = QQ3Shapes.Card)
     }
 }

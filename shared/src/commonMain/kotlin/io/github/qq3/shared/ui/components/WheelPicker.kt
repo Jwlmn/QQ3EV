@@ -40,7 +40,7 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val ITEM_HEIGHT = 40.dp
+private val ITEM_HEIGHT = 36.dp
 
 /** 可见行数（奇数），中间那行即选中项 */
 private const val VISIBLE_ROWS = 3
@@ -215,9 +215,11 @@ fun TimeWheel(
 }
 
 /**
- * 星期多选：7 个圆形按钮。
+ * 星期多选：7 个紧凑按钮。
  *
  * 协议值 1..7 = 周一..周日（实测「每天」为 1,2,3,4,5,6,7）。
+ * 高度压到 32dp：电量管理页要在一屏内同时容纳电量信息与预约表单，
+ * 这里不能再占 40dp。横向 7 等分，热区仍是整块，误触风险低。
  */
 @Composable
 fun WeekdaySelector(
@@ -234,7 +236,7 @@ fun WeekdaySelector(
             Box(
                 Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(32.dp)
                     .clip(RoundedCornerShape(QQ3Shapes.Small))
                     .background(if (on) QQ3Colors.QQBlue else QQ3Colors.CreamSoft)
                     .clickable { onToggle(day.wire) },
@@ -242,7 +244,7 @@ fun WeekdaySelector(
             ) {
                 Text(
                     day.label,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (on) Color.White else QQ3Colors.InkSecondary,
                 )

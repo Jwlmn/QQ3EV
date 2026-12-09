@@ -252,7 +252,7 @@ private fun drawThermometer(d: DrawScope, c: Color, s: Stroke) {
     }
 }
 
-/** 火苗：暖车场景。内焰用实心小三角，外焰用圆润曲线。 */
+/** 火苗：暖风相关图标。内焰用实心小三角，外焰用圆润曲线。 */
 private fun drawFire(d: DrawScope, c: Color, s: Stroke) {
     with(d) {
         val outer = Path().apply {

@@ -33,9 +33,10 @@ import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
 /**
- * 车辆状态页：完整状态网格 + 明细指标。
+ * 车辆状态页：状态网格 + 车辆档案。
  *
- * 这里展示首页放不下的细节（里程、CLTC、电池温度、充电状态、坐标）。
+ * 电量、续航、电池温度与充电详情已归入「电量管理」二级页
+ * （控制 Tab → 电量管理），本页只保留开关状态与车辆档案，避免两处重复。
  */
 @Composable
 fun StatusPage(
@@ -66,40 +67,14 @@ fun StatusPage(
         SectionTitle("开关状态")
         StatusGrid(snapshot)
 
-        SectionTitle("里程与电量")
-        DetailCard {
-            DetailRow("动力电池电量", snapshot.batteryPercent?.let { "$it %" })
-            DetailRow("综合续航", snapshot.rangeKm?.let { "$it km" })
-            DetailRow("CLTC 续航", snapshot.rangeCltcKm?.let { "$it km" })
-            DetailRow("累计里程", snapshot.odometerKm?.let { "${it.toInt()} km" })
-            DetailRow("电池温度", snapshot.batteryTemperature?.let { "$it ℃" })
-        }
-
-        SectionTitle("充电")
-        DetailCard {
-            DetailRow(
-                "充电枪",
-                when (snapshot.chargeGunPlugged) {
-                    true -> "已插入"
-                    false -> "未插入"
-                    null -> null
-                },
-            )
-            DetailRow(
-                "充电状态",
-                when (snapshot.charging) {
-                    true -> "充电中"
-                    false -> "未充电"
-                    null -> null
-                },
-            )
-        }
-
+        // 电量、续航、充电枪与充电状态已归入「电量管理」页（控制 Tab 进入），
+        // 这里不再重复展示；只保留属于「车辆档案」的累计里程。
         SectionTitle("车辆")
         DetailCard {
             DetailRow("名称", vehicle.name)
             DetailRow("车型", vehicle.model)
             DetailRow("VIN", vehicle.maskedVin)
+            DetailRow("累计里程", snapshot.odometerKm?.let { "${it.toInt()} km" })
             DetailRow(
                 "在线状态",
                 when (snapshot.online) {

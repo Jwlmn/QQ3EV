@@ -41,7 +41,6 @@ import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
-import io.github.qq3.shared.ui.components.Scene
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -59,7 +58,7 @@ import io.github.qq3.shared.Notifier
 import io.github.qq3.shared.ChargeSaveResult
 import androidx.activity.compose.BackHandler
 import io.github.qq3.shared.ui.pages.AirPage
-import io.github.qq3.shared.ui.pages.ChargePage
+import io.github.qq3.shared.ui.pages.BatteryPage
 import io.github.qq3.shared.ui.pages.ControlPage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.ProfilePage
@@ -417,40 +416,6 @@ private fun AppContent(
         }
     }
 
-    /** 场景 = 顺序执行多个动作，任一失败即中止并提示。 */
-    fun runScene(scene: Scene) {
-        val v = vehicle ?: return
-        scope.launch {
-            busy = true
-            var failed: String? = null
-            for (action in scene.actions) {
-                try {
-                    val outcome = withContext(Dispatchers.IO) { repo.submit(v.vin, action) }
-                    if (outcome !is CommandOutcome.Success) {
-                        failed = "${scene.title}：${action.label} 未成功（${
-                            when (outcome) {
-                                is CommandOutcome.Failed -> friendlyControlFailure(outcome.code, outcome.reason)
-                                is CommandOutcome.Pending -> "回执超时"
-                                is CommandOutcome.Uncertain -> "结果不确定"
-                                else -> "未知"
-                            }
-                        }）"
-                        break
-                    }
-                } catch (e: Exception) {
-                    failed = "${scene.title}：${friendlyError(e)}"
-                    break
-                }
-            }
-            message = failed ?: "${scene.title}：全部完成"
-            // 无论成败都刷新一次，让界面反映真实状态
-            runCatching {
-                snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
-            }
-            busy = false
-        }
-    }
-
     /**
      * 反查起终点地名。
      *
@@ -496,13 +461,19 @@ private fun AppContent(
             }
         }
     }
-    /** 控制页里充电入口的一行摘要 */
-    fun chargeSummary(): String {
-        val c = chargeSchedule ?: return "未设置预约"
-        if (!c.masterEnabled) return "预约已关闭"
-        val days = if (c.weekdays.size == 7) "每天"
-        else c.weekdays.sorted().joinToString("")
-        return "${c.startTime} → ${c.endTime} · $days"
+    /** 控制页里电量管理入口的一行摘要：电量 · 续航 · 预约状态 */
+    fun batterySummary(): String {
+        val pct = snapshot?.batteryPercent?.let { "$it%" } ?: "电量未知"
+        val range = snapshot?.rangeKm?.let { "$it km" }
+        val plan = chargeSchedule?.let {
+            if (!it.masterEnabled) "预约已关闭"
+            else {
+                val days = if (it.weekdays.size == 7) "每天"
+                else it.weekdays.sorted().joinToString("")
+                "${it.startTime} → ${it.endTime} · $days"
+            }
+        } ?: "未设置预约"
+        return listOfNotNull(pct, range, plan).joinToString(" · ")
     }
 
     // 首次进入已登录状态时自动加载。
@@ -559,9 +530,8 @@ private fun AppContent(
                             snapshot = snapshot!!,
                             busy = busy,
                             onAction = { runAction(it) },
-                            onScene = { runScene(it) },
-                            onOpenCharge = { nav = nav.push(Route.Charge) },
-                            chargeSummary = chargeSummary(),
+                            onOpenBattery = { nav = nav.push(Route.Battery) },
+                            batterySummary = batterySummary(),
                             onOpenAir = { nav = nav.push(Route.Air) },
                         )
 
@@ -591,13 +561,14 @@ private fun AppContent(
                             },
                         )
 
-                        Route.Charge -> ChargePage(
+                        Route.Battery -> BatteryPage(
+                            snapshot = snapshot!!,
                             current = chargeSchedule,
                             busy = busy,
                             showBack = false,
                             onBack = { nav = nav.back() },
                             onSave = { schedule ->
-                                val v = vehicle ?: return@ChargePage
+                                val v = vehicle ?: return@BatteryPage
                                 scope.launch {
                                     busy = true
                                     try {
