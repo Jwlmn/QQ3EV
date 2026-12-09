@@ -126,3 +126,53 @@ class VehicleSnapshotTest {
         )
     }
 }
+
+/**
+ * 车况新鲜度计算。
+ *
+ * 这段逻辑涉及日历算术，容易出错，单独覆盖。
+ */
+class SnapshotFreshnessTest {
+
+    private fun snapshot(time: String?) = VehicleSnapshot.fromRaw(
+        mapOf("time" to time, "electricitySurplus" to "72")
+    )
+
+    @Test
+    fun computesMinutesSinceUpdate() {
+        val s = snapshot("2026-12-09 08:46:46")
+        // 同一时刻 → 0 分钟
+        val same = epochSeconds(2026, 12, 9, 8, 46, 46) * 1000
+        assertEquals(0, s.minutesSinceUpdate(same))
+        // 107 分钟后
+        val later = same + 107 * 60_000L
+        assertEquals(107, s.minutesSinceUpdate(later))
+    }
+
+    @Test
+    fun futureTimestampClampsToZero() {
+        val s = snapshot("2026-12-09 08:46:46")
+        val earlier = epochSeconds(2026, 12, 9, 8, 0, 0) * 1000
+        // 本机时间早于服务端 → 不应出现负数
+        assertEquals(0, s.minutesSinceUpdate(earlier))
+    }
+
+    @Test
+    fun invalidTimeReturnsNull() {
+        assertNull(snapshot(null).minutesSinceUpdate(System.currentTimeMillis()))
+        assertNull(snapshot("").minutesSinceUpdate(System.currentTimeMillis()))
+        assertNull(snapshot("not-a-date").minutesSinceUpdate(System.currentTimeMillis()))
+    }
+
+    @Test
+    fun epochSecondsMatchesKnownValue() {
+        // 1970-01-01 00:00:00 → 0
+        assertEquals(0L, epochSeconds(1970, 1, 1, 0, 0, 0))
+        // 2000-01-01 00:00:00 UTC → 946684800
+        assertEquals(946684800L, epochSeconds(2000, 1, 1, 0, 0, 0))
+        // 闰年 2024-02-29 → 应能正常解析
+        val leap = epochSeconds(2024, 2, 29, 0, 0, 0)
+        val next = epochSeconds(2024, 3, 1, 0, 0, 0)
+        assertEquals(86400L, next - leap, "闰年 2/29 到 3/1 应恰好一天")
+    }
+}

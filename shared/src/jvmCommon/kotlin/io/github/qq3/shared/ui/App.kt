@@ -27,15 +27,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.qq3.shared.CaptchaImage
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.ui.components.Scene
+import io.github.qq3.shared.ui.theme.QQ3Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,10 +69,18 @@ private fun friendlyError(e: Throwable): String {
 
 @Composable
 fun App(repo: QQ3Repository) {
+    QQ3Theme {
+        AppContent(repo)
+    }
+}
+
+@Composable
+private fun AppContent(repo: QQ3Repository) {
     val scope = rememberCoroutineScope()
 
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
     var vehicle by remember { mutableStateOf<Vehicle?>(null) }
+    var carImage by remember { mutableStateOf<ByteArray?>(null) }
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -83,15 +93,8 @@ fun App(repo: QQ3Repository) {
     var imageAnswer by remember { mutableStateOf("") }
     var smsCode by remember { mutableStateOf("") }
 
-    /**
-     * 取一张新的图片验证码。
-     *
-     * 注意：服务端每次调用都会生成**新图**，且绑定当前 client 的 WAF cookie，
-     * 所以「换一张」必须复用同一个 repo 实例，不能新建。
-     */
+    /** 取一张新的图片验证码。每次调用服务端都会生成新图，且绑定当前会话 cookie。 */
     fun fetchCaptcha() {
-        // 前置校验：手机号必须是 11 位数字。
-        // 之前缺这层保护，空号码会直连服务端并抛 IllegalArgumentException。
         if (phone.length != 11) {
             message = "请输入 11 位手机号"
             return
@@ -112,18 +115,12 @@ fun App(repo: QQ3Repository) {
         }
     }
 
-    fun refresh() {
-        val v = vehicle ?: return
+    fun loadCarImage(url: String?) {
+        val u = url ?: return
         scope.launch {
-            loading = true
-            message = null
-            try {
-                val s = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
-                snapshot = s
-            } catch (e: Exception) {
-                message = "读取车况失败：${e.message ?: e::class.simpleName}"
-            } finally {
-                loading = false
+            // 图片加载失败不影响主流程，静默降级为占位图
+            carImage = withContext(Dispatchers.IO) {
+                runCatching { repo.fetchImageBytes(u) }.getOrNull()
             }
         }
     }
@@ -131,6 +128,7 @@ fun App(repo: QQ3Repository) {
     fun loadVehicle() {
         scope.launch {
             loading = true
+            message = null
             try {
                 val cars = withContext(Dispatchers.IO) { repo.discoverVehicles() }
                 val car = cars.firstOrNull { it.isDefault } ?: cars.firstOrNull()
@@ -138,14 +136,88 @@ fun App(repo: QQ3Repository) {
                     message = "未发现车辆。授权账号需手工提供 VIN。"
                 } else {
                     vehicle = car
-                    val s = withContext(Dispatchers.IO) { repo.readSnapshot(car.vin) }
-                    snapshot = s
+                    loadCarImage(car.imageUrl)
+                    snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(car.vin) }
                 }
             } catch (e: Exception) {
-                message = "加载失败：${e.message ?: e::class.simpleName}"
+                message = "加载失败：${friendlyError(e)}"
             } finally {
                 loading = false
             }
+        }
+    }
+
+    fun refresh() {
+        val v = vehicle ?: return
+        scope.launch {
+            loading = true
+            message = null
+            try {
+                snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+            } catch (e: Exception) {
+                message = "读取车况失败：${friendlyError(e)}"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun runAction(action: ControlAction, onDone: (String) -> Unit = { message = it }) {
+        val v = vehicle ?: return
+        scope.launch {
+            busy = true
+            try {
+                val outcome = withContext(Dispatchers.IO) { repo.submit(v.vin, action) }
+                onDone(
+                    when (outcome) {
+                        is CommandOutcome.Success -> "${action.label}：执行成功"
+                        is CommandOutcome.Pending -> "${action.label}：已受理，回执超时（结果未知，请勿重复操作）"
+                        is CommandOutcome.Failed -> "${action.label}：失败 — ${outcome.reason}"
+                        is CommandOutcome.Uncertain -> "${action.label}：结果不确定（${outcome.message}），请稍后刷新确认"
+                    }
+                )
+                if (outcome is CommandOutcome.Success) {
+                    snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+                }
+            } catch (e: Exception) {
+                onDone("${action.label}：${friendlyError(e)}")
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** 场景 = 顺序执行多个动作，任一失败即中止并提示。 */
+    fun runScene(scene: Scene) {
+        val v = vehicle ?: return
+        scope.launch {
+            busy = true
+            var failed: String? = null
+            for (action in scene.actions) {
+                try {
+                    val outcome = withContext(Dispatchers.IO) { repo.submit(v.vin, action) }
+                    if (outcome !is CommandOutcome.Success) {
+                        failed = "${scene.title}：${action.label} 未成功（${
+                            when (outcome) {
+                                is CommandOutcome.Failed -> outcome.reason
+                                is CommandOutcome.Pending -> "回执超时"
+                                is CommandOutcome.Uncertain -> "结果不确定"
+                                else -> "未知"
+                            }
+                        }）"
+                        break
+                    }
+                } catch (e: Exception) {
+                    failed = "${scene.title}：${friendlyError(e)}"
+                    break
+                }
+            }
+            message = failed ?: "${scene.title}：全部完成"
+            // 无论成败都刷新一次，让界面反映真实状态
+            runCatching {
+                snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+            }
+            busy = false
         }
     }
 
@@ -154,166 +226,48 @@ fun App(repo: QQ3Repository) {
         loadVehicle()
     }
 
-    fun doAction(action: ControlAction) {
-        val v = vehicle ?: return
-        scope.launch {
-            busy = true
-            message = null
-            try {
-                val outcome = withContext(Dispatchers.IO) { repo.submit(v.vin, action) }
-                message = when (outcome) {
-                    is CommandOutcome.Success -> "${action.label}：执行成功"
-                    is CommandOutcome.Pending -> "${action.label}：已受理，回执超时（结果未知，请勿重复操作）"
-                    is CommandOutcome.Failed -> "${action.label}：失败 — ${outcome.reason}"
-                    is CommandOutcome.Uncertain -> "${action.label}：结果不确定（${outcome.message}），请稍后刷新车况确认"
-                }
-                // 只有明确成功才刷新；不确定时刷新反而误导
-                if (outcome is CommandOutcome.Success) {
-                    val s = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
-                    snapshot = s
-                }
-            } catch (e: Exception) {
-                message = "${action.label}：${e.message ?: e::class.simpleName}"
-            } finally {
-                busy = false
-            }
-        }
-    }
-
     Scaffold { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("奇瑞 QQ3 EV", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    vehicle?.let {
-                        Text(
-                            "${it.model ?: it.name ?: "QQ3"}  ${it.maskedVin}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                if (loggedIn) {
-                    TextButton(onClick = { refresh() }, enabled = !loading) { Text("刷新") }
-                    TextButton(onClick = {
+        if (loggedIn && vehicle != null && snapshot != null) {
+            // ---------- 主页 ----------
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                VehicleHome(
+                    vehicle = vehicle!!,
+                    snapshot = snapshot!!,
+                    carImageBytes = carImage,
+                    busy = busy,
+                    loading = loading,
+                    message = message,
+                    nowMillis = System.currentTimeMillis(),
+                    onRefresh = { refresh() },
+                    onLogout = {
                         repo.clearSession()
                         loggedIn = false
                         vehicle = null
                         snapshot = null
+                        carImage = null
                         step = LoginStep.PHONE
                         phone = ""
-                    }) { Text("退出") }
-                }
+                    },
+                    onScene = { runScene(it) },
+                    onAction = { runAction(it) },
+                )
             }
+        } else {
+            // ---------- 登录 / 加载中 ----------
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(24.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text("奇瑞 QQ3 EV", fontSize = 22.sp)
+                Spacer(Modifier.height(4.dp))
 
-            if (!loggedIn) {
-                // ---------- 登录 ----------
-                when (step) {
-                    LoginStep.PHONE -> {
-                        OutlinedTextField(
-                            value = phone,
-                            onValueChange = { phone = it.filter { c -> c.isDigit() }.take(11) },
-                            label = { Text("手机号") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Button(
-                            onClick = { fetchCaptcha() },
-                            enabled = phone.length == 11 && !loading,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("获取图片验证码") }
-                    }
-
-                    LoginStep.IMAGE -> {
-                        Text("请输入图片中的字符", fontSize = 14.sp)
-
-                        // 验证码图片本体
-                        CaptchaImageView(dataUrl = imageData)
-
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(
-                                onClick = { fetchCaptcha() },
-                                enabled = !loading,
-                            ) { Text("换一张", fontSize = 13.sp) }
-                        }
-
-                        OutlinedTextField(
-                            value = imageAnswer,
-                            onValueChange = { imageAnswer = it.take(8) },
-                            label = { Text("图片验证码") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    loading = true
-                                    message = null
-                                    try {
-                                        withContext(Dispatchers.IO) {
-                                            repo.sendSms(phone, imageAnswer)
-                                        }
-                                        step = LoginStep.SMS_CODE
-                                        message = "短信已发送"
-                                    } catch (e: Exception) {
-                                        message = "发送失败：${e.message ?: e::class.simpleName}"
-                                    } finally {
-                                        loading = false
-                                    }
-                                }
-                            },
-                            enabled = imageAnswer.isNotBlank() && !loading,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("发送短信") }
-                    }
-
-                    LoginStep.SMS_CODE -> {
-                        OutlinedTextField(
-                            value = smsCode,
-                            onValueChange = { smsCode = it.filter { c -> c.isDigit() }.take(8) },
-                            label = { Text("短信验证码") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    loading = true
-                                    message = null
-                                    try {
-                                        withContext(Dispatchers.IO) { repo.loginWithSms(phone, smsCode) }
-                                        loggedIn = true
-                                        loadVehicle()
-                                    } catch (e: Exception) {
-                                        message = "登录失败：${e.message ?: e::class.simpleName}"
-                                    } finally {
-                                        loading = false
-                                    }
-                                }
-                            },
-                            enabled = smsCode.length >= 4 && !loading,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("登录") }
-                    }
-                }
-            } else {
-                // ---------- 已登录 ----------
-                if (loading && snapshot == null) {
+                if (loggedIn && loading) {
                     Row(
-                        Modifier.fillMaxWidth().height(120.dp),
+                        Modifier.fillMaxWidth().height(160.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -321,29 +275,133 @@ fun App(repo: QQ3Repository) {
                         Spacer(Modifier.width(12.dp))
                         Text("读取车况…")
                     }
-                }
-
-                snapshot?.let {
-                    BatteryCard(it)
-                    StatusCard(it)
-                    ControlPanel(
-                        enabled = vehicle != null,
-                        busy = busy,
-                        online = it.online,
-                        onAction = { action -> doAction(action) },
+                } else {
+                    LoginSection(
+                        step = step,
+                        phone = phone,
+                        imageData = imageData,
+                        imageAnswer = imageAnswer,
+                        smsCode = smsCode,
+                        loading = loading,
+                        onPhoneChange = { phone = it },
+                        onImageAnswerChange = { imageAnswer = it },
+                        onSmsCodeChange = { smsCode = it },
+                        onFetchCaptcha = { fetchCaptcha() },
+                        onSendSms = {
+                            scope.launch {
+                                loading = true
+                                message = null
+                                try {
+                                    withContext(Dispatchers.IO) { repo.sendSms(phone, imageAnswer) }
+                                    step = LoginStep.SMS_CODE
+                                    message = "短信已发送"
+                                } catch (e: Exception) {
+                                    message = "发送失败：${friendlyError(e)}"
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        },
+                        onLogin = {
+                            scope.launch {
+                                loading = true
+                                message = null
+                                try {
+                                    withContext(Dispatchers.IO) { repo.loginWithSms(phone, smsCode) }
+                                    loggedIn = true
+                                    loadVehicle()
+                                } catch (e: Exception) {
+                                    message = "登录失败：${friendlyError(e)}"
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        },
                     )
                 }
-            }
 
-            message?.let {
-                Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-            }
+                message?.let {
+                    Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                }
 
-            Text(
-                "非官方客户端 · 仅用于本人车辆 · 控制指令不会自动重发",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(
+                    "非官方客户端 · 仅用于本人车辆 · 控制指令不会自动重发",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoginSection(
+    step: LoginStep,
+    phone: String,
+    imageData: String?,
+    imageAnswer: String,
+    smsCode: String,
+    loading: Boolean,
+    onPhoneChange: (String) -> Unit,
+    onImageAnswerChange: (String) -> Unit,
+    onSmsCodeChange: (String) -> Unit,
+    onFetchCaptcha: () -> Unit,
+    onSendSms: () -> Unit,
+    onLogin: () -> Unit,
+) {
+    when (step) {
+        LoginStep.PHONE -> {
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { onPhoneChange(it.filter { c -> c.isDigit() }.take(11)) },
+                label = { Text("手机号") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth(),
             )
+            Button(
+                onClick = onFetchCaptcha,
+                enabled = phone.length == 11 && !loading,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("获取图片验证码") }
+        }
+
+        LoginStep.IMAGE -> {
+            Text("请输入图片中的字符", fontSize = 14.sp)
+            CaptchaImageView(dataUrl = imageData)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onFetchCaptcha, enabled = !loading) {
+                    Text("换一张", fontSize = 13.sp)
+                }
+            }
+            OutlinedTextField(
+                value = imageAnswer,
+                onValueChange = { onImageAnswerChange(it.take(8)) },
+                label = { Text("图片验证码") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = onSendSms,
+                enabled = imageAnswer.isNotBlank() && !loading,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("发送短信") }
+        }
+
+        LoginStep.SMS_CODE -> {
+            OutlinedTextField(
+                value = smsCode,
+                onValueChange = { onSmsCodeChange(it.filter { c -> c.isDigit() }.take(8)) },
+                label = { Text("短信验证码") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = onLogin,
+                enabled = smsCode.length >= 4 && !loading,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("登录") }
         }
     }
 }

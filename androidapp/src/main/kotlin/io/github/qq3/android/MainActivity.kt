@@ -3,8 +3,6 @@ package io.github.qq3.android
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
 import io.github.qq3.shared.ui.App
 
 class MainActivity : ComponentActivity() {
@@ -12,9 +10,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val repo = (application as QQ3App).repo
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme()) {
-                App(repo)
-            }
+            // 主题由 App() 内部的 QQ3Theme 提供
+            App(repo)
         }
     }
 }

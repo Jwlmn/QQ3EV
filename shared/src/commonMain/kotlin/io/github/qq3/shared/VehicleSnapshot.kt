@@ -30,6 +30,10 @@ data class VehicleSnapshot(
     /** 前备箱是否关闭（QQ3 有电动前备箱） */
     val hoodClosed: Boolean?,
     val hasSunroof: Boolean,
+    /** 纬度（实测有效；仅在用户主动请求定位时展示） */
+    val latitude: Double? = null,
+    /** 经度 */
+    val longitude: Double? = null,
 ) {
     companion object {
         /** 从原始 NTSP 车况 JSON 构建；缺失字段一律置 null。 */
@@ -77,7 +81,41 @@ data class VehicleSnapshot(
                 hoodClosed = str("hood")?.let { it == "0" },
                 // 255 = 该车无天窗（实测值）
                 hasSunroof = sunroof != null && sunroof != 255,
+                // 坐标为 WGS84 量级原值，坐标系未在协议中承诺，不直接用于地图纠偏
+                latitude = valid(dbl("lat")),
+                longitude = valid(dbl("lon")),
             )
         }
     }
+
+    /** 车况新鲜度：返回分钟数；无法解析时返回 null。 */
+    fun minutesSinceUpdate(nowMillis: Long): Long? {
+        val raw = dataTime ?: return null
+        // 格式固定为 "yyyy-MM-dd HH:mm:ss"（实测）
+        val parts = raw.split(" ", "-", ":")
+        if (parts.size < 6) return null
+        val nums = parts.mapNotNull { it.toIntOrNull() }
+        if (nums.size < 6) return null
+        val ts = epochSeconds(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]) * 1000
+        val diff = nowMillis - ts
+        return if (diff < 0) 0 else diff / 60_000
+    }
+}
+
+/**
+ * 把年月日时分秒转成 Unix 秒（UTC 基准，仅用于计算相对差值）。
+ *
+ * 这里不做时区换算——只关心"距今多久"，服务端时间与本机时间同区，
+ * 直接按日历算术求差即可。
+ */
+internal fun epochSeconds(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int): Long {
+    // Howard Hinnant 的 days_from_civil 算法
+    val yy = if (mo <= 2) y - 1 else y
+    val era = (if (yy >= 0) yy else yy - 399) / 400
+    val yoe = yy - era * 400
+    val mp = (mo + 9) % 12
+    val doy = (153 * mp + 2) / 5 + d - 1
+    val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    val days = era.toLong() * 146097 + doe - 719468
+    return days * 86400 + h * 3600L + mi * 60L + s
 }

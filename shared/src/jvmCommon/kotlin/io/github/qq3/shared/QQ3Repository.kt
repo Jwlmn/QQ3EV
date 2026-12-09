@@ -125,6 +125,29 @@ class QQ3Repository(
      * 不能用 `client.permissions(vin)`——它依赖 BFF 车辆列表，QQ3 不在其中。
      * 这里直接用显式 VIN 的只读入口，参数取实测可用值。
      */
+    /**
+     * 下载车辆外观图。
+     *
+     * 官方 CDN 下发的透明 PNG，用于主页 Hero 展示。
+     * 该请求不携带任何凭据，仅按 URL 取图；失败时返回 null 由 UI 降级处理。
+     */
+    fun fetchImageBytes(url: String): ByteArray? {
+        // 只允许 https，避免明文或非法协议
+        if (!url.startsWith("https://")) return null
+        return try {
+            val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 20_000
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "GET"
+            conn.inputStream.use { it.readBytes() }
+        } catch (_: Exception) {
+            null
+        } finally {
+            // no-op：连接由 inputStream 关闭
+        }
+    }
+
     fun readPermissions(vin: String): List<PermissionNode> {
         val arr = client.queryNtspVehicle(
             vin,
@@ -193,17 +216,6 @@ class QQ3Repository(
             else -> CommandOutcome.Pending(ticket.seq)
         }
     }
-}
-
-data class Vehicle(
-    val vin: String,
-    val name: String?,
-    val model: String?,
-    val isDefault: Boolean,
-    val imageUrl: String?,
-) {
-    /** 仅显示后 4 位，避免完整 VIN 出现在 UI/日志 */
-    val maskedVin: String get() = "****${vin.takeLast(4)}"
 }
 
 data class PermissionNode(val id: String, val parentId: String, val text: String)

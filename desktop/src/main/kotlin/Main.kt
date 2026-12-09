@@ -1,8 +1,4 @@
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -49,8 +45,7 @@ fun main() = application {
         title = "奇瑞 QQ3 EV",
         state = rememberWindowState(width = 460.dp, height = 820.dp),
     ) {
-        MaterialTheme(colorScheme = lightColorScheme()) {
-            App(repo)
-        }
+        // 主题由 App() 内部的 QQ3Theme 提供
+        App(repo)
     }
 }
