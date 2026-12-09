@@ -43,6 +43,7 @@ fun StatusPage(
     snapshot: VehicleSnapshot,
     nowMillis: Long,
     onBack: () -> Unit,
+    onOpenTrip: () -> Unit,
 ) {
     Column(
         Modifier
@@ -101,6 +102,14 @@ fun StatusPage(
                 },
             )
         }
+
+        SectionTitle("记录")
+        io.github.qq3.shared.ui.components.EntryRow(
+            icon = io.github.qq3.shared.ui.components.IconKind.Location,
+            title = "行驶记录",
+            summary = "最近行程与记录日期",
+            onClick = onOpenTrip,
+        )
 
         SectionTitle("车辆")
         DetailCard {

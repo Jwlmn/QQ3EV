@@ -36,6 +36,9 @@ sealed interface Route {
 
     /** 充电预约（二级页，从控制页进入） */
     data object Charge : Route
+
+    /** 行驶记录（二级页，从状态页进入） */
+    data object Trip : Route
 }
 
 /**

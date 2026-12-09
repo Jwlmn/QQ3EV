@@ -236,6 +236,44 @@ class QQ3Repository(
         return outcome
     }
 
+    // ---------------- 行驶记录 ----------------
+
+    /** 行程记录开关状态（只读）。 */
+    fun readTripSettings(vin: String): TripSettings {
+        val raw = client.queryNtspVehicle(vin, "/asd/v1/vehicle/drive/record/state", JSONObject())
+            as? JSONObject ?: JSONObject()
+        return TripSettings.fromRaw(raw.keys().asSequence().associateWith { raw.opt(it) })
+    }
+
+    /** 有行程记录的日期列表（只读），返回降序的日期字符串。 */
+    fun readTripDates(vin: String): List<String> {
+        val raw = client.queryNtspVehicle(vin, "/asd/v1/vehicle/drive/record", JSONObject())
+            as? JSONObject ?: return emptyList()
+        val list = raw.optJSONArray("dataList") ?: return emptyList()
+        return (0 until list.length())
+            .mapNotNull { list.optJSONObject(it)?.optString("date")?.takeIf { d -> d.isNotBlank() } }
+            .sortedDescending()
+    }
+
+    /** 最近一次行程摘要（只读）。 */
+    fun readLastTrip(vin: String): TripSummary? {
+        val raw = client.queryNtspVehicle(vin, "/asd/v1/vehicle/drive/record/last", JSONObject())
+            as? JSONObject ?: return null
+        return TripSummary.fromLast(raw.keys().asSequence().associateWith { raw.opt(it) })
+    }
+
+    /**
+     * 最近一次行程详情（只读）。
+     *
+     * 返回的 TripDetail 只保留时长/距离/轨迹点数——
+     * 轨迹坐标有 250+ 个点，不在此解析，避免无谓开销。
+     */
+    fun readLastTripDetail(vin: String): TripDetail? {
+        val raw = client.queryNtspVehicle(vin, "/asd/v1/vehicle/drive/record/last/detail", JSONObject())
+            as? JSONObject ?: return null
+        return TripDetail.fromRaw(raw.keys().asSequence().associateWith { raw.opt(it) })
+    }
+
     /**
      * 车辆权限。
      *

@@ -47,11 +47,17 @@ import io.github.qq3.shared.ui.nav.Route
 import io.github.qq3.shared.ui.nav.Tab
 import io.github.qq3.shared.ui.components.BottomNav
 import io.github.qq3.shared.ChargeSchedule
+import io.github.qq3.shared.AlertDetector
+import io.github.qq3.shared.Notifier
 import io.github.qq3.shared.ChargeSaveResult
 import io.github.qq3.shared.ui.pages.ChargePage
 import io.github.qq3.shared.ui.pages.ControlPage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.ProfilePage
+import io.github.qq3.shared.TripDetail
+import io.github.qq3.shared.TripSettings
+import io.github.qq3.shared.TripSummary
+import io.github.qq3.shared.ui.pages.TripPage
 import io.github.qq3.shared.ui.pages.StatusPage
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
@@ -87,20 +93,26 @@ private fun friendlyError(e: Throwable): String {
 }
 
 @Composable
-fun App(repo: QQ3Repository) {
+fun App(repo: QQ3Repository, notifier: Notifier? = null) {
     QQ3Theme {
-        AppContent(repo)
+        AppContent(repo, notifier)
     }
 }
 
 @Composable
-private fun AppContent(repo: QQ3Repository) {
+private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
     val scope = rememberCoroutineScope()
 
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
     var vehicle by remember { mutableStateOf<Vehicle?>(null) }
     var carImage by remember { mutableStateOf<ByteArray?>(null) }
     var chargeSchedule by remember { mutableStateOf<ChargeSchedule?>(null) }
+    // 行驶记录
+    var tripSettings by remember { mutableStateOf<TripSettings?>(null) }
+    var lastTrip by remember { mutableStateOf<TripSummary?>(null) }
+    var lastTripDetail by remember { mutableStateOf<TripDetail?>(null) }
+    var tripDates by remember { mutableStateOf<List<String>>(emptyList()) }
+    var tripLoading by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -178,7 +190,13 @@ private fun AppContent(repo: QQ3Repository) {
             loading = true
             message = null
             try {
-                snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+                val prev = snapshot
+                val next = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+                snapshot = next
+                // 检测状态变化并推送通知（首次加载不会产生通知）
+                if (notifier != null) {
+                    AlertDetector.diff(prev, next).forEach { notifier.notify(it) }
+                }
             } catch (e: Exception) {
                 message = "读取车况失败：${friendlyError(e)}"
             } finally {
@@ -246,6 +264,28 @@ private fun AppContent(repo: QQ3Repository) {
         }
     }
 
+    /** 进入行驶记录页时按需加载（数据量较大，不随主刷新一起拉） */
+    fun loadTripData() {
+        val v = vehicle ?: return
+        scope.launch {
+            tripLoading = true
+            try {
+                val s2 = withContext(Dispatchers.IO) { repo.readTripSettings(v.vin) }
+                val l = withContext(Dispatchers.IO) { repo.readLastTrip(v.vin) }
+                val d = withContext(Dispatchers.IO) { repo.readLastTripDetail(v.vin) }
+                val dates = withContext(Dispatchers.IO) { repo.readTripDates(v.vin) }
+                tripSettings = s2
+                lastTrip = l
+                lastTripDetail = d
+                tripDates = dates
+            } catch (e: Exception) {
+                message = "读取行程失败：${friendlyError(e)}"
+            } finally {
+                tripLoading = false
+            }
+        }
+    }
+
     /** 控制页里充电入口的一行摘要 */
     fun chargeSummary(): String {
         val c = chargeSchedule ?: return "未设置预约"
@@ -265,6 +305,11 @@ private fun AppContent(repo: QQ3Repository) {
             // ---------- 已登录：Tab + 二级页 ----------
             Column(Modifier.fillMaxSize().padding(padding).background(QQ3Colors.Cream)) {
                 Box(Modifier.weight(1f)) {
+                    // 进入行驶记录页时按需加载
+                    androidx.compose.runtime.LaunchedEffect(nav.route) {
+                        if (nav.route == Route.Trip && tripSettings == null) loadTripData()
+                    }
+
                     when (nav.route) {
                         Route.Home -> HomePage(
                             vehicle = vehicle!!,
@@ -342,11 +387,45 @@ private fun AppContent(repo: QQ3Repository) {
                             },
                         )
 
+                        Route.Trip -> TripPage(
+                            settings = tripSettings,
+                            last = lastTrip,
+                            detail = lastTripDetail,
+                            dates = tripDates,
+                            loading = tripLoading,
+                            message = message,
+                            onBack = { nav = nav.back() },
+                            onRefresh = {
+                                val v = vehicle ?: return@TripPage
+                                scope.launch {
+                                    tripLoading = true
+                                    try {
+                                        val data = withContext(Dispatchers.IO) {
+                                            Triple(
+                                                repo.readTripSettings(v.vin),
+                                                repo.readLastTrip(v.vin),
+                                                repo.readLastTripDetail(v.vin),
+                                            )
+                                        }
+                                        tripSettings = data.first
+                                        lastTrip = data.second
+                                        lastTripDetail = data.third
+                                        tripDates = withContext(Dispatchers.IO) { repo.readTripDates(v.vin) }
+                                    } catch (e: Exception) {
+                                        message = "读取行程失败：${friendlyError(e)}"
+                                    } finally {
+                                        tripLoading = false
+                                    }
+                                }
+                            },
+                        )
+
                         Route.Status -> StatusPage(
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
                             nowMillis = System.currentTimeMillis(),
                             onBack = { nav = nav.back() },
+                            onOpenTrip = { nav = nav.push(Route.Trip) },
                         )
 
                     }

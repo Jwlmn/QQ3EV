@@ -11,7 +11,7 @@ class MainActivity : ComponentActivity() {
         val repo = (application as QQ3App).repo
         setContent {
             // 主题由 App() 内部的 QQ3Theme 提供
-            App(repo)
+            App(repo, AndroidNotifier(this))
         }
     }
 }

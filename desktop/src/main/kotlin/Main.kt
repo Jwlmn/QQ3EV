@@ -3,35 +3,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import io.github.qq3.shared.FileSessionStore
+import io.github.qq3.shared.MacNotifier
 import io.github.qq3.shared.QQ3Repository
-import io.github.qq3.shared.SessionStore
 import io.github.qq3.shared.ui.App
 import java.io.File
-
-/**
- * macOS 凭据存储：写入用户目录下的受限权限文件。
- *
- * 注意：这不是 macOS Keychain，仅用于本地自用。若要分发，
- * 应改用 Keychain（Security.framework 的 SecItemAdd/SecItemCopyMatching）。
- */
-private class FileSessionStore(private val file: File) : SessionStore {
-    override fun load(): String? =
-        if (file.exists()) runCatching { file.readText() }.getOrNull() else null
-
-    override fun save(json: String) {
-        file.parentFile?.mkdirs()
-        file.writeText(json)
-        // 仅本人可读
-        file.setReadable(false, false)
-        file.setReadable(true, true)
-        file.setWritable(false, false)
-        file.setWritable(true, true)
-    }
-
-    override fun clear() {
-        if (file.exists()) file.delete()
-    }
-}
 
 fun main() = application {
     val store = remember {
@@ -46,6 +22,6 @@ fun main() = application {
         state = rememberWindowState(width = 460.dp, height = 820.dp),
     ) {
         // 主题由 App() 内部的 QQ3Theme 提供
-        App(repo)
+        App(repo, MacNotifier())
     }
 }
