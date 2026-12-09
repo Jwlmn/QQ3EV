@@ -40,7 +40,11 @@ import io.github.qq3.shared.platform.VehicleLocationMap
  * 爱车（首页）：纯展示。
  *
  * 不承载任何操作入口——所有功能通过底部导航直达。
- * 内容：车图 + 四轮胎压状态 + 电量/续航/车锁三项概括信息 + 当前位置小地图。
+ * 内容：车图 + 四轮胎压状态 + 当前位置小地图。
+ *
+ * 电量 / 续航 / 车锁的概括板块已移除：电量与续航在「电量管理」页有更完整的
+ * 呈现（含 CLTC、电池温度、充电状态），车锁在「控制」页的锁车按钮上直接可见。
+ * 首页只保留"一眼看车"的信息，不重复罗列数字。
  */
 @Composable
 fun HomePage(
@@ -134,45 +138,6 @@ fun HomePage(
             )
         }
 
-        // ---- 三项概括信息 ----
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(QQ3Shapes.Card))
-                .background(QQ3Colors.Card)
-                .padding(vertical = QQ3Spacing.md),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            SummaryCell(
-                value = snapshot.batteryPercent?.toString() ?: "—",
-                unit = "%",
-                label = "电量",
-                valueColor = batteryColor(snapshot.batteryPercent),
-                emphasize = true,
-            )
-            CellDivider()
-            SummaryCell(
-                value = snapshot.rangeKm?.toString() ?: "—",
-                unit = "km",
-                label = "续航",
-            )
-            CellDivider()
-            SummaryCell(
-                value = when (snapshot.doorLocked) {
-                    true -> "已锁"
-                    false -> "未锁"
-                    null -> "—"
-                },
-                unit = "",
-                label = "车锁",
-                valueColor = when (snapshot.doorLocked) {
-                    true -> QQ3Colors.Success
-                    false -> QQ3Colors.Warning
-                    null -> QQ3Colors.InkSecondary
-                },
-            )
-        }
-
         // ---- 当前位置小地图 ----
         // 快照坐标缺失（定位关闭/无效哨兵）或未配置高德 key 时整卡不显示。
         val pointJson = if (snapshot.longitude != null && snapshot.latitude != null) {
@@ -232,51 +197,4 @@ fun HomePage(
 
         Spacer(Modifier.height(QQ3Spacing.xl))
     }
-}
-
-@Composable
-private fun CellDivider() {
-    Box(
-        Modifier
-            .size(width = 1.dp, height = 36.dp)
-            .background(QQ3Colors.CreamSoft),
-    )
-}
-
-@Composable
-private fun SummaryCell(
-    value: String,
-    unit: String,
-    label: String,
-    valueColor: androidx.compose.ui.graphics.Color = QQ3Colors.Ink,
-    emphasize: Boolean = false,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                value,
-                fontSize = if (emphasize) 28.sp else 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = valueColor,
-            )
-            if (unit.isNotEmpty()) {
-                Text(
-                    unit,
-                    fontSize = 11.sp,
-                    color = valueColor,
-                    modifier = Modifier.padding(bottom = 3.dp, start = 1.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 11.sp, color = QQ3Colors.InkSecondary)
-    }
-}
-
-/** 电量颜色：>50% 绿、>20% 橙、其余红；未知为灰。 */
-private fun batteryColor(percent: Int?): androidx.compose.ui.graphics.Color = when {
-    percent == null -> QQ3Colors.InkSecondary
-    percent > 50 -> QQ3Colors.BatteryHigh
-    percent > 20 -> QQ3Colors.BatteryMid
-    else -> QQ3Colors.BatteryLow
 }
