@@ -16,6 +16,7 @@ import dev.datlag.kcef.KCEF
 import io.github.qq3.shared.FileSessionStore
 import io.github.qq3.shared.MacNotifier
 import io.github.qq3.shared.QQ3Repository
+import io.github.qq3.shared.platform.DesktopTripStore
 import io.github.qq3.shared.platform.KcefState
 import io.github.qq3.shared.ui.App
 import kotlinx.coroutines.Dispatchers
@@ -41,11 +42,13 @@ private fun loadAmapSecrets(): Triple<String, String, String> {
 }
 
 fun main() = application {
-    val store = remember {
-        val dir = File(System.getProperty("user.home"), ".chery-qq3")
-        FileSessionStore(File(dir, "session.json"))
+    val dir = remember { File(System.getProperty("user.home"), ".chery-qq3") }
+    val store = remember { FileSessionStore(File(dir, "session.json")) }
+    // 行程本地库：历史行程与地名缓存落盘，避免厂商 7 天窗口过期后丢失
+    val tripStore = remember { DesktopTripStore(File(dir, "trips.db")) }
+    val repo = remember {
+        QQ3Repository(store = store, tripStore = tripStore)
     }
-    val repo = remember { QQ3Repository(store) }
     val (amapKey, amapSecurity, amapRest) = remember { loadAmapSecrets() }
 
     // KCEF 初始化：首次运行自动从 GitHub 下载 Chromium 组件到用户目录，

@@ -39,6 +39,13 @@ class AddressResolver(
      * 用户感知不到等待。
      */
     private val minIntervalMs: Long = 320,
+    /**
+     * 地名持久化缓存。为 null 时只做进程内缓存。
+     *
+     * 落库的价值：跨会话复用。用户每天通勤的起终点固定，
+     * 进程内缓存每次冷启动都会失效，落库后一年只需查几次。
+     */
+    private val placeStore: TripStore? = null,
 ) {
     /** 进程内缓存：同一坐标不重复请求（一次列表滚动可能命中几十次）。只存成功结果。 */
     private val cache = HashMap<String, String?>()
@@ -60,17 +67,33 @@ class AddressResolver(
      */
     fun resolve(point: TrackPoint?): String? {
         if (point == null || !enabled) return null
-        // 坐标按 5 位小数取整做 key（约 1m 精度，足够避免重复请求）
-        val key = "${point.lon.round5()},${point.lat.round5()}"
+
+        // key 用 3 位小数（约 110m 网格）。GPS 抖动会让同一地点每次坐标都不同，
+        // 细粒度 key 会让缓存形同虚设——实测一周 26 个起终点其实只有 3 个地点。
+        // 详见 GeoKey 的量化说明。
+        val key = GeoKey.of(point.lon, point.lat)
+
+        // 1) 进程内
         synchronized(cache) { cache[key]?.let { return it } }
 
+        // 2) 本地库（跨会话）
+        placeStore?.let { store ->
+            runCatching { store.findPlaceName(key) }.getOrNull()?.let { name ->
+                synchronized(cache) { cache[key] = name }
+                return name
+            }
+        }
+
+        // 3) 网络
         val name = runCatching { fetch(point) }.getOrNull() ?: return null
         synchronized(cache) { cache[key] = name }
+        runCatching { placeStore?.savePlaceName(key, name) }
         return name
     }
 
     private fun fetch(point: TrackPoint): String? {
-        val location = "${point.lon.round5()},${point.lat.round5()}"
+        // 查询用原始精度（高德自己会就近匹配），缓存 key 才用 3 位网格
+        val location = "${point.lon},${point.lat}"
         // radius=1000：给 POI 足够的搜索范围，再由优先级挑选，避免"附近没东西"就退化成区县名
         val url = "https://restapi.amap.com/v3/geocode/regeo" +
             "?key=${enc(restKey)}" +
@@ -166,11 +189,6 @@ class AddressResolver(
     }
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
-
-    private fun Double.round5(): String {
-        val scaled = kotlin.math.round(this * 100_000.0).toLong()
-        return "${scaled / 100_000}.${(scaled % 100_000).toString().padStart(5, '0')}"
-    }
 
     private companion object {
         /** 这些类型的地名对用户有辨识度，优先于零散商铺。 */

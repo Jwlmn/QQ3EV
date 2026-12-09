@@ -66,5 +66,13 @@ class KeystoreSessionStore(context: Context) : SessionStore {
 }
 
 class QQ3App : Application() {
-    val repo by lazy { io.github.qq3.shared.QQ3Repository(KeystoreSessionStore(this)) }
+    /** 行程本地库（SQLite）：历史行程与地名缓存落盘，避免厂商过期后丢失。 */
+    val tripStore by lazy { io.github.qq3.shared.platform.AndroidTripStore(this) }
+
+    val repo by lazy {
+        io.github.qq3.shared.QQ3Repository(
+            store = KeystoreSessionStore(this),
+            tripStore = tripStore,
+        )
+    }
 }

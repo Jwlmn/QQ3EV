@@ -39,6 +39,11 @@ interface SessionStore {
 class QQ3Repository(
     private val store: SessionStore,
     config: Config = Config.bundled(),
+    /**
+     * 行程本地库。为 null 时退化为纯在线模式（不缓存、不落盘）——
+     * 这样测试与「用户不想留痕」的场景都能显式关掉。
+     */
+    val tripStore: TripStore? = null,
 ) {
     private val client = CheryClient(config)
 
@@ -284,8 +289,38 @@ class QQ3Repository(
         }
     }
 
-    /** 最近 N 天有记录的行程，按时间倒序（最新在前）。 */
+    /**
+     * 读取行程：本地优先 + 厂商增量。
+     *
+     * 策略（[tripStore] 非空时）：
+     * 1. 先返回本地已有的全部行程——历史数据秒开，且厂商已过期的记录仍可见。
+     * 2. 再拉厂商最近 [maxDays] 天，按 trip id 合并覆盖（厂商可能修正里程/时长）。
+     * 3. 合并结果回写本地，供下次直接使用。
+     *
+     * 厂商失败不影响本地数据展示：网络异常时用户仍能看到历史行程。
+     * [tripStore] 为 null 时行为与旧实现一致（纯在线）。
+     */
     fun readRecentTrips(vin: String, maxDays: Int = 7): List<TripEntry> {
+        val local = tripStore?.loadTrips(vin).orEmpty()
+
+        val remote = runCatching { fetchRecentTripsFromServer(vin, maxDays) }
+            .getOrDefault(emptyList())
+
+        val localStore = tripStore ?: return remote
+
+        if (remote.isNotEmpty()) {
+            runCatching { localStore.saveTrips(vin, remote) }
+        }
+
+        // 合并：厂商数据优先（同 id 覆盖），本地独有的历史记录保留
+        val byId = LinkedHashMap<String, TripEntry>()
+        local.forEach { t -> t.id?.let { byId[it] = t } }
+        remote.forEach { t -> t.id?.let { byId[it] = t } }
+        return byId.values.sortedByDescending { it.startTime ?: "" }
+    }
+
+    /** 从厂商拉最近 N 天（不含本地合并逻辑）。 */
+    private fun fetchRecentTripsFromServer(vin: String, maxDays: Int): List<TripEntry> {
         val dates = readTripDates(vin).take(maxDays)
         val out = mutableListOf<TripEntry>()
         for (d in dates) {
@@ -294,6 +329,25 @@ class QQ3Repository(
         }
         return out.sortedByDescending { it.startTime ?: "" }
     }
+
+    /**
+     * 清除本地缓存（供「我的」页的清除缓存使用）。
+     *
+     * 行程与地名缓存**一起清**：地名同样是位置信息（能反推出用户常去的地方），
+     * 只清行程会在库里留下「家/公司」这类地名。UI 上承诺的是「行程与地点记录」，
+     * 实现必须一致。
+     *
+     * 地名缓存是跨 VIN 共享的，因此这里一律用 [TripStore.clearAll]；
+     * 多车场景下清一次即可，代价只是下次重新解析几个地名。
+     */
+    fun clearTripCache() {
+        val store = tripStore ?: return
+        runCatching { store.clearAll() }
+    }
+
+    /** 本地缓存统计；未启用本地库时返回 null。 */
+    fun tripCacheStats(vin: String): TripStoreStats? =
+        tripStore?.let { runCatching { it.stats(vin) }.getOrNull() }
 
     /**
      * 最近一次行程摘要（只读）。

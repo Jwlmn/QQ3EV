@@ -66,6 +66,7 @@ import io.github.qq3.shared.ui.pages.ProfilePage
 import io.github.qq3.shared.AddressResolver
 import io.github.qq3.shared.TripEntry
 import io.github.qq3.shared.TripSettings
+import io.github.qq3.shared.TripStoreStats
 import io.github.qq3.shared.ui.pages.TripDetailPage
 import io.github.qq3.shared.ui.pages.TripPage
 import io.github.qq3.shared.ui.pages.StatusPage
@@ -204,8 +205,10 @@ private fun AppContent(
     /** 行程 id → 地名。key 形如 "1182952456675524608:start" / ":end" */
     var placeNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var tripLoading by remember { mutableStateOf(false) }
+    /** 本地缓存统计（我的页展示）；null 表示未启用本地库 */
+    var cacheStats by remember { mutableStateOf<TripStoreStats?>(null) }
     /** 反向地理编码器（坐标 → 地名）；key 为空时自动禁用 */
-    val addressResolver = remember { AddressResolver(amapRestKey) }
+    val addressResolver = remember { AddressResolver(amapRestKey, placeStore = repo.tripStore) }
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -531,6 +534,15 @@ private fun AppContent(
                         if (nav.route == Route.Trip && tripSettings == null && !tripLoading) {
                             loadTripData()
                         }
+                        // 进「我的」页时刷新本地缓存统计（清除后返回能看到最新数字）
+                        if (nav.route == Route.Profile) {
+                            val v = vehicle
+                            if (v != null) {
+                                cacheStats = withContext(Dispatchers.IO) {
+                                    repo.tripCacheStats(v.vin)
+                                }
+                            }
+                        }
                     }
 
                     when (val route = nav.route) {
@@ -558,6 +570,23 @@ private fun AppContent(
                         Route.Profile -> ProfilePage(
                             vehicle = vehicle,
                             snapshot = snapshot,
+                            cacheStats = cacheStats,
+                            onClearCache = {
+                                val v = vehicle
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        repo.clearTripCache()
+                                    }
+                                    // 内存态一并清掉，避免界面仍显示已删除的行程
+                                    trips = emptyList()
+                                    placeNames = emptyMap()
+                                    tripSettings = null
+                                    cacheStats = withContext(Dispatchers.IO) {
+                                        v?.let { repo.tripCacheStats(it.vin) }
+                                    }
+                                    message = "本地缓存已清除"
+                                }
+                            },
                             onLogout = {
                                 repo.clearSession()
                                 clearLocalState()

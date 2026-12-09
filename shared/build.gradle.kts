@@ -49,6 +49,8 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 // 桌面 WebView（KCEF）：行驶记录轨迹地图
                 implementation("io.github.kevinnzou:compose-webview-multiplatform:2.0.3")
+                // 桌面端行程本地库（Android 用系统内置 SQLite，无需此依赖）
+                implementation("org.xerial:sqlite-jdbc:3.47.1.0")
             }
         }
 

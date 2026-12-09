@@ -78,7 +78,11 @@ data class TrackPoint(
  * 行程轨迹（由 last/detail 的 points 解析）。
  *
  * 解析规则：跳过缺字段/非法数值的点；少于 2 个点视为无有效轨迹。
- * 坐标属敏感位置数据，仅在内存中随页面展示，不落盘缓存。
+ *
+ * 坐标属敏感位置数据。早期实现「只在内存、不落盘」；引入本地行程库后
+ * 改为：**仅保存在本机数据库、不上传、不共享**，用户可在「我的 → 清除缓存」
+ * 一键删除。厂商 `/drive/record` 只保留最近 7 天，不落盘则历史会永久丢失。
+ * 详见 [TripStore]。
  */
 data class TripTrack(
     val points: List<TrackPoint>,

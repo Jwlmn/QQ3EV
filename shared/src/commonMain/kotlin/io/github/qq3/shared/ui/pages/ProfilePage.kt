@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.qq3.shared.TripStoreStats
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.IconKind
@@ -38,14 +39,18 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
-/** 我的：账号与车辆信息、退出登录。 */
+/** 我的：账号与车辆信息、本地缓存管理、退出登录。 */
 @Composable
 fun ProfilePage(
     vehicle: Vehicle?,
     snapshot: VehicleSnapshot?,
+    /** 行程本地缓存统计；null 表示未启用本地库 */
+    cacheStats: TripStoreStats?,
+    onClearCache: () -> Unit,
     onLogout: () -> Unit,
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -74,6 +79,27 @@ fun ProfilePage(
             )
         }
 
+        SectionTitle("本地缓存")
+        InfoCard {
+            InfoRow("行程记录", cacheStats?.let { "${it.tripCount} 条" })
+            InfoRow("地点缓存", cacheStats?.let { "${it.placeCount} 个" })
+            InfoRow(
+                "时间范围",
+                cacheStats?.let { stats ->
+                    val from = stats.earliestDay
+                    val to = stats.latestDay
+                    if (from != null && to != null) "$from ~ $to" else "暂无数据"
+                },
+            )
+        }
+        ActionCard(
+            icon = IconKind.Refresh,
+            title = "清除缓存",
+            subtitle = "删除本机保存的行程与地点记录，不影响账号",
+            onClick = { confirmClearCache = true },
+            danger = true,
+        )
+
         SectionTitle("账号")
         ActionCard(
             icon = IconKind.User,
@@ -84,6 +110,28 @@ fun ProfilePage(
         )
 
         Spacer(Modifier.height(QQ3Spacing.xl))
+    }
+
+    if (confirmClearCache) {
+        AlertDialog(
+            onDismissRequest = { confirmClearCache = false },
+            title = { Text("清除本地缓存？") },
+            text = {
+                Text(
+                    "将删除本机保存的全部行程轨迹与地点记录。" +
+                        "厂商只保留最近 7 天，清除后更早的历史将无法找回。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearCache = false
+                    onClearCache()
+                }) { Text("清除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearCache = false }) { Text("取消") }
+            },
+        )
     }
 
     if (confirmLogout) {
