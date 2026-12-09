@@ -3,6 +3,7 @@ package io.github.qq3.shared
 import io.github.cheryvehiclesdk.CheryException
 import io.github.cheryvehiclesdk.QQLoginException
 import io.github.qq3.shared.ui.authReason
+import io.github.qq3.shared.ui.friendlyControlFailure
 import io.github.qq3.shared.ui.friendlyError
 import io.github.qq3.shared.ui.isAuthFailure
 import io.github.qq3.shared.ui.looksLikeSessionRejected
@@ -70,6 +71,30 @@ class FriendlyErrorTest {
         assertFalse(isAuthFailure(CheryException("http", "503")))
         assertFalse(isAuthFailure(CheryException("protocol")))
         assertFalse(isAuthFailure(java.net.SocketTimeoutException()))
+    }
+
+    @Test
+    fun knownControlFailureCodesGetChineseHints() {
+        // 上游实测码 95/31：车辆上电时空调/车窗指令被车辆本体拒绝
+        val hint = friendlyControlFailure("95", "")
+        assertTrue(hint.contains("车辆已启动"), "95 应翻译为车辆已启动提示，实际：$hint")
+        assertTrue(hint.contains("熄火"))
+        assertEquals(friendlyControlFailure("95", ""), friendlyControlFailure("31", ""))
+    }
+
+    @Test
+    fun serverReasonTextIsPreservedForKnownCodes() {
+        // SDK 已提取到服务端内文时，译文与内文一起展示
+        val text = friendlyControlFailure("95", "车辆已启动，无法执行")
+        assertTrue(text.contains("车辆已启动"))
+        assertTrue(text.contains("服务端说明"))
+    }
+
+    @Test
+    fun unknownCodesPassServerTextThrough() {
+        // 不编造未知码的含义：有原文显示原文，没原文显示裸码
+        assertEquals("车内有钥匙，无法远控", friendlyControlFailure("12", "车内有钥匙，无法远控"))
+        assertEquals("执行失败（码 88）", friendlyControlFailure("88", ""))
     }
 
     @Test

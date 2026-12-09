@@ -41,12 +41,40 @@ class Session(var phone: String = "", var deviceId: String = UUID.randomUUID().t
 data class CommandTicket(val vin: String, val seq: String, val action: String, val accepted: Boolean = true, val platform: Int = 0)
 data class CommandResult(val status: String, val result: String = "", val reasons: JSONArray = JSONArray(), val message: String = "") {
     companion object {
+        /**
+         * 从失败回执的 reason 数组里提取人类可读的原因。
+         *
+         * 服务端元素形如 `{"code":"95","errMsg":"车辆已启动，无法执行"}`；
+         * 字段名跨车型不统一，逐个尝试常见键。优先返回**第一条带文本**的
+         * 条目——服务端可能同时给出多条 reason（如 `{"code":"1"}` 无内文 +
+         * `{"code":"95","errMsg":"车辆已启动"}`），有内文的比裸码更有价值；
+         * 全部条目都没有内文时才回退为第一条的 code。
+         * 不猜测码表语义：码到文案的映射由调用方决定。
+         */
+        internal fun extractReason(reasons: JSONArray): String {
+            var firstCode = ""
+            for (i in 0 until reasons.length()) {
+                val item = reasons.opt(i)
+                if (item is String && item.isNotBlank()) return item
+                if (item !is JSONObject) continue
+                for (key in listOf("errMsg", "msg", "message", "reason", "description")) {
+                    val text = item.optString(key).takeIf { it.isNotBlank() } ?: continue
+                    return text
+                }
+                // 记住第一条的 code，但继续找后面可能有内文的条目
+                if (firstCode.isEmpty()) {
+                    firstCode = item.optString("code").takeIf { it.isNotBlank() } ?: ""
+                }
+            }
+            return firstCode
+        }
+
         fun parse(body: Any?, ticket: CommandTicket): CommandResult {
             val content=(body as? JSONObject)?.optJSONObject("content") ?: return CommandResult("pending")
             val data=content.optJSONObject("data") ?: return CommandResult("pending")
             if(content.optString("serviceType")=="5A02" || data.optString("seq")!=ticket.seq || (content.optString("vin").isNotEmpty() && content.optString("vin")!=ticket.vin)) return CommandResult("pending")
             val result=data.optString("result")
-            if(result in listOf("1","3","4","6")) return CommandResult("failed",result,data.optJSONArray("reason") ?: JSONArray())
+            if(result in listOf("1","3","4","6")) { val reasons=data.optJSONArray("reason") ?: JSONArray(); return CommandResult("failed",result,reasons,extractReason(reasons)) }
             if(result=="5" || (result=="2" && data.optString("hasAsy")!="1")) return CommandResult("success",result)
             return CommandResult(if(result=="2") "intermediate" else "pending",result)
         }

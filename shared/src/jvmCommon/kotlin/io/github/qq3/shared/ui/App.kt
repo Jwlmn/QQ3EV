@@ -108,6 +108,34 @@ internal fun authReason(e: Throwable): String? = when (e) {
 internal fun looksLikeSessionRejected(e: Throwable): Boolean = e is QQLoginException
 
 /**
+ * 已知车控失败码的中文翻译（来自上游实测记录与社区文档）。
+ *
+ * 只做「码 → 更友好文案」的替换，不编造未知码的含义——
+ * 未知码显示服务端原文或裸码，绝不猜测成"正常"。
+ */
+private val controlFailureHints: Map<String, String> = mapOf(
+    // 车辆上电/启动状态下，锁车/车窗/空调等指令会被车辆本体拒绝
+    "95" to "车辆已启动，无法远程执行。请熄火锁车后再试",
+    "31" to "车辆已启动，无法远程执行。请熄火锁车后再试",
+    // 上游实测：车未上锁时部分指令被拒
+    "11" to "车门未上锁，无法执行该操作",
+)
+
+/** 把车控失败提示翻译得更友好；非已知码原样保留。 */
+internal fun friendlyControlFailure(code: String, reason: String): String {
+    val hint = controlFailureHints[code]
+    return when {
+        // 已知码 + 无服务端内文：用我们的固定译文
+        hint != null && reason.isBlank() -> hint
+        // 已知码 + 有内文：译文为主，服务端原话附在后面供排查
+        hint != null -> "$hint（服务端说明：$reason）"
+        // 未知码：不编造含义，有内文给内文，没内文给裸码
+        reason.isNotBlank() -> reason
+        else -> "执行失败（码 $code）"
+    }
+}
+
+/**
  * 把底层异常翻译成用户能看懂的提示。
  *
  * SDK 内部用 `require(...)` 做参数校验，抛出的消息是
@@ -347,7 +375,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                     when (outcome) {
                         is CommandOutcome.Success -> "${action.label}：执行成功"
                         is CommandOutcome.Pending -> "${action.label}：已受理，回执超时（结果未知，请勿重复操作）"
-                        is CommandOutcome.Failed -> "${action.label}：失败 — ${outcome.reason}"
+                        is CommandOutcome.Failed -> "${action.label}：失败 — ${friendlyControlFailure(outcome.code, outcome.reason)}"
                         is CommandOutcome.Uncertain -> "${action.label}：结果不确定（${outcome.message}），请稍后刷新确认"
                     }
                 )
@@ -374,7 +402,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                     if (outcome !is CommandOutcome.Success) {
                         failed = "${scene.title}：${action.label} 未成功（${
                             when (outcome) {
-                                is CommandOutcome.Failed -> outcome.reason
+                                is CommandOutcome.Failed -> friendlyControlFailure(outcome.code, outcome.reason)
                                 is CommandOutcome.Pending -> "回执超时"
                                 is CommandOutcome.Uncertain -> "结果不确定"
                                 else -> "未知"
@@ -532,7 +560,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                                         message = when (outcome) {
                                             is CommandOutcome.Success -> "空调已开启：${temp}℃ · ${mins} 分钟"
                                             is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
-                                            is CommandOutcome.Failed -> "开启失败：${outcome.reason}"
+                                            is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
                                             is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"
                                         }
                                         if (outcome is CommandOutcome.Success) {

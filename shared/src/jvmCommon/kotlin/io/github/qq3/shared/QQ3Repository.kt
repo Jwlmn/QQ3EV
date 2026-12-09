@@ -441,6 +441,8 @@ class QQ3Repository(
             "failed" -> CommandOutcome.Failed(
                 ticket.seq,
                 result.result,
+                // SDK 层已从 reason 数组提取内文（如"车辆已启动，无法执行"）；
+                // 提取不到才回退为裸码
                 result.message.ifBlank { "执行失败（码 ${result.result}）" },
             )
             else -> CommandOutcome.Pending(ticket.seq)
