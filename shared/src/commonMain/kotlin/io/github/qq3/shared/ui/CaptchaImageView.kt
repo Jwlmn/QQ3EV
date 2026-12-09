@@ -33,6 +33,8 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 fun CaptchaImageView(
     dataUrl: String?,
     modifier: Modifier = Modifier,
+    /** 图未取时的占位文案；null 走原有的「未能解析」错误态 */
+    placeholderHint: String? = null,
 ) {
     val bitmap = remember(dataUrl) {
         CaptchaImage.decode(dataUrl)?.let { bytes ->
@@ -55,6 +57,13 @@ fun CaptchaImageView(
                 modifier = Modifier.fillMaxWidth().padding(8.dp),
                 contentScale = ContentScale.Fit,
                 filterQuality = FilterQuality.None,
+            )
+        } else if (placeholderHint != null) {
+            // 单页登录的预告态：图还没取，先占住位置让用户看到完整流程
+            Text(
+                placeholderHint,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             Column(

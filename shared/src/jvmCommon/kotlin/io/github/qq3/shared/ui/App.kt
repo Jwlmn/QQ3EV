@@ -190,6 +190,18 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
     var imageData by remember { mutableStateOf<String?>(null) }
     var imageAnswer by remember { mutableStateOf("") }
     var smsCode by remember { mutableStateOf("") }
+    // 已取图的手机号：图片验证码与这个号绑定
+    var phoneOfImage by remember { mutableStateOf<String?>(null) }
+
+    /** 重新开始：解锁手机号并作废图/答案/短信码。 */
+    fun restartLogin() {
+        step = LoginStep.PHONE
+        imageData = null
+        imageAnswer = ""
+        smsCode = ""
+        phoneOfImage = null
+        message = null
+    }
 
     /** 取一张新的图片验证码。每次调用服务端都会生成新图，且绑定当前会话 cookie。 */
     fun fetchCaptcha() {
@@ -205,6 +217,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                 val data = withContext(Dispatchers.IO) { repo.fetchImageChallenge(phone) }
                 imageData = data
                 imageAnswer = ""
+                phoneOfImage = phone
                 step = LoginStep.IMAGE
             } catch (e: Exception) {
                 message = "获取验证码失败：${friendlyError(e)}"
@@ -245,6 +258,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
         // dropSession() 在调用本方法之后才写入提示，顺序不能颠倒。
         loginNotice = null
         step = LoginStep.PHONE
+        phoneOfImage = null
         phone = ""
         imageData = null
         imageAnswer = ""
@@ -639,10 +653,19 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                         imageAnswer = imageAnswer,
                         smsCode = smsCode,
                         loading = loading,
-                        onPhoneChange = { phone = it },
+                        onPhoneChange = { newValue ->
+                            phone = newValue
+                            // 防御：手机号一旦与已取图的号不一致，整条链路作废。
+                            // 正常路径手机号已锁定走不到这里；这是兜底。
+                            if (phoneOfImage != null && newValue != phoneOfImage) {
+                                restartLogin()
+                                phone = newValue
+                            }
+                        },
                         onImageAnswerChange = { imageAnswer = it },
                         onSmsCodeChange = { smsCode = it },
                         onFetchCaptcha = { fetchCaptcha() },
+                        onRestart = { restartLogin() },
                         onSendSms = {
                             scope.launch {
                                 loading = true
@@ -687,6 +710,17 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
     }
 }
 
+/**
+ * 单页登录：手机号 / 图片验证码 / 短信码三个输入都在同一页渐进出现。
+ *
+ * 协议决定了不能压成「一个按钮」：图片验证码绑定手机号（必须先有号才能取图）、
+ * 一次一图、短信只发一次不重试（图错一次就浪费一条短信）。因此最小动作序列是
+ * 三次点击：取图 → 发短信 → 登录，但全程**不切换页面**——
+ * 已完成的输入保留在原位，新输入在其下方展开，主按钮只换文案不换位置。
+ *
+ * 取图后手机号锁定（[locked]）：图与号绑定，改号必须重新取图；
+ * 要换号就点「重新开始」解锁重填。
+ */
 @Composable
 private fun LoginSection(
     step: LoginStep,
@@ -701,58 +735,91 @@ private fun LoginSection(
     onFetchCaptcha: () -> Unit,
     onSendSms: () -> Unit,
     onLogin: () -> Unit,
+    onRestart: () -> Unit,
 ) {
-    when (step) {
-        LoginStep.PHONE -> {
-            QQ3TextField(
-                value = phone,
-                onValueChange = { onPhoneChange(it.filter { c -> c.isDigit() }.take(11)) },
-                label = "手机号",
-                keyboardType = KeyboardType.Phone,
-            )
-            Spacer(Modifier.height(QQ3Spacing.sm))
-            QQ3PrimaryButton(
-                text = if (loading) "获取中…" else "获取图片验证码",
-                enabled = phone.length == 11 && !loading,
-                onClick = onFetchCaptcha,
-            )
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+        // ---- 手机号：始终可见；取图后锁定 ----
+        val phoneLocked = step != LoginStep.PHONE
+        QQ3TextField(
+            value = phone,
+            onValueChange = { onPhoneChange(it.filter { c -> c.isDigit() }.take(11)) },
+            label = if (phoneLocked) "手机号（已锁定，重新开始可修改）" else "手机号",
+            keyboardType = KeyboardType.Phone,
+            locked = phoneLocked,
+        )
 
-        LoginStep.IMAGE -> {
-            Text("请输入图片中的字符", fontSize = 14.sp, color = QQ3Colors.Ink)
-            Spacer(Modifier.height(QQ3Spacing.sm))
-            CaptchaImageView(dataUrl = imageData)
+        // ---- 图片验证码：始终占位，让用户一眼看到完整流程 ----
+        // 初始显示预告文案；取图后变成真图；填了手机号但还没取图时占位也显示
+        Text(
+            "请输入图片中的字符",
+            fontSize = 14.sp,
+            color = if (step == LoginStep.PHONE) QQ3Colors.InkSecondary else QQ3Colors.Ink,
+        )
+        CaptchaImageView(
+            dataUrl = imageData,
+            placeholderHint = when {
+                step == LoginStep.PHONE && phone.length != 11 ->
+                    "填好手机号后点下方按钮获取图片验证码"
+                step == LoginStep.PHONE ->
+                    "手机号已填好，点下方按钮获取图片验证码"
+                loading && imageData == null ->
+                    "正在获取图片验证码…"
+                else -> null
+            },
+        )
+        if (step != LoginStep.PHONE) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onFetchCaptcha, enabled = !loading) {
-                    Text("换一张", fontSize = 13.sp, color = QQ3Colors.QQBlue)
+                    Text(if (loading) "取图中…" else "换一张", fontSize = 13.sp, color = QQ3Colors.QQBlue)
                 }
             }
             QQ3TextField(
                 value = imageAnswer,
                 onValueChange = { onImageAnswerChange(it.take(8)) },
                 label = "图片验证码",
-            )
-            Spacer(Modifier.height(QQ3Spacing.sm))
-            QQ3PrimaryButton(
-                text = if (loading) "发送中…" else "发送短信",
-                enabled = imageAnswer.isNotBlank() && !loading,
-                onClick = onSendSms,
+                // 短信已发出后图片答案已完成使命，锁定避免误改造成困惑
+                locked = step == LoginStep.SMS_CODE,
             )
         }
 
-        LoginStep.SMS_CODE -> {
+        // ---- 短信验证码：发出短信才出现 ----
+        if (step == LoginStep.SMS_CODE) {
             QQ3TextField(
                 value = smsCode,
                 onValueChange = { onSmsCodeChange(it.filter { c -> c.isDigit() }.take(8)) },
                 label = "短信验证码",
                 keyboardType = KeyboardType.NumberPassword,
             )
-            Spacer(Modifier.height(QQ3Spacing.sm))
-            QQ3PrimaryButton(
+        }
+
+        // ---- 主按钮：位置固定，只换文案与启用条件 ----
+        when (step) {
+            LoginStep.PHONE -> QQ3PrimaryButton(
+                text = if (loading) "获取中…" else "获取图片验证码",
+                enabled = phone.length == 11 && !loading,
+                onClick = onFetchCaptcha,
+            )
+            LoginStep.IMAGE -> QQ3PrimaryButton(
+                text = if (loading) "发送中…" else "发送短信",
+                enabled = imageAnswer.isNotBlank() && !loading,
+                onClick = onSendSms,
+            )
+            LoginStep.SMS_CODE -> QQ3PrimaryButton(
                 text = if (loading) "登录中…" else "登录",
                 enabled = smsCode.length >= 4 && !loading,
                 onClick = onLogin,
             )
+        }
+
+        // ---- 重新开始：一旦取图就提供退路（换号/整套重来）----
+        if (step != LoginStep.PHONE) {
+            TextButton(
+                onClick = onRestart,
+                enabled = !loading,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text("重新开始", fontSize = 13.sp, color = QQ3Colors.InkSecondary)
+            }
         }
     }
 }
@@ -764,12 +831,15 @@ private fun QQ3TextField(
     onValueChange: (String) -> Unit,
     label: String,
     keyboardType: KeyboardType = KeyboardType.Text,
+    /** 取图后锁定手机号：图片验证码与手机号绑定，改号必须重新取图 */
+    locked: Boolean = false,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label, fontSize = 12.sp) },
         singleLine = true,
+        enabled = !locked,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         shape = RoundedCornerShape(QQ3Shapes.Button),
         colors = OutlinedTextFieldDefaults.colors(
@@ -777,6 +847,11 @@ private fun QQ3TextField(
             unfocusedBorderColor = QQ3Colors.Neutral.copy(alpha = 0.4f),
             focusedContainerColor = QQ3Colors.Card,
             unfocusedContainerColor = QQ3Colors.Card,
+            // 锁定态：底色与文字同时变淡，明确传达「这里不能再改了」
+            disabledContainerColor = QQ3Colors.CreamSoft,
+            disabledBorderColor = QQ3Colors.Neutral.copy(alpha = 0.2f),
+            disabledTextColor = QQ3Colors.InkSecondary,
+            disabledLabelColor = QQ3Colors.InkSecondary.copy(alpha = 0.6f),
             cursorColor = QQ3Colors.QQBlue,
             focusedLabelColor = QQ3Colors.QQBlue,
             unfocusedLabelColor = QQ3Colors.InkSecondary,
