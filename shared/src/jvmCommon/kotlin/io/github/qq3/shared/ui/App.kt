@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -213,42 +214,44 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
     var nav by remember { mutableStateOf(NavState()) }
 
     // 登录态
+    // step 只区分「还没发短信」和「短信已发可登录」两态；图片验证码
+    // 全程活在弹窗里，弹窗关闭即作废，不需要进状态机。
     var step by remember { mutableStateOf(LoginStep.PHONE) }
     var phone by remember { mutableStateOf("") }
+    var smsCode by remember { mutableStateOf("") }
+    // 图片验证码弹窗：显示中 = 用户正在填图；数据只在弹窗生命周期内有效
+    var showCaptchaDialog by remember { mutableStateOf(false) }
     var imageData by remember { mutableStateOf<String?>(null) }
     var imageAnswer by remember { mutableStateOf("") }
-    var smsCode by remember { mutableStateOf("") }
-    // 已取图的手机号：图片验证码与这个号绑定
-    var phoneOfImage by remember { mutableStateOf<String?>(null) }
+    /** 弹窗内的错误提示（图错/过期等），与主页浮动提示分开 */
+    var captchaDialogError by remember { mutableStateOf<String?>(null) }
 
-    /** 重新开始：解锁手机号并作废图/答案/短信码。 */
-    fun restartLogin() {
-        step = LoginStep.PHONE
+    /** 关闭弹窗并作废图片状态。图一次一图，作废无损失。 */
+    fun closeCaptchaDialog() {
+        showCaptchaDialog = false
         imageData = null
         imageAnswer = ""
-        smsCode = ""
-        phoneOfImage = null
-        message = null
+        captchaDialogError = null
     }
 
-    /** 取一张新的图片验证码。每次调用服务端都会生成新图，且绑定当前会话 cookie。 */
+    /**
+     * 取一张新的图片验证码（弹窗打开时调用，含「换一张」）。
+     * 每次调用服务端都会生成新图，且绑定当前会话 cookie。
+     */
     fun fetchCaptcha() {
         if (phone.length != 11) {
-            message = "请输入 11 位手机号"
+            captchaDialogError = "请输入 11 位手机号"
             return
         }
         scope.launch {
             loading = true
-            message = null
+            captchaDialogError = null
             loginNotice = null
             try {
-                val data = withContext(Dispatchers.IO) { repo.fetchImageChallenge(phone) }
-                imageData = data
+                imageData = withContext(Dispatchers.IO) { repo.fetchImageChallenge(phone) }
                 imageAnswer = ""
-                phoneOfImage = phone
-                step = LoginStep.IMAGE
             } catch (e: Exception) {
-                message = "获取验证码失败：${friendlyError(e)}"
+                captchaDialogError = "获取验证码失败：${friendlyError(e)}"
             } finally {
                 loading = false
             }
@@ -286,7 +289,8 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
         // dropSession() 在调用本方法之后才写入提示，顺序不能颠倒。
         loginNotice = null
         step = LoginStep.PHONE
-        phoneOfImage = null
+        showCaptchaDialog = false
+        captchaDialogError = null
         phone = ""
         imageData = null
         imageAnswer = ""
@@ -673,183 +677,221 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                     Text(it, fontSize = 13.sp, color = QQ3Colors.Danger)
                 }
 
-                run {
-                    LoginSection(
-                        step = step,
-                        phone = phone,
-                        imageData = imageData,
-                        imageAnswer = imageAnswer,
-                        smsCode = smsCode,
-                        loading = loading,
-                        onPhoneChange = { newValue ->
-                            phone = newValue
-                            // 防御：手机号一旦与已取图的号不一致，整条链路作废。
-                            // 正常路径手机号已锁定走不到这里；这是兜底。
-                            if (phoneOfImage != null && newValue != phoneOfImage) {
-                                restartLogin()
-                                phone = newValue
+                LoginSection(
+                    smsSent = step == LoginStep.SMS_CODE,
+                    phone = phone,
+                    smsCode = smsCode,
+                    loading = loading,
+                    onPhoneChange = { phone = it },
+                    onSmsCodeChange = { smsCode = it },
+                    // 点「获取验证码」：校验手机号后开弹窗并自动取图
+                    onRequestCaptcha = {
+                        if (phone.length != 11) {
+                            message = "请输入 11 位手机号"
+                        } else {
+                            showCaptchaDialog = true
+                            fetchCaptcha()
+                        }
+                    },
+                    onLogin = {
+                        scope.launch {
+                            loading = true
+                            message = null
+                            try {
+                                withContext(Dispatchers.IO) { repo.loginWithSms(phone, smsCode) }
+                                // 不在这里手动 loadVehicle：loggedIn 置 true 后
+                                // LaunchedEffect(loggedIn) 会自动触发一次，避免重复请求
+                                loginNotice = null
+                                loggedIn = true
+                            } catch (e: Exception) {
+                                message = "登录失败：${friendlyError(e)}"
+                            } finally {
+                                loading = false
                             }
-                        },
-                        onImageAnswerChange = { imageAnswer = it },
-                        onSmsCodeChange = { smsCode = it },
-                        onFetchCaptcha = { fetchCaptcha() },
-                        onRestart = { restartLogin() },
-                        onSendSms = {
-                            scope.launch {
-                                loading = true
-                                message = null
-                                try {
-                                    withContext(Dispatchers.IO) { repo.sendSms(phone, imageAnswer) }
-                                    step = LoginStep.SMS_CODE
-                                    message = "短信已发送"
-                                } catch (e: Exception) {
-                                    message = "发送失败：${friendlyError(e)}"
-                                } finally {
-                                    loading = false
-                                }
-                            }
-                        },
-                        onLogin = {
-                            scope.launch {
-                                loading = true
-                                message = null
-                                try {
-                                    withContext(Dispatchers.IO) { repo.loginWithSms(phone, smsCode) }
-                                    // 不在这里手动 loadVehicle：loggedIn 置 true 后
-                                    // LaunchedEffect(loggedIn) 会自动触发一次，避免重复请求
-                                    loginNotice = null
-                                    loggedIn = true
-                                } catch (e: Exception) {
-                                    message = "登录失败：${friendlyError(e)}"
-                                } finally {
-                                    loading = false
-                                }
-                            }
-                        },
-                    )
-                }
+                        }
+                    },
+                )
 
                 message?.let {
                     Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                 }
 
             }
+
+            // ---------- 图片验证码弹窗 ----------
+            // 确认按钮 = 提交图片答案并发短信；发送成功才关弹窗，
+            // 失败（图错/过期）留在弹窗里换一张重填，不发短信不重试。
+            if (showCaptchaDialog) {
+                CaptchaDialog(
+                    imageData = imageData,
+                    imageAnswer = imageAnswer,
+                    loading = loading,
+                    error = captchaDialogError,
+                    onAnswerChange = { imageAnswer = it },
+                    onRefresh = { fetchCaptcha() },
+                    onConfirm = {
+                        scope.launch {
+                            loading = true
+                            captchaDialogError = null
+                            try {
+                                withContext(Dispatchers.IO) { repo.sendSms(phone, imageAnswer) }
+                                step = LoginStep.SMS_CODE
+                                closeCaptchaDialog()
+                                // 不再发浮动提示：主页已有绿色常驻「短信已发送」，
+                                // 两条同义提示会重复
+                            } catch (e: Exception) {
+                                // 图错/过期：留在弹窗内提示，用户换一张重填
+                                captchaDialogError = friendlyError(e)
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    },
+                    onDismiss = { closeCaptchaDialog() },
+                )
+            }
         }
     }
 }
 
 /**
- * 单页登录：手机号 / 图片验证码 / 短信码三个输入都在同一页渐进出现。
+ * 登录页：只留两个表单——手机号 + 短信验证码（右侧嵌「获取验证码」）。
  *
- * 协议决定了不能压成「一个按钮」：图片验证码绑定手机号（必须先有号才能取图）、
- * 一次一图、短信只发一次不重试（图错一次就浪费一条短信）。因此最小动作序列是
- * 三次点击：取图 → 发短信 → 登录，但全程**不切换页面**——
- * 已完成的输入保留在原位，新输入在其下方展开，主按钮只换文案不换位置。
+ * 图片验证码收进弹窗：点「获取验证码」→ 弹窗填图 → 确认时发短信并关弹窗
+ * → 回主页输短信码 → 登录。协议三次点击的顺序不变，但主页始终只有
+ * 两个输入框，视觉负担最小。
  *
- * 取图后手机号锁定（[locked]）：图与号绑定，改号必须重新取图；
- * 要换号就点「重新开始」解锁重填。
+ * [smsSent] 为 true 表示短信已发出（验证码框可填、可点登录）。
  */
 @Composable
 private fun LoginSection(
-    step: LoginStep,
+    smsSent: Boolean,
     phone: String,
-    imageData: String?,
-    imageAnswer: String,
     smsCode: String,
     loading: Boolean,
     onPhoneChange: (String) -> Unit,
-    onImageAnswerChange: (String) -> Unit,
     onSmsCodeChange: (String) -> Unit,
-    onFetchCaptcha: () -> Unit,
-    onSendSms: () -> Unit,
+    onRequestCaptcha: () -> Unit,
     onLogin: () -> Unit,
-    onRestart: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
-        // ---- 手机号：始终可见；取图后锁定 ----
-        val phoneLocked = step != LoginStep.PHONE
+        // ---- 手机号 ----
         QQ3TextField(
             value = phone,
             onValueChange = { onPhoneChange(it.filter { c -> c.isDigit() }.take(11)) },
-            label = if (phoneLocked) "手机号（已锁定，重新开始可修改）" else "手机号",
+            label = "手机号",
             keyboardType = KeyboardType.Phone,
-            locked = phoneLocked,
         )
 
-        // ---- 图片验证码：始终占位，让用户一眼看到完整流程 ----
-        // 初始显示预告文案；取图后变成真图；填了手机号但还没取图时占位也显示
-        Text(
-            "请输入图片中的字符",
-            fontSize = 14.sp,
-            color = if (step == LoginStep.PHONE) QQ3Colors.InkSecondary else QQ3Colors.Ink,
-        )
-        CaptchaImageView(
-            dataUrl = imageData,
-            placeholderHint = when {
-                step == LoginStep.PHONE && phone.length != 11 ->
-                    "填好手机号后点下方按钮获取图片验证码"
-                step == LoginStep.PHONE ->
-                    "手机号已填好，点下方按钮获取图片验证码"
-                loading && imageData == null ->
-                    "正在获取图片验证码…"
-                else -> null
-            },
-        )
-        if (step != LoginStep.PHONE) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onFetchCaptcha, enabled = !loading) {
-                    Text(if (loading) "取图中…" else "换一张", fontSize = 13.sp, color = QQ3Colors.QQBlue)
-                }
-            }
-            QQ3TextField(
-                value = imageAnswer,
-                onValueChange = { onImageAnswerChange(it.take(8)) },
-                label = "图片验证码",
-                // 短信已发出后图片答案已完成使命，锁定避免误改造成困惑
-                locked = step == LoginStep.SMS_CODE,
-            )
-        }
-
-        // ---- 短信验证码：发出短信才出现 ----
-        if (step == LoginStep.SMS_CODE) {
+        // ---- 短信验证码 + 右侧「获取验证码」 ----
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+        ) {
             QQ3TextField(
                 value = smsCode,
                 onValueChange = { onSmsCodeChange(it.filter { c -> c.isDigit() }.take(8)) },
-                label = "短信验证码",
+                label = "验证码",
                 keyboardType = KeyboardType.NumberPassword,
+                modifier = Modifier.weight(1f),
             )
-        }
-
-        // ---- 主按钮：位置固定，只换文案与启用条件 ----
-        when (step) {
-            LoginStep.PHONE -> QQ3PrimaryButton(
-                text = if (loading) "获取中…" else "获取图片验证码",
-                enabled = phone.length == 11 && !loading,
-                onClick = onFetchCaptcha,
-            )
-            LoginStep.IMAGE -> QQ3PrimaryButton(
-                text = if (loading) "发送中…" else "发送短信",
-                enabled = imageAnswer.isNotBlank() && !loading,
-                onClick = onSendSms,
-            )
-            LoginStep.SMS_CODE -> QQ3PrimaryButton(
-                text = if (loading) "登录中…" else "登录",
-                enabled = smsCode.length >= 4 && !loading,
-                onClick = onLogin,
-            )
-        }
-
-        // ---- 重新开始：一旦取图就提供退路（换号/整套重来）----
-        if (step != LoginStep.PHONE) {
-            TextButton(
-                onClick = onRestart,
-                enabled = !loading,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+            Button(
+                onClick = onRequestCaptcha,
+                // 已发送后禁用：短信已到手机，再点只会作废一张新图、
+                // 诱导用户重填图片验证码，没有任何收益
+                enabled = phone.length == 11 && !loading && !smsSent,
+                shape = RoundedCornerShape(QQ3Shapes.Button),
+                colors = ButtonDefaults.buttonColors(
+                    // 未发送：QQ 蓝，可点
+                    containerColor = QQ3Colors.QQBlue,
+                    contentColor = androidx.compose.ui.graphics.Color.White,
+                    disabledContainerColor = QQ3Colors.CreamSoft,
+                    disabledContentColor = QQ3Colors.InkSecondary,
+                ),
+                modifier = Modifier.height(56.dp),
             ) {
-                Text("重新开始", fontSize = 13.sp, color = QQ3Colors.InkSecondary)
+                Text(
+                    // 三态文案：获取中（取图中）→ 已发送 → 获取验证码
+                    when {
+                        loading && !smsSent -> "获取中…"
+                        smsSent -> "已发送 ✓"
+                        else -> "获取验证码"
+                    },
+                    fontSize = 14.sp,
+                )
             }
         }
+
+        // ---- 登录 ----
+        QQ3PrimaryButton(
+            text = if (loading && smsSent) "登录中…" else "登录",
+            enabled = smsSent && smsCode.length >= 4 && !loading,
+            onClick = onLogin,
+        )
+
+        if (smsSent) {
+            Text(
+                "短信已发送，请输入手机收到的验证码",
+                fontSize = 12.sp,
+                color = QQ3Colors.Success,
+            )
+        }
     }
+}
+
+/**
+ * 图片验证码弹窗。
+ *
+ * 确认 = 提交图片答案并发短信；发送成功由调用方关闭弹窗，
+ * 失败（图错/过期）留在弹窗内提示，「换一张」重取新图重填——
+ * 短信只发一次的协议约束在这里天然满足：确认失败根本不发短信。
+ */
+@Composable
+private fun CaptchaDialog(
+    imageData: String?,
+    imageAnswer: String,
+    loading: Boolean,
+    error: String?,
+    onAnswerChange: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("输入图片验证码") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                CaptchaImageView(
+                    dataUrl = imageData,
+                    placeholderHint = if (loading && imageData == null) "正在获取图片验证码…" else null,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onRefresh, enabled = !loading) {
+                        Text(if (loading && imageData != null) "取图中…" else "换一张", fontSize = 13.sp, color = QQ3Colors.QQBlue)
+                    }
+                }
+                QQ3TextField(
+                    value = imageAnswer,
+                    onValueChange = { onAnswerChange(it.take(8)) },
+                    label = "图片中的字符",
+                )
+                error?.let {
+                    Text(it, fontSize = 13.sp, color = QQ3Colors.Danger)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = imageAnswer.isNotBlank() && !loading,
+            ) { Text("确认并发送短信") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !loading) { Text("取消") }
+        },
+    )
 }
 
 /** 统一风格的输入框：奶油白底 + 20dp 圆角 + 无边框。 */
@@ -859,15 +901,13 @@ private fun QQ3TextField(
     onValueChange: (String) -> Unit,
     label: String,
     keyboardType: KeyboardType = KeyboardType.Text,
-    /** 取图后锁定手机号：图片验证码与手机号绑定，改号必须重新取图 */
-    locked: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label, fontSize = 12.sp) },
         singleLine = true,
-        enabled = !locked,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         shape = RoundedCornerShape(QQ3Shapes.Button),
         colors = OutlinedTextFieldDefaults.colors(
@@ -875,16 +915,11 @@ private fun QQ3TextField(
             unfocusedBorderColor = QQ3Colors.Neutral.copy(alpha = 0.4f),
             focusedContainerColor = QQ3Colors.Card,
             unfocusedContainerColor = QQ3Colors.Card,
-            // 锁定态：底色与文字同时变淡，明确传达「这里不能再改了」
-            disabledContainerColor = QQ3Colors.CreamSoft,
-            disabledBorderColor = QQ3Colors.Neutral.copy(alpha = 0.2f),
-            disabledTextColor = QQ3Colors.InkSecondary,
-            disabledLabelColor = QQ3Colors.InkSecondary.copy(alpha = 0.6f),
             cursorColor = QQ3Colors.QQBlue,
             focusedLabelColor = QQ3Colors.QQBlue,
             unfocusedLabelColor = QQ3Colors.InkSecondary,
         ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     )
 }
 
