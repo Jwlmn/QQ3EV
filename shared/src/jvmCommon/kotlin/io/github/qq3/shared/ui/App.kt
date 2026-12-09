@@ -523,9 +523,14 @@ private fun AppContent(
             Box(Modifier.fillMaxSize().padding(padding).background(QQ3Colors.Cream)) {
               Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
-                    // 进入行驶记录页时按需加载
+                    // 进入行程页时按需加载一次。
+                    //
+                    // 用 tripSettings 是否为空做守卫：Tab 来回切换不会重复拉取
+                    // （切走再切回时 tripSettings 已有值）。想强制刷新走页面上的刷新按钮。
                     androidx.compose.runtime.LaunchedEffect(nav.route) {
-                        if (nav.route == Route.Trip && tripSettings == null) loadTripData()
+                        if (nav.route == Route.Trip && tripSettings == null && !tripLoading) {
+                            loadTripData()
+                        }
                     }
 
                     when (val route = nav.route) {
@@ -636,8 +641,6 @@ private fun AppContent(
                             trips = trips,
                             placeNames = placeNames,
                             loading = tripLoading,
-                            showBack = showBackButton,
-                            onBack = { nav = nav.back() },
                             onRefresh = {
                                 val v = vehicle ?: return@TripPage
                                 scope.launch {
@@ -686,7 +689,6 @@ private fun AppContent(
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
                             nowMillis = System.currentTimeMillis(),
-                            onOpenTrip = { nav = nav.push(Route.Trip) },
                         )
 
                     }

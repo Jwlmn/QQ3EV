@@ -3,15 +3,16 @@ package io.github.qq3.shared.ui.nav
 import io.github.qq3.shared.ui.components.IconKind
 
 /**
- * 底部导航的三个 Tab。
+ * 底部导航的 Tab。
  *
- * 「爱车」是概览与入口，「车辆」是完整控制与状态，「我的」是账号与设置。
+ * 「爱车」是概览与入口，「控制」是操作，「状态」是明细，「行程」是行驶记录，
+ * 「我的」是账号与设置。
  */
 enum class Tab(
     val label: String,
     val icon: IconKind,
 ) {
-    /** 纯展示：车图 + 四轮胎压 + 三指标 */
+    /** 纯展示：车图 + 四轮胎压 + 三指标 + 当前位置 */
     HOME("爱车", IconKind.Car),
 
     /** 6 个控制动作 + 场景 + 充电预约入口 */
@@ -19,6 +20,9 @@ enum class Tab(
 
     /** 完整状态明细 */
     STATUS("状态", IconKind.Gauge),
+
+    /** 行驶记录：行程列表 + 单次轨迹（三级页） */
+    TRIP("行程", IconKind.Location),
 
     PROFILE("我的", IconKind.User),
 }
@@ -37,7 +41,7 @@ sealed interface Route {
     /** 充电预约（二级页，从控制页进入） */
     data object Charge : Route
 
-    /** 行驶记录列表（二级页，从状态页进入） */
+    /** 行驶记录列表（Tab 根页面，见 [Tab.TRIP]） */
     data object Trip : Route
 
     /**
@@ -65,17 +69,12 @@ data class NavState(
 ) {
     /** 是否处于二级页（需要显示返回按钮、隐藏底部导航） */
     val isSecondary: Boolean
-        get() = route !in setOf(Route.Home, Route.Control, Route.Status, Route.Profile)
+        get() = route !in TAB_ROOTS
 
     /** 点击底部 Tab：切 Tab 并回到该 Tab 的根页面 */
     fun selectTab(target: Tab): NavState = NavState(
         tab = target,
-        route = when (target) {
-            Tab.HOME -> Route.Home
-            Tab.CONTROL -> Route.Control
-            Tab.STATUS -> Route.Status
-            Tab.PROFILE -> Route.Profile
-        },
+        route = rootRouteOf(target),
     )
 
     /** 进入二级页 */
@@ -88,14 +87,24 @@ data class NavState(
      * 其余二级页一律回当前 Tab 的根页面。
      */
     fun back(): NavState = copy(
-        route = when (val r = route) {
+        route = when (route) {
             is Route.TripTrack -> Route.Trip
-            else -> when (tab) {
-                Tab.HOME -> Route.Home
-                Tab.CONTROL -> Route.Control
-                Tab.STATUS -> Route.Status
-                Tab.PROFILE -> Route.Profile
-            }
+            else -> rootRouteOf(tab)
         },
     )
+
+    private companion object {
+        /** 各 Tab 的根页面。判断「是否二级页」与「返回去哪」都以它为准。 */
+        val TAB_ROOTS: Set<Route> = setOf(
+            Route.Home, Route.Control, Route.Status, Route.Trip, Route.Profile,
+        )
+
+        fun rootRouteOf(tab: Tab): Route = when (tab) {
+            Tab.HOME -> Route.Home
+            Tab.CONTROL -> Route.Control
+            Tab.STATUS -> Route.Status
+            Tab.TRIP -> Route.Trip
+            Tab.PROFILE -> Route.Profile
+        }
+    }
 }

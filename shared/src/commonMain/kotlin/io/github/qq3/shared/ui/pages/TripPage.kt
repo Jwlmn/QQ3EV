@@ -54,8 +54,6 @@ fun TripPage(
     /** 行程 id → 已解析的地名；缺 key 表示还没解析完 */
     placeNames: Map<String, String>,
     loading: Boolean,
-    onBack: () -> Unit,
-    showBack: Boolean,
     onRefresh: () -> Unit,
     onOpenTrip: (TripEntry) -> Unit,
 ) {
@@ -74,8 +72,9 @@ fun TripPage(
                 false -> "记录已关闭"
                 null -> "记录状态未知"
             },
-            showBack = showBack,
-            onBack = onBack,
+            // Tab 根页面：没有上级页面，不显示返回按钮
+            showBack = false,
+            onBack = {},
             trailing = {
                 Box(
                     Modifier
@@ -147,37 +146,6 @@ fun TripPage(
                         }
                     }
                 }
-            }
-        }
-
-        // ---- 记录设置 ----
-        if (settings != null) {
-            SectionTitle("记录设置")
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(QQ3Shapes.Card))
-                    .background(QQ3Colors.Card)
-                    .padding(QQ3Spacing.md),
-                verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-            ) {
-                InfoLine(
-                    "行程记录",
-                    when (settings.enabled) {
-                        true -> "已开启"
-                        false -> "已关闭"
-                        null -> "未知"
-                    },
-                )
-                InfoLine(
-                    "位置记录",
-                    when (settings.positionEnabled) {
-                        true -> "已开启"
-                        false -> "已关闭"
-                        null -> "未知"
-                    },
-                )
-                settings.openTime?.let { InfoLine("开启时间", it) }
             }
         }
 
@@ -264,14 +232,5 @@ private fun TripRow(
         if (trip.hasTrack) {
             QQ3Icon(IconKind.ChevronRight, QQ3Colors.Neutral, size = 16.dp)
         }
-    }
-}
-
-@Composable
-private fun InfoLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = QQ3Colors.InkSecondary)
-        Spacer(Modifier.weight(1f))
-        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = QQ3Colors.Ink)
     }
 }
