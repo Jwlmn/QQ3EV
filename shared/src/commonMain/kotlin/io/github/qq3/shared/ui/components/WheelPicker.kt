@@ -2,49 +2,72 @@ package io.github.qq3.shared.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val ITEM_HEIGHT = 40.dp
-private const val VISIBLE_ITEMS = 3
+
+/** 可见行数（奇数），中间那行即选中项 */
+private const val VISIBLE_ROWS = 3
 
 /**
- * 滚轮选择器。
+ * 计算拖动结束后应落在哪一项。
  *
- * 自绘实现，不引入第三方库：LazyColumn + snap fling + 中心高亮条。
- * 只显示奇数个条目（默认 3），让中间项天然落在正中。
+ * 抽成纯函数便于单测——首版的差一错误就是在这类坐标换算里产生的。
+ *
+ * @param current 当前选中下标
+ * @param dragPx 累计拖动像素（向下为正）
+ * @param itemPx 单行像素高度
+ * @param lastIndex 末项下标
+ */
+fun resolveWheelIndex(current: Int, dragPx: Float, itemPx: Float, lastIndex: Int): Int {
+    if (itemPx <= 0f) return current
+    // 向上拖（dragPx < 0）→ 内容上移 → 下标增大
+    val shift = (-dragPx / itemPx).roundToInt()
+    return (current + shift).coerceIn(0, lastIndex)
+}
+
+/**
+ * 滚轮选择器（自绘）。
+ *
+ * 不用 LazyColumn + snap fling：那种实现需要精确换算 firstVisibleItemIndex
+ * 与 contentPadding 的关系，极易出现差一，且首次组合会误触发一次回调。
+ * 这里改为「固定 3 行 + 拖动位移 + 松手吸附」，行为完全可预测。
  */
 @Composable
 private fun WheelPicker(
@@ -52,33 +75,20 @@ private fun WheelPicker(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    width: androidx.compose.ui.unit.Dp = 72.dp,
+    width: Dp = 72.dp,
 ) {
-    val state = rememberLazyListState(
-        // 让选中项一开始就位于中间
-        initialFirstVisibleItemIndex = (selectedIndex - VISIBLE_ITEMS / 2).coerceAtLeast(0),
-    )
-    val fling = rememberSnapFlingBehavior(lazyListState = state)
-
-    // 滚动停止后回调选中项
-    LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress }
-            .distinctUntilChanged()
-            .filter { !it }
-            .collect {
-                val center = state.firstVisibleItemIndex + VISIBLE_ITEMS / 2
-                val idx = center.coerceIn(items.indices)
-                if (idx != selectedIndex) onSelect(idx)
-            }
-    }
+    val density = LocalDensity.current
+    val itemPx = with(density) { ITEM_HEIGHT.toPx() }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
 
     Box(
         modifier = modifier
             .width(width)
-            .height(ITEM_HEIGHT * VISIBLE_ITEMS),
+            .height(ITEM_HEIGHT * VISIBLE_ROWS)
+            .clipToBounds(),
         contentAlignment = Alignment.Center,
     ) {
-        // 中心高亮条
+        // 中心高亮条（在文字下层）
         Box(
             Modifier
                 .fillMaxWidth()
@@ -86,22 +96,31 @@ private fun WheelPicker(
                 .clip(RoundedCornerShape(QQ3Shapes.Small))
                 .background(QQ3Colors.QQBlueSoft),
         )
-        LazyColumn(
-            state = state,
-            flingBehavior = fling,
-            contentPadding = PaddingValues(vertical = ITEM_HEIGHT),
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+
+        // 可见行：用「中心对齐 + 显式纵向偏移」定位，不依赖 Column 的溢出排列行为。
+        // 之前用 Column + Arrangement.Center 渲染 5 行时，溢出内容的排布与预期差一行，
+        // 导致高亮框落在选中项上方。
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationY = dragOffset },
         ) {
-            items(items.size) { i ->
-                val isCenter = i == selectedIndex
+            for (offset in -2..2) {
+                val idx = selectedIndex + offset
+                val isCenter = offset == 0
+                val label = items.getOrNull(idx)
+                if (label == null) continue
                 Box(
-                    Modifier.height(ITEM_HEIGHT).fillMaxWidth(),
+                    Modifier
+                        .align(Alignment.Center)
+                        .offset(y = ITEM_HEIGHT * offset)
+                        .height(ITEM_HEIGHT)
+                        .fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        items[i],
-                        fontSize = if (isCenter) 20.sp else 16.sp,
+                        label,
+                        fontSize = if (isCenter) 20.sp else 15.sp,
                         fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Normal,
                         color = if (isCenter) QQ3Colors.QQBlueDark else QQ3Colors.InkSecondary,
                         textAlign = TextAlign.Center,
@@ -109,14 +128,42 @@ private fun WheelPicker(
                 }
             }
         }
+
+        // 手势层：盖在最上面接收拖动
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(selectedIndex, items.size) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            val next = resolveWheelIndex(
+                                current = selectedIndex,
+                                dragPx = dragOffset,
+                                itemPx = itemPx,
+                                lastIndex = items.lastIndex,
+                            )
+                            dragOffset = 0f
+                            if (next != selectedIndex) onSelect(next)
+                        },
+                        onDragCancel = { dragOffset = 0f },
+                        onVerticalDrag = { change, dy ->
+                            change.consume()
+                            dragOffset += dy
+                            // 限制在 ±2 行内，避免拖飞
+                            val limit = itemPx * 2
+                            if (dragOffset > limit) dragOffset = limit
+                            if (dragOffset < -limit) dragOffset = -limit
+                        },
+                    )
+                },
+        )
     }
 }
 
 /**
  * 时间滚轮：小时 + 分钟。
  *
- * 分钟以 5 分钟为步长（0,5,...55），共 12 档——符合充电预约的实际精度需求，
- * 也让滚轮更短、更容易选准。
+ * 分钟以 5 分钟为步长（0,5,...55），符合充电预约的实际精度需求。
  */
 @Composable
 fun TimeWheel(
@@ -147,13 +194,21 @@ fun TimeWheel(
             WheelPicker(
                 items = (0..23).map { it.toString().padStart(2, '0') },
                 selectedIndex = hour,
-                onSelect = { onValueChange("${it.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}") },
+                onSelect = { h ->
+                    onValueChange(
+                        "${h.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
+                    )
+                },
             )
             Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = QQ3Colors.Ink)
             WheelPicker(
                 items = (0..11).map { (it * 5).toString().padStart(2, '0') },
                 selectedIndex = minuteIndex,
-                onSelect = { onValueChange("${hour.toString().padStart(2, '0')}:${(it * 5).toString().padStart(2, '0')}") },
+                onSelect = { mi ->
+                    onValueChange(
+                        "${hour.toString().padStart(2, '0')}:${(mi * 5).toString().padStart(2, '0')}"
+                    )
+                },
             )
         }
     }
