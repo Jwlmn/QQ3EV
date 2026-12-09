@@ -1,0 +1,209 @@
+package io.github.qq3.shared
+
+import io.github.cheryvehiclesdk.CheryClient
+import io.github.cheryvehiclesdk.CheryException
+import io.github.cheryvehiclesdk.CommandResult
+import io.github.cheryvehiclesdk.CommandTicket
+import io.github.cheryvehiclesdk.Config
+import io.github.cheryvehiclesdk.Session
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 凭据存储抽象。
+ *
+ * 平台各自实现：macOS 用 Keychain，Android 用 EncryptedSharedPreferences/Keystore。
+ * 绝不把会话写进普通文件或日志。
+ */
+interface SessionStore {
+    fun load(): String?
+    fun save(json: String)
+    fun clear()
+}
+
+/**
+ * QQ3 远控仓库。
+ *
+ * 这里封装了三处 QQ3 特有、上游 SDK 默认路径走不通的地方：
+ *
+ * 1. **车辆发现**：QQ3 不在 BFF `car-manage/list` 里（实测返回 0 辆），
+ *    必须用 QQ 专用接口 `myCarList`。
+ * 2. **权限查询**：`permissions(vin)` 内部走 BFF 列表，对 QQ3 必然抛
+ *    `ValueError: Choose one bound vehicle by VIN`。需改用显式 VIN 入口
+ *    并显式传 `vehicleTypeId=0, authType=[1]`（实测可用）。
+ * 3. **登录流程**：图片验证码绑定 WAF cookie，且每次调用都会换新图，
+ *    因此取图→提交必须在同一个 client 实例内完成。
+ *
+ * 所有控制方法都要求调用方显式触发；本类不做任何自动重发。
+ */
+class QQ3Repository(
+    private val store: SessionStore,
+    config: Config = Config.bundled(),
+) {
+    private val client = CheryClient(config)
+
+    // ---------------- 会话 ----------------
+
+    /** 恢复本地会话；返回是否成功。不会发起网络请求。 */
+    fun restore(): Boolean {
+        val json = store.load() ?: return false
+        return try {
+            client.importSession(Session.fromJson(json))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun saveSession() {
+        store.save(client.exportSession().toJson())
+    }
+
+    fun clearSession() {
+        client.clearSession()
+        store.clear()
+    }
+
+    fun hasSession(): Boolean = restore()
+
+    // ---------------- 登录（三步，必须同一实例） ----------------
+
+    /**
+     * 第一步：取图片验证码。
+     *
+     * 返回值是 **data URL**（`data:image/png;base64,...`），调用方需自行解码。
+     * 注意每次调用都会生成新图，且绑定当前 client 的 WAF cookie。
+     */
+    fun fetchImageChallenge(phone: String): String = client.qqImageChallenge(phone)
+
+    /** 第二步：提交图片答案并发送短信（只发一次，不重试）。 */
+    fun sendSms(phone: String, imageAnswer: String) = client.sendQQSMS(phone, imageAnswer)
+
+    /** 第三步：短信验证码登录。成功后立即持久化会话。 */
+    fun loginWithSms(phone: String, code: String) {
+        client.loginQQSMS(phone, code)
+        saveSession()
+    }
+
+    // ---------------- 车辆 ----------------
+
+    /**
+     * 车辆发现，走 QQ 专用接口。
+     * 车主账号可自动发现；授权账号可能返回空列表（需手工提供 VIN）。
+     */
+    fun discoverVehicles(): List<Vehicle> {
+        val rows = client.qqVehicles()
+        return rows.mapNotNull { row ->
+            val vin = row.optString("vinCode").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            Vehicle(
+                vin = vin,
+                name = row.optString("carName").takeIf { it.isNotBlank() },
+                model = row.optString("carModel").takeIf { it.isNotBlank() },
+                isDefault = row.optInt("isDefault") == 1,
+                imageUrl = row.optString("carImageUrl").takeIf { it.isNotBlank() },
+            )
+        }
+    }
+
+    /** 读取车况（只读，不发命令）。 */
+    fun readSnapshot(vin: String): VehicleSnapshot {
+        // queryNtspVehicle 返回 Any?；车况接口实测是 JSONObject
+        val raw = client.queryNtspVehicle(vin, "/asd/v1/rt/data", JSONObject()) as? JSONObject
+            ?: error("车况响应格式异常")
+        val map = raw.keys().asSequence().associateWith { k -> raw.opt(k) }
+        return VehicleSnapshot.fromRaw(map)
+    }
+
+    /** 预约充电计划（只读）。 */
+    fun readChargePlan(vin: String): JSONObject =
+        client.queryNtspVehicle(vin, "/asd/v1/vehicle/charge", JSONObject()) as? JSONObject
+            ?: JSONObject()
+
+    /**
+     * 车辆权限。
+     *
+     * 不能用 `client.permissions(vin)`——它依赖 BFF 车辆列表，QQ3 不在其中。
+     * 这里直接用显式 VIN 的只读入口，参数取实测可用值。
+     */
+    fun readPermissions(vin: String): List<PermissionNode> {
+        val arr = client.queryNtspVehicle(
+            vin,
+            "/asd/v1/baseData/vehicle/permissions",
+            JSONObject().put("vehicleTypeId", 0).put("authType", JSONArray().put(1)),
+        ) as? JSONArray ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            PermissionNode(
+                id = o.optString("id"),
+                parentId = o.optString("pid"),
+                text = o.optString("text"),
+            )
+        }
+    }
+
+    // ---------------- 控制 ----------------
+
+    /**
+     * 提交一次车控。
+     *
+     * 安全约定：
+     * - 提交不自动重试；网络异常转成 [CommandOutcome.Uncertain]，保留 seq。
+     * - `accepted` 只代表受理，最终结果以回执为准。
+     * - 车辆离线（online=0）时可能长时间无回执，UI 应提示用户。
+     */
+    fun submit(vin: String, action: ControlAction, waitMillis: Long = 30_000): CommandOutcome {
+        val ticket: CommandTicket = try {
+            client.qqControl(vin, action.wire)
+        } catch (e: CheryException) {
+            val seq = e.ticket?.seq ?: ""
+            return when (e.kind) {
+                "business", "authentication", "http" ->
+                    CommandOutcome.Failed(seq, e.code, e.message ?: e.kind)
+                else ->
+                    CommandOutcome.Uncertain(seq, e.message ?: "网络结果不确定")
+            }
+        }
+        return resolve(ticket, waitMillis)
+    }
+
+    /** 查询既有票据的最终回执；不会重发命令。 */
+    fun queryResult(ticket: CommandTicket): CommandOutcome = resolve(ticket, 0)
+
+    private fun resolve(ticket: CommandTicket, waitMillis: Long): CommandOutcome {
+        val result: CommandResult = try {
+            if (waitMillis > 0) client.waitForCommand(ticket, waitMillis, 3_000)
+            else client.commandResult(ticket)
+        } catch (e: CheryException) {
+            // 超时/不确定：保留 seq，绝不自动重发
+            return if (e.kind == "timeout" || e.kind == "uncertain")
+                CommandOutcome.Pending(ticket.seq)
+            else
+                CommandOutcome.Failed(ticket.seq, e.code, e.message ?: e.kind)
+        } catch (e: Exception) {
+            return CommandOutcome.Uncertain(ticket.seq, e.message ?: "未知错误")
+        }
+
+        return when (result.status) {
+            "success" -> CommandOutcome.Success(ticket.seq)
+            "failed" -> CommandOutcome.Failed(
+                ticket.seq,
+                result.result,
+                result.message.ifBlank { "执行失败（码 ${result.result}）" },
+            )
+            else -> CommandOutcome.Pending(ticket.seq)
+        }
+    }
+}
+
+data class Vehicle(
+    val vin: String,
+    val name: String?,
+    val model: String?,
+    val isDefault: Boolean,
+    val imageUrl: String?,
+) {
+    /** 仅显示后 4 位，避免完整 VIN 出现在 UI/日志 */
+    val maskedVin: String get() = "****${vin.takeLast(4)}"
+}
+
+data class PermissionNode(val id: String, val parentId: String, val text: String)

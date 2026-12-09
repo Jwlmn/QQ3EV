@@ -1,0 +1,61 @@
+plugins {
+    kotlin("multiplatform")
+    id("com.android.library")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.compose")
+}
+
+kotlin {
+    androidTarget()
+    jvm("desktop")
+
+    sourceSets {
+        // 中间源集：Android 与 Desktop 都能用 org.json / SDK，
+        // 但 commonMain 不能（KMP 平台无关约束）。
+        val jvmCommon by creating {
+            dependsOn(commonMain.get())
+            dependencies {
+                implementation(project(":sdk"))
+                implementation("org.json:json:20240303")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            }
+        }
+
+        val commonMain by getting {
+            dependencies {
+                implementation(compose.runtime)
+                implementation(compose.foundation)
+                implementation(compose.material3)
+                // 提供 ByteArray.decodeToImageBitmap()，用于渲染验证码图片
+                implementation(compose.components.resources)
+            }
+        }
+
+        val androidMain by getting {
+            dependsOn(jvmCommon)
+        }
+
+        val desktopMain by getting {
+            dependsOn(jvmCommon)
+            dependencies {
+                implementation(compose.desktop.currentOs)
+            }
+        }
+
+        val commonTest by getting {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
+    }
+}
+
+android {
+    namespace = "io.github.qq3.shared"
+    compileSdk = 36
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

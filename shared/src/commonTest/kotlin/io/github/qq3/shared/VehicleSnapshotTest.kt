@@ -1,0 +1,128 @@
+package io.github.qq3.shared
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * 车况解析测试。
+ *
+ * 全部用例基于 2026-12-09 真实 QQ3（VIN ****4447）的实测返回，
+ * 重点是**哨兵值不能当成真实读数**——这是最容易出错的地方。
+ */
+class VehicleSnapshotTest {
+
+    private fun realRaw(): Map<String, Any?> = mapOf(
+        "time" to "2026-12-09 08:46:46",
+        "online" to "0",
+        "electricitySurplus" to "72",
+        "comprehensiveMileage" to "131",
+        "comprehensiveMileageCltc" to "221",
+        "odometer" to "12759.0",
+        "doorLock" to "0",
+        "airState" to "1",
+        "hood" to "0",
+        "chargingGun" to "0",
+        "chargingFlag" to "3",
+        "batteryTemperature" to "17.0",
+        "parkingState" to "1",
+        "frontLeftDoor" to "0", "frontRightDoor" to "0",
+        "backLeftDoor" to "0", "backRightDoor" to "0",
+        "frontLeftWindowState" to "2", "frontRightWindowState" to "2",
+        "backLeftWindowState" to "2", "backRightWindowState" to "2",
+        "lFrontTyreLowCall" to "0", "rFrontTyreLowCall" to "0",
+        "lBackTyreLowCall" to "0", "rBackTyreLowCall" to "0",
+        "sunroofState" to "255",
+        "remainingCharge" to "65535",
+        "rAreaTemp" to "65535",
+    )
+
+    @Test
+    fun parsesRealSnapshot() {
+        val s = VehicleSnapshot.fromRaw(realRaw())
+        assertEquals("2026-12-09 08:46:46", s.dataTime)
+        assertFalse(s.online!!, "online=0 应解析为 false")
+        assertEquals(72, s.batteryPercent)
+        assertEquals(131, s.rangeKm)
+        assertEquals(221, s.rangeCltcKm)
+        assertEquals(12759.0, s.odometerKm)
+        assertTrue(s.doorLocked!!, "doorLock=0 表示已锁")
+        assertFalse(s.airOn!!, "airState=1 表示空调关闭")
+        assertTrue(s.hoodClosed!!)
+        assertFalse(s.chargeGunPlugged!!)
+        assertEquals(17.0, s.batteryTemperature)
+        assertTrue(s.parking!!)
+    }
+
+    @Test
+    fun sunroofSentinelMeansNoSunroof() {
+        // QQ3 实测 sunroofState=255，表示该车无天窗
+        assertFalse(VehicleSnapshot.fromRaw(realRaw()).hasSunroof)
+        // 有真实档位时才算有天窗
+        assertTrue(
+            VehicleSnapshot.fromRaw(realRaw() + ("sunroofState" to "1")).hasSunroof
+        )
+    }
+
+    @Test
+    fun sentinelValuesAreNotReadings() {
+        val raw = realRaw() + mapOf(
+            "remainingCharge" to "65535",
+            "rAreaTemp" to "65535",
+            "sunroofState" to "255",
+        )
+        val s = VehicleSnapshot.fromRaw(raw)
+        // 这些字段本就不在快照里，但确认哨兵不会被误当作数值输出
+        assertFalse(s.hasSunroof)
+    }
+
+    @Test
+    fun missingFieldsStayNull() {
+        val s = VehicleSnapshot.fromRaw(emptyMap())
+        assertNull(s.batteryPercent)
+        assertNull(s.rangeKm)
+        assertNull(s.odometerKm)
+        assertNull(s.doorLocked)
+        assertNull(s.airOn)
+        assertNull(s.online)
+        assertNull(s.dataTime)
+    }
+
+    @Test
+    fun partialDoorDataYieldsNullNotGuess() {
+        // 只有部分车门字段 → 不能推断"全关"
+        val raw = realRaw() - "backRightDoor"
+        assertNull(VehicleSnapshot.fromRaw(raw).doorsClosed)
+    }
+
+    @Test
+    fun openDoorIsDetected() {
+        val raw = realRaw() + ("backLeftDoor" to "1")
+        assertFalse(VehicleSnapshot.fromRaw(raw).doorsClosed!!)
+    }
+
+    @Test
+    fun tyreWarningDetected() {
+        val raw = realRaw() + ("lFrontTyreLowCall" to "1")
+        assertTrue(VehicleSnapshot.fromRaw(raw).tyreWarning!!)
+        assertFalse(VehicleSnapshot.fromRaw(realRaw()).tyreWarning!!)
+    }
+
+    @Test
+    fun batteryZeroIsValidReading() {
+        // 0% 是有效值，不能因为"看起来像空"就当未知
+        val raw = realRaw() + ("electricitySurplus" to "0")
+        assertEquals(0, VehicleSnapshot.fromRaw(raw).batteryPercent)
+    }
+
+    @Test
+    fun chargingStateMapping() {
+        // chargingFlag: 3=未充电, 0=未充电
+        assertFalse(VehicleSnapshot.fromRaw(realRaw()).charging!!)
+        assertTrue(
+            VehicleSnapshot.fromRaw(realRaw() + ("chargingFlag" to "1")).charging!!
+        )
+    }
+}

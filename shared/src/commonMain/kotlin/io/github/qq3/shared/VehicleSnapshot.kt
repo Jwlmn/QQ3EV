@@ -1,0 +1,83 @@
+package io.github.qq3.shared
+
+/**
+ * QQ3 车况快照。
+ *
+ * 字段映射依据 2026-12-09 对真实车辆（VIN ****4447）的实测返回，
+ * 原始响应 70+ 字段，这里只保留 UI 需要的部分并做类型收敛。
+ *
+ * 原则：**未知就是未知**，不要把缺失值显示成 0 或"正常"。
+ */
+data class VehicleSnapshot(
+    /** 车辆上报时间（服务端时间，非本机拉取时间） */
+    val dataTime: String?,
+    val online: Boolean?,
+    val batteryPercent: Int?,
+    /** 综合续航 km */
+    val rangeKm: Int?,
+    /** CLTC 续航 km */
+    val rangeCltcKm: Int?,
+    val odometerKm: Double?,
+    val doorLocked: Boolean?,
+    val doorsClosed: Boolean?,
+    val windowsClosed: Boolean?,
+    val airOn: Boolean?,
+    val charging: Boolean?,
+    val chargeGunPlugged: Boolean?,
+    val batteryTemperature: Double?,
+    val tyreWarning: Boolean?,
+    val parking: Boolean?,
+    /** 前备箱是否关闭（QQ3 有电动前备箱） */
+    val hoodClosed: Boolean?,
+    val hasSunroof: Boolean,
+) {
+    companion object {
+        /** 从原始 NTSP 车况 JSON 构建；缺失字段一律置 null。 */
+        fun fromRaw(raw: Map<String, Any?>): VehicleSnapshot {
+            fun str(key: String): String? = raw[key]?.toString()?.takeIf { it.isNotBlank() }
+            fun int(key: String): Int? = str(key)?.toDoubleOrNull()?.toInt()
+            fun dbl(key: String): Double? = str(key)?.toDoubleOrNull()
+            // 协议里 65535 / 255 是"无效值"哨兵，不能当成真实读数
+            fun valid(v: Double?): Double? = v?.takeIf { it != 65535.0 && it != 255.0 }
+
+            val doors = listOf("frontLeftDoor", "frontRightDoor", "backLeftDoor", "backRightDoor")
+                .map { str(it) }
+            val windows = listOf(
+                "frontLeftWindowState", "frontRightWindowState",
+                "backLeftWindowState", "backRightWindowState"
+            ).map { str(it) }
+            val tyreAlarms = listOf(
+                "lFrontTyreLowCall", "rFrontTyreLowCall",
+                "lBackTyreLowCall", "rBackTyreLowCall"
+            ).map { str(it) }
+
+            val sunroof = int("sunroofState")
+
+            return VehicleSnapshot(
+                dataTime = str("time"),
+                online = str("online")?.let { it == "1" },
+                batteryPercent = valid(int("electricitySurplus")?.toDouble())?.toInt(),
+                rangeKm = valid(int("comprehensiveMileage")?.toDouble())?.toInt(),
+                rangeCltcKm = valid(int("comprehensiveMileageCltc")?.toDouble())?.toInt(),
+                odometerKm = valid(dbl("odometer")),
+                // doorLock: 0=已锁, 1=已解锁
+                doorLocked = str("doorLock")?.let { it == "0" },
+                // 车门/车窗原始码未在 QQ3 上逐值核实，仅在全部为同一值时给出结论
+                doorsClosed = doors.takeIf { l -> l.all { it != null } }
+                    ?.let { l -> l.all { it == "0" } },
+                windowsClosed = windows.takeIf { l -> l.all { it != null } }
+                    ?.let { l -> l.all { it == "2" } },
+                airOn = str("airState")?.let { it == "0" },
+                charging = str("chargingFlag")?.let { it != "0" && it != "3" },
+                chargeGunPlugged = str("chargingGun")?.let { it != "0" },
+                batteryTemperature = valid(dbl("batteryTemperature")),
+                tyreWarning = tyreAlarms.takeIf { l -> l.all { it != null } }
+                    ?.let { l -> l.any { it != "0" } },
+                parking = str("parkingState")?.let { it == "1" },
+                hoodClosed = str("hood")?.let { it == "0" },
+                // 255 = 该车无天窗（实测值）
+                hasSunroof = sunroof != null && sunroof != 255,
+            )
+        }
+    }
+}
