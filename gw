@@ -1,31 +1,45 @@
 #!/bin/sh
-# Gradle 启动包装器：自动定位 JDK，避免依赖 /usr/bin/java 空壳。
+# Gradle 启动包装器：自动定位 JDK。
 #
-# 背景：Homebrew 安装的 JDK 未注册到 /Library/Java/JavaVirtualMachines/，
+# 背景：Homebrew 安装的 JDK 不会注册到 /Library/Java/JavaVirtualMachines/，
 # 因此 macOS 的 /usr/bin/java 无法解析，gradlew 会报
-# "Unable to locate a Java Runtime"。此脚本显式指定 JAVA_HOME 绕开该问题。
+# "Unable to locate a Java Runtime"。此脚本显式设置 JAVA_HOME 绕开该问题。
 
 set -e
 
-# 按优先级尝试；使用 @21 / @27 这类稳定软链，JDK 升级后依然有效
-for candidate in \
-    "${JAVA_HOME:-}" \
-    /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
-    /opt/homebrew/opt/openjdk@27/libexec/openjdk.jdk/Contents/Home \
-    /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home
-do
-    if [ -n "$candidate" ] && [ -x "$candidate/bin/java" ]; then
-        export JAVA_HOME="$candidate"
-        break
+# 通过 macOS 系统机制解析（若已注册 JDK 则直接可用）
+if [ -z "${JAVA_HOME:-}" ] && [ -x /usr/libexec/java_home ]; then
+    if resolved=$(/usr/libexec/java_home 2>/dev/null); then
+        JAVA_HOME="$resolved"
     fi
-done
+fi
+
+# 按优先级尝试；使用 @21 这类稳定软链，JDK 升级后依然有效
+if [ -z "${JAVA_HOME:-}" ]; then
+    for candidate in \
+        /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
+        /opt/homebrew/opt/openjdk@27/libexec/openjdk.jdk/Contents/Home \
+        /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home \
+        /usr/local/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
+        /usr/local/opt/openjdk/libexec/openjdk.jdk/Contents/Home \
+        "$HOME/.sdkman/candidates/java/current" \
+        /usr/lib/jvm/default-java
+    do
+        if [ -x "$candidate/bin/java" ]; then
+            JAVA_HOME="$candidate"
+            break
+        fi
+    done
+fi
 
 if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/java" ]; then
-    echo "错误：未找到可用的 JDK。" >&2
-    echo "请安装：brew install openjdk@21" >&2
+    echo "错误：未找到可用的 JDK（需要 17 或更高版本）。" >&2
+    echo "  macOS: brew install openjdk@21" >&2
+    echo "  或设置环境变量 JAVA_HOME 指向你的 JDK 目录。" >&2
     exit 1
 fi
 
+export JAVA_HOME
 # 让子进程也能找到 java（某些工具链会直接调用 java 命令）
 export PATH="$JAVA_HOME/bin:$PATH"
 
