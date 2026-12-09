@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+import java.util.Properties
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
@@ -28,6 +30,23 @@ android {
     }
 
     buildFeatures { compose = true }
+
+    // 从本地 secrets.properties（gitignored）读取高德 key，注入 resValue。
+    // secrets.properties 不存在时用占位符，构建仍可通过（地图显示"加载失败"）。
+    val secretsFile = rootProject.file("secrets.properties")
+    val secrets = Properties().apply {
+        if (secretsFile.exists()) secretsFile.inputStream().use { load(it) }
+    }
+    val amapKey = secrets.getProperty("amap.web.key") ?: "PLACEHOLDER_AMAP_KEY"
+    val amapSecurity = secrets.getProperty("amap.web.securityJsCode") ?: "PLACEHOLDER_AMAP_SECURITY"
+    // 高德「Web 服务」key：反向地理编码（行驶记录起终点地名）。与 JS API key 不可互换。
+    val amapRest = secrets.getProperty("amap.web.restKey") ?: ""
+
+    defaultConfig {
+        resValue("string", "amap_web_key_injected", amapKey)
+        resValue("string", "amap_web_security_js_code_injected", amapSecurity)
+        resValue("string", "amap_rest_key_injected", amapRest)
+    }
 
     buildTypes {
         release {

@@ -37,9 +37,9 @@ data class VehicleSnapshot(
     /** 前备箱是否关闭（QQ3 有电动前备箱） */
     val hoodClosed: Boolean?,
     val hasSunroof: Boolean,
-    /** 纬度（实测有效；仅在用户主动请求定位时展示） */
+    /** 纬度（**GCJ02**，服务端原生就是，未做转换；可直接画在高德地图上） */
     val latitude: Double? = null,
-    /** 经度 */
+    /** 经度（**GCJ02**，同上） */
     val longitude: Double? = null,
 ) {
     companion object {
@@ -91,7 +91,10 @@ data class VehicleSnapshot(
                 hoodClosed = str("hood")?.let { it == "0" },
                 // 255 = 该车无天窗（实测值）
                 hasSunroof = sunroof != null && sunroof != 255,
-                // 坐标为 WGS84 量级原值，坐标系未在协议中承诺，不直接用于地图纠偏
+                // ⚠️ 车况的 lon/lat 已经是 GCJ02，**不要**再转。
+                // 实测（2026-12-09，车停红星美凯龙）：原值反查 AOI「红星美凯龙 4.27m」；
+                // 套一次 wgs2gcj 后落到「西湖公园 19m」——即转换会把车挪到隔壁公园。
+                // 注意这与其他接口不同：行程 startPlace/endPlace 才是 WGS84（见 GeoCoord）。
                 latitude = valid(dbl("lat")),
                 longitude = valid(dbl("lon")),
             )

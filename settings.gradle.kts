@@ -10,6 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // KCEF（桌面 WebView）的 jogamp 依赖仓库
+        maven("https://jogamp.org/deployment/maven")
     }
 }
 

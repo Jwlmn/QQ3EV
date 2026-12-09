@@ -30,15 +30,17 @@ import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.CarTyreView
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.QQ3Icon
+import io.github.qq3.shared.ui.components.SectionTitle
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.platform.VehicleLocationMap
 
 /**
  * 爱车（首页）：纯展示。
  *
  * 不承载任何操作入口——所有功能通过底部导航直达。
- * 内容：车图 + 四轮胎压状态 + 电量/续航/车锁三项概括信息。
+ * 内容：车图 + 四轮胎压状态 + 电量/续航/车锁三项概括信息 + 当前位置小地图。
  */
 @Composable
 fun HomePage(
@@ -47,6 +49,8 @@ fun HomePage(
     carImageBytes: ByteArray?,
     loading: Boolean,
     nowMillis: Long,
+    amapKey: String,
+    amapSecurityJsCode: String,
     onRefresh: () -> Unit,
 ) {
     Column(
@@ -167,6 +171,51 @@ fun HomePage(
                     null -> QQ3Colors.InkSecondary
                 },
             )
+        }
+
+        // ---- 当前位置小地图 ----
+        // 快照坐标缺失（定位关闭/无效哨兵）或未配置高德 key 时整卡不显示。
+        val pointJson = if (snapshot.longitude != null && snapshot.latitude != null) {
+            """{"lon":${snapshot.longitude},"lat":${snapshot.latitude}}"""
+        } else null
+        if (pointJson != null && amapKey.isNotBlank()) {
+            SectionTitle("当前位置")
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(QQ3Shapes.Card))
+                    .background(QQ3Colors.Card),
+            ) {
+                VehicleLocationMap(
+                    amapKey = amapKey,
+                    securityJsCode = amapSecurityJsCode,
+                    pointJson = pointJson,
+                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    fallback = {
+                        Box(
+                            Modifier.fillMaxWidth().height(200.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "地图加载中…",
+                                fontSize = 12.sp,
+                                color = QQ3Colors.InkSecondary,
+                            )
+                        }
+                    },
+                )
+                // 定位时间 = 车辆最后上报时间（车不动坐标就不动）
+                snapshot.lastSeenAbsolute()?.let {
+                    Text(
+                        "定位时间 $it · ${if (snapshot.online == true) "实时" else "最后上报"}",
+                        fontSize = 10.sp,
+                        color = QQ3Colors.InkSecondary,
+                        modifier = Modifier.fillMaxWidth().padding(
+                            horizontal = QQ3Spacing.md, vertical = QQ3Spacing.sm,
+                        ),
+                    )
+                }
+            }
         }
 
         // ---- 数据时效 ----

@@ -63,9 +63,10 @@ import io.github.qq3.shared.ui.pages.ChargePage
 import io.github.qq3.shared.ui.pages.ControlPage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.ProfilePage
-import io.github.qq3.shared.TripDetail
+import io.github.qq3.shared.AddressResolver
+import io.github.qq3.shared.TripEntry
 import io.github.qq3.shared.TripSettings
-import io.github.qq3.shared.TripSummary
+import io.github.qq3.shared.ui.pages.TripDetailPage
 import io.github.qq3.shared.ui.pages.TripPage
 import io.github.qq3.shared.ui.pages.StatusPage
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -169,14 +170,28 @@ internal fun friendlyError(e: Throwable): String {
  * macOS 传 true（无系统手势，必须显式按钮）；Android 传 false
  * （边缘内滑手势走 [io.github.qq3.shared.platform.PlatformBackHandler]）。
  */
-fun App(repo: QQ3Repository, notifier: Notifier? = null, showBackButton: Boolean = true) {
+fun App(
+    repo: QQ3Repository,
+    notifier: Notifier? = null,
+    showBackButton: Boolean = true,
+    amapKey: String = "",
+    amapSecurityJsCode: String = "",
+    amapRestKey: String = "",
+) {
     QQ3Theme {
-        AppContent(repo, notifier, showBackButton)
+        AppContent(repo, notifier, showBackButton, amapKey, amapSecurityJsCode, amapRestKey)
     }
 }
 
 @Composable
-private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton: Boolean) {
+private fun AppContent(
+    repo: QQ3Repository,
+    notifier: Notifier?,
+    showBackButton: Boolean,
+    amapKey: String,
+    amapSecurityJsCode: String,
+    amapRestKey: String,
+) {
     val scope = rememberCoroutineScope()
 
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
@@ -185,10 +200,12 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton:
     var chargeSchedule by remember { mutableStateOf<ChargeSchedule?>(null) }
     // 行驶记录
     var tripSettings by remember { mutableStateOf<TripSettings?>(null) }
-    var lastTrip by remember { mutableStateOf<TripSummary?>(null) }
-    var lastTripDetail by remember { mutableStateOf<TripDetail?>(null) }
-    var tripDates by remember { mutableStateOf<List<String>>(emptyList()) }
+    var trips by remember { mutableStateOf<List<TripEntry>>(emptyList()) }
+    /** 行程 id → 地名。key 形如 "1182952456675524608:start" / ":end" */
+    var placeNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var tripLoading by remember { mutableStateOf(false) }
+    /** 反向地理编码器（坐标 → 地名）；key 为空时自动禁用 */
+    val addressResolver = remember { AddressResolver(amapRestKey) }
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -286,9 +303,8 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton:
         carImage = null
         chargeSchedule = null
         tripSettings = null
-        lastTrip = null
-        lastTripDetail = null
-        tripDates = emptyList()
+        trips = emptyList()
+        placeNames = emptyMap()
         loadError = null
         loadErrorNeedsLogin = false
         // 主动退出登录时不该留下「登录已失效」的提示；
@@ -434,6 +450,32 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton:
         }
     }
 
+    /**
+     * 反查起终点地名。
+     *
+     * 逐条串行解析并即时写入状态：地名一个个出现，比"等全部解析完再一起显示"
+     * 感知更快。AddressResolver 内部有坐标级缓存，重复点不会二次请求。
+     *
+     * 解析失败的点不写进 placeNames，UI 会显示「解析中…」并允许下次刷新重试
+     * （resolver 只缓存成功结果，所以重试是真的重试，不是读缓存）。
+     */
+    suspend fun resolvePlaceNames(entries: List<TripEntry>) {
+        if (!addressResolver.enabled) return
+        for (entry in entries) {
+            val id = entry.id ?: continue
+            val startKey = "$id:start"
+            val endKey = "$id:end"
+            if (!placeNames.containsKey(startKey)) {
+                val name = withContext(Dispatchers.IO) { addressResolver.resolve(entry.startPoint) }
+                if (name != null) placeNames = placeNames + (startKey to name)
+            }
+            if (!placeNames.containsKey(endKey)) {
+                val name = withContext(Dispatchers.IO) { addressResolver.resolve(entry.endPoint) }
+                if (name != null) placeNames = placeNames + (endKey to name)
+            }
+        }
+    }
+
     /** 进入行驶记录页时按需加载（数据量较大，不随主刷新一起拉） */
     fun loadTripData() {
         val v = vehicle ?: return
@@ -441,13 +483,11 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton:
             tripLoading = true
             try {
                 val s2 = withContext(Dispatchers.IO) { repo.readTripSettings(v.vin) }
-                val l = withContext(Dispatchers.IO) { repo.readLastTrip(v.vin) }
-                val d = withContext(Dispatchers.IO) { repo.readLastTripDetail(v.vin) }
-                val dates = withContext(Dispatchers.IO) { repo.readTripDates(v.vin) }
+                val entries = withContext(Dispatchers.IO) { repo.readRecentTrips(v.vin) }
                 tripSettings = s2
-                lastTrip = l
-                lastTripDetail = d
-                tripDates = dates
+                trips = entries
+                // 地名异步解析：先让列表出来，解析完再逐个补上
+                resolvePlaceNames(entries)
             } catch (e: Exception) {
                 message = "读取行程失败：${friendlyError(e)}"
             } finally {
@@ -455,7 +495,6 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton:
             }
         }
     }
-
     /** 控制页里充电入口的一行摘要 */
     fun chargeSummary(): String {
         val c = chargeSchedule ?: return "未设置预约"
@@ -489,13 +528,15 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton:
                         if (nav.route == Route.Trip && tripSettings == null) loadTripData()
                     }
 
-                    when (nav.route) {
+                    when (val route = nav.route) {
                         Route.Home -> HomePage(
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
                             carImageBytes = carImage,
                             loading = loading,
                             nowMillis = System.currentTimeMillis(),
+                            amapKey = amapKey,
+                            amapSecurityJsCode = amapSecurityJsCode,
                             onRefresh = { refresh() },
                         )
 
@@ -592,9 +633,8 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton:
 
                         Route.Trip -> TripPage(
                             settings = tripSettings,
-                            last = lastTrip,
-                            detail = lastTripDetail,
-                            dates = tripDates,
+                            trips = trips,
+                            placeNames = placeNames,
                             loading = tripLoading,
                             showBack = showBackButton,
                             onBack = { nav = nav.back() },
@@ -603,17 +643,14 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton:
                                 scope.launch {
                                     tripLoading = true
                                     try {
-                                        val data = withContext(Dispatchers.IO) {
-                                            Triple(
-                                                repo.readTripSettings(v.vin),
-                                                repo.readLastTrip(v.vin),
-                                                repo.readLastTripDetail(v.vin),
-                                            )
+                                        tripSettings = withContext(Dispatchers.IO) {
+                                            repo.readTripSettings(v.vin)
                                         }
-                                        tripSettings = data.first
-                                        lastTrip = data.second
-                                        lastTripDetail = data.third
-                                        tripDates = withContext(Dispatchers.IO) { repo.readTripDates(v.vin) }
+                                        val entries = withContext(Dispatchers.IO) {
+                                            repo.readRecentTrips(v.vin)
+                                        }
+                                        trips = entries
+                                        resolvePlaceNames(entries)
                                     } catch (e: Exception) {
                                         message = "读取行程失败：${friendlyError(e)}"
                                     } finally {
@@ -621,7 +658,29 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton:
                                     }
                                 }
                             },
+                            onOpenTrip = { entry ->
+                                val id = entry.id
+                                if (id != null) nav = nav.push(Route.TripTrack(id))
+                            },
                         )
+
+                        is Route.TripTrack -> {
+                            // 三级页：从已加载的列表里找对应行程，找不到就退回列表
+                            val entry = trips.firstOrNull { it.id == route.id }
+                            if (entry == null) {
+                                LaunchedEffect(route.id) { nav = Route.Trip.let { nav.copy(route = it) } }
+                            } else {
+                                TripDetailPage(
+                                    trip = entry,
+                                    startName = placeNames["${entry.id}:start"],
+                                    endName = placeNames["${entry.id}:end"],
+                                    amapKey = amapKey,
+                                    amapSecurityJsCode = amapSecurityJsCode,
+                                    showBack = showBackButton,
+                                    onBack = { nav = nav.back() },
+                                )
+                            }
+                        }
 
                         Route.Status -> StatusPage(
                             vehicle = vehicle!!,

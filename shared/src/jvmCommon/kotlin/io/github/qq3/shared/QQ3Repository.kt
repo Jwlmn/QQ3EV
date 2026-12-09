@@ -255,7 +255,52 @@ class QQ3Repository(
             .sortedDescending()
     }
 
-    /** 最近一次行程摘要（只读）。 */
+    /**
+     * 某一天的全部行程（只读）。
+     *
+     * 来源：`/asd/v1/vehicle/drive/record/day`，**参数名是 `day`**（传 `date` 会报
+     * `A13105`）。实测一天最多两段（早晚通勤），`dataList` 每项含：
+     * `startTime`/`endTime`、`startPlace`/`endPlace`（"lon,lat" 字符串）、
+     * `mileage`（km）、`distance`（**分钟**，与 last 接口同名字段陷阱一致）、
+     * `points`（轨迹点）、`id`。
+     *
+     * 注意：`points` 是 org.json.JSONArray，必须先经 [toPlain] 才能被
+     * `TripTrack.fromPoints` 识别为 List。
+     */
+    fun readTripsByDay(vin: String, day: String): List<TripEntry> {
+        if (day.isBlank()) return emptyList()
+        val raw = client.queryNtspVehicle(
+            vin,
+            "/asd/v1/vehicle/drive/record/day",
+            JSONObject().put("day", day),
+        ) as? JSONObject ?: return emptyList()
+        val list = raw.optJSONArray("dataList") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { i ->
+            val item = list.optJSONObject(i) ?: return@mapNotNull null
+            val plain = toPlain(item) as? Map<*, *> ?: return@mapNotNull null
+            @Suppress("UNCHECKED_CAST")
+            val map = plain.entries.associate { (k, v) -> k.toString() to v } as Map<String, Any?>
+            TripEntry.fromRaw(day, map)
+        }
+    }
+
+    /** 最近 N 天有记录的行程，按时间倒序（最新在前）。 */
+    fun readRecentTrips(vin: String, maxDays: Int = 7): List<TripEntry> {
+        val dates = readTripDates(vin).take(maxDays)
+        val out = mutableListOf<TripEntry>()
+        for (d in dates) {
+            // 单天失败不影响其他天：行程数据偶发缺失时宁可少一条也不要整页报错
+            out += runCatching { readTripsByDay(vin, d) }.getOrDefault(emptyList())
+        }
+        return out.sortedByDescending { it.startTime ?: "" }
+    }
+
+    /**
+     * 最近一次行程摘要（只读）。
+     *
+     * 列表页已改用 [readRecentTrips]（含起终点与时刻）；本方法保留给
+     * 需要「最近一次」单项摘要的场景，字段语义与 day 接口不同，见 TripSummary。
+     */
     fun readLastTrip(vin: String): TripSummary? {
         val raw = client.queryNtspVehicle(vin, "/asd/v1/vehicle/drive/record/last", JSONObject())
             as? JSONObject ?: return null
@@ -265,13 +310,20 @@ class QQ3Repository(
     /**
      * 最近一次行程详情（只读）。
      *
-     * 返回的 TripDetail 只保留时长/距离/轨迹点数——
-     * 轨迹坐标有 250+ 个点，不在此解析，避免无谓开销。
+     * 返回的 TripDetail 只保留时长/距离/轨迹点数，坐标另外解析为 [TripTrack]。
+     *
+     * ⚠️ 必须先用 [toPlain] 转成纯 Kotlin 集合：`org.json.JSONArray` **不是**
+     * `java.util.List`，直接塞进 Map 后 `as? List<*>` 恒为 null，轨迹点会被
+     * 全部丢弃（表现为「有轨迹点数但画不出线」）。
      */
-    fun readLastTripDetail(vin: String): TripDetail? {
+    fun readLastTripDetail(vin: String): Pair<TripDetail, TripTrack>? {
         val raw = client.queryNtspVehicle(vin, "/asd/v1/vehicle/drive/record/last/detail", JSONObject())
             as? JSONObject ?: return null
-        return TripDetail.fromRaw(raw.keys().asSequence().associateWith { raw.opt(it) })
+        val map = toPlain(raw) as? Map<*, *> ?: return null
+        @Suppress("UNCHECKED_CAST")
+        val plain = map.entries
+            .associate { (k, v) -> k.toString() to v } as Map<String, Any?>
+        return TripDetail.fromRaw(plain) to TripTrack.fromPoints(plain["points"])
     }
 
     /**
@@ -409,6 +461,15 @@ class QQ3Repository(
         return resolve(ticket, waitMillis)
     }
 
+    /**
+     * 把 org.json 结构递归转成纯 Kotlin 集合（Map/List/String/Double/Boolean/null）。
+     *
+     * 存在的理由：领域层（commonMain）不能依赖 org.json，且 JSONArray 不实现
+     * List 接口，`as? List<*>` 会静默失败。所有跨层传递的 JSON 都应先过这里。
+     *
+     * 放在 companion 里是为了让测试能直接覆盖这条转换，
+     * 见 TripTrackParsingTest。
+     */
     companion object {
         /** 温度下限：多数车型空调最低 16℃ */
         const val MIN_TEMP = 16
@@ -421,6 +482,15 @@ class QQ3Repository(
 
         /** 时长上限（分钟）：保守取 30，避免过长无人看管 */
         const val MAX_MINUTES = 30
+
+        /** 递归转换 org.json 结构为纯 Kotlin 集合，见上方说明。 */
+        internal fun toPlain(value: Any?): Any? = when (value) {
+            null, JSONObject.NULL -> null
+            is JSONObject -> value.keys().asSequence()
+                .associateWith { key -> toPlain(value.opt(key)) }
+            is JSONArray -> (0 until value.length()).map { i -> toPlain(value.opt(i)) }
+            else -> value
+        }
     }
 
     /** 查询既有票据的最终回执；不会重发命令。 */

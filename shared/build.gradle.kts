@@ -39,10 +39,16 @@ kotlin {
             }
         }
 
+        val androidInstrumentedTest by getting {
+            // no-op：当前无 instrumented 测试
+        }
+
         val desktopMain by getting {
             dependsOn(jvmCommon)
             dependencies {
                 implementation(compose.desktop.currentOs)
+                // 桌面 WebView（KCEF）：行驶记录轨迹地图
+                implementation("io.github.kevinnzou:compose-webview-multiplatform:2.0.3")
             }
         }
 

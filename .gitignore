@@ -13,6 +13,9 @@ local.properties
 session.json
 .chery-qq3/
 
+# 高德开放平台密钥（Web JS key + 安全密钥，仅本机）
+secrets.properties
+
 # 验证码与临时状态
 captcha*.png
 .p0_state.json

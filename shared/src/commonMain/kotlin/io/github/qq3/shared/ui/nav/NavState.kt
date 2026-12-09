@@ -37,8 +37,16 @@ sealed interface Route {
     /** 充电预约（二级页，从控制页进入） */
     data object Charge : Route
 
-    /** 行驶记录（二级页，从状态页进入） */
+    /** 行驶记录列表（二级页，从状态页进入） */
     data object Trip : Route
+
+    /**
+     * 单次行程轨迹（三级页，从行驶记录列表点击进入）。
+     *
+     * [id] 是服务端行程 id；用它定位要展示的那一段。
+     * 返回时回到 [Trip] 列表页（见 NavState.back 的两级回退）。
+     */
+    data class TripTrack(val id: String) : Route
 
     /** 空调设置（二级页，从控制页进入） */
     data object Air : Route
@@ -73,13 +81,21 @@ data class NavState(
     /** 进入二级页 */
     fun push(target: Route): NavState = copy(route = target)
 
-    /** 返回：二级页 → 当前 Tab 的根页面 */
+    /**
+     * 返回。
+     *
+     * 只有「行程详情」有真正的上级页面（行驶记录列表），单独处理；
+     * 其余二级页一律回当前 Tab 的根页面。
+     */
     fun back(): NavState = copy(
-        route = when (tab) {
-            Tab.HOME -> Route.Home
-            Tab.CONTROL -> Route.Control
-            Tab.STATUS -> Route.Status
-            Tab.PROFILE -> Route.Profile
+        route = when (val r = route) {
+            is Route.TripTrack -> Route.Trip
+            else -> when (tab) {
+                Tab.HOME -> Route.Home
+                Tab.CONTROL -> Route.Control
+                Tab.STATUS -> Route.Status
+                Tab.PROFILE -> Route.Profile
+            }
         },
     )
 }
