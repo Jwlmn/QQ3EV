@@ -21,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,9 @@ import io.github.qq3.shared.ui.components.HomeSkeleton
 import io.github.qq3.shared.ui.nav.NavState
 import io.github.qq3.shared.ui.nav.Route
 import io.github.qq3.shared.ui.nav.Tab
+import io.github.qq3.shared.ui.components.Toast
+import io.github.qq3.shared.ui.components.ToastKind
+import io.github.qq3.shared.ui.components.inferToastKind
 import io.github.qq3.shared.ui.components.BottomNav
 import io.github.qq3.shared.ChargeSchedule
 import io.github.qq3.shared.AlertDetector
@@ -66,6 +70,9 @@ import io.github.qq3.shared.ui.theme.QQ3Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** 浮动提示显示时长：成功/信息 2.5 秒，足够读完一行短句 */
+private const val TOAST_DURATION_MS = 2500L
 
 /** 登录步骤：QQ 登录是"取图 → 发短信 → 输码"三步，必须同一实例。 */
 private enum class LoginStep { PHONE, IMAGE, SMS_CODE }
@@ -116,6 +123,13 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    // 浮动提示的自动消失：每次 message 变化都重置计时器
+    LaunchedEffect(message) {
+        if (message != null) {
+            kotlinx.coroutines.delay(TOAST_DURATION_MS)
+            message = null
+        }
+    }
     var loggedIn by remember { mutableStateOf(repo.restore()) }
     // 导航状态：当前 Tab + 当前二级页
     var nav by remember { mutableStateOf(NavState()) }
@@ -303,7 +317,8 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
     Scaffold { padding ->
         if (loggedIn && vehicle != null && snapshot != null) {
             // ---------- 已登录：Tab + 二级页 ----------
-            Column(Modifier.fillMaxSize().padding(padding).background(QQ3Colors.Cream)) {
+            Box(Modifier.fillMaxSize().padding(padding).background(QQ3Colors.Cream)) {
+              Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
                     // 进入行驶记录页时按需加载
                     androidx.compose.runtime.LaunchedEffect(nav.route) {
@@ -316,7 +331,6 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                             snapshot = snapshot!!,
                             carImageBytes = carImage,
                             loading = loading,
-                            message = message,
                             nowMillis = System.currentTimeMillis(),
                             onRefresh = { refresh() },
                         )
@@ -324,7 +338,6 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                         Route.Control -> ControlPage(
                             snapshot = snapshot!!,
                             busy = busy,
-                            message = message,
                             onBack = { nav = nav.selectTab(Tab.HOME) },
                             onAction = { runAction(it) },
                             onScene = { runScene(it) },
@@ -350,7 +363,6 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                         Route.Charge -> ChargePage(
                             current = chargeSchedule,
                             busy = busy,
-                            message = message,
                             onBack = { nav = nav.back() },
                             onSave = { schedule ->
                                 val v = vehicle ?: return@ChargePage
@@ -393,7 +405,6 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                             detail = lastTripDetail,
                             dates = tripDates,
                             loading = tripLoading,
-                            message = message,
                             onBack = { nav = nav.back() },
                             onRefresh = {
                                 val v = vehicle ?: return@TripPage
@@ -438,6 +449,16 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                         onSelect = { nav = nav.selectTab(it) },
                     )
                 }
+              }
+
+              // 浮动提示：叠加在内容上方，不占据布局空间
+              Toast(
+                  text = message,
+                  kind = message?.let { inferToastKind(it) } ?: ToastKind.Info,
+                  modifier = Modifier
+                      .align(Alignment.TopCenter)
+                      .padding(top = QQ3Spacing.md),
+              )
             }
         } else if (loggedIn && loading) {
             // ---------- 骨架屏：与真实布局同构，减少加载完成时的跳动 ----------

@@ -224,3 +224,70 @@ class TyreAlarmTest {
         assertEquals(listOf(true, false, false, true), s.tyreAlarms)
     }
 }
+
+/**
+ * 最后在线时间展示。
+ *
+ * 语义：dataTime 是车辆最后一次上报时刻，车辆离线时停在该时刻，
+ * 等价于「最后在线时间」。在线时不展示（就是现在）。
+ */
+class LastSeenTest {
+
+    private fun snap(time: String?) = VehicleSnapshot.fromRaw(
+        mapOf("time" to time, "electricitySurplus" to "72")
+    )
+
+    private fun baseMillis(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int) =
+        epochSeconds(y, mo, d, h, mi, s) * 1000
+
+    @Test
+    fun underOneMinuteIsNotAmbiguous() {
+        // 离线场景下不能说「刚刚」——会与「离线」冲突，需给出具体分钟
+        val s = snap("2026-12-09 11:30:00")
+        val now = baseMillis(2026, 12, 9, 11, 30, 20)  // 20 秒后
+        assertEquals("不到 1 分钟前", s.lastSeenRelative(now))
+    }
+
+    @Test
+    fun minutesAgo() {
+        val s = snap("2026-12-09 11:00:00")
+        val now = baseMillis(2026, 12, 9, 11, 25, 0)
+        assertEquals("25 分钟前", s.lastSeenRelative(now))
+    }
+
+    @Test
+    fun hoursAgo() {
+        val s = snap("2026-12-09 08:46:00")
+        val now = baseMillis(2026, 12, 9, 11, 0, 0)
+        assertEquals("2 小时前", s.lastSeenRelative(now))
+    }
+
+    @Test
+    fun daysAgo() {
+        val s = snap("2026-12-07 10:00:00")
+        val now = baseMillis(2026, 12, 9, 11, 0, 0)
+        assertEquals("2 天前", s.lastSeenRelative(now))
+    }
+
+    @Test
+    fun absoluteFormat() {
+        assertEquals("12-09 08:46", snap("2026-12-09 08:46:23").lastSeenAbsolute())
+        // 单位数月份/日期/时间要补零
+        assertEquals("01-05 07:03", snap("2026-01-05 07:03:00").lastSeenAbsolute())
+    }
+
+    @Test
+    fun unknownTimeReturnsNull() {
+        assertNull(snap(null).lastSeenRelative(System.currentTimeMillis()))
+        assertNull(snap(null).lastSeenAbsolute())
+        assertNull(snap("bad").lastSeenRelative(System.currentTimeMillis()))
+        assertNull(snap("bad").lastSeenAbsolute())
+    }
+
+    @Test
+    fun futureTimeClampsToZero() {
+        val s = snap("2026-12-09 12:00:00")
+        val now = baseMillis(2026, 12, 9, 11, 0, 0)  // 本机时间早于服务端
+        assertEquals("不到 1 分钟前", s.lastSeenRelative(now))
+    }
+}

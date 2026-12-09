@@ -53,7 +53,6 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 fun ChargePage(
     current: ChargeSchedule?,
     busy: Boolean,
-    message: String?,
     onBack: () -> Unit,
     onSave: (ChargeSchedule) -> Unit,
 ) {
@@ -187,10 +186,6 @@ fun ChargePage(
                 fontWeight = FontWeight.Medium,
                 color = if (canSave) androidx.compose.ui.graphics.Color.White else QQ3Colors.InkSecondary,
             )
-        }
-
-        message?.let {
-            Text(it, fontSize = 12.sp, color = QQ3Colors.QQBlueDark, modifier = Modifier.fillMaxWidth())
         }
 
         Spacer(Modifier.height(QQ3Spacing.xl))

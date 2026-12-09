@@ -50,7 +50,6 @@ fun TripPage(
     detail: TripDetail?,
     dates: List<String>,
     loading: Boolean,
-    message: String?,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -189,10 +188,6 @@ fun TripPage(
                     }
                 }
             }
-        }
-
-        message?.let {
-            Text(it, fontSize = 12.sp, color = QQ3Colors.QQBlueDark, modifier = Modifier.fillMaxWidth())
         }
 
         Spacer(Modifier.height(QQ3Spacing.xl))

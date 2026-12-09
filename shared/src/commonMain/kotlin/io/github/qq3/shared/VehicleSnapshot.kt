@@ -110,6 +110,41 @@ data class VehicleSnapshot(
         val diff = nowMillis - ts
         return if (diff < 0) 0 else diff / 60_000
     }
+
+    /**
+     * 车辆最后在线时间的相对描述，如「2 小时前」。
+     *
+     * 语义说明：`dataTime` 是车辆最后一次向云端上报的时刻。
+     * 车辆离线时该值停在最后一次上报时间，因此等价于「最后在线时间」。
+     *
+     * 返回 null 表示时间未知（字段缺失或格式异常）。
+     */
+    fun lastSeenRelative(nowMillis: Long): String? {
+        val minutes = minutesSinceUpdate(nowMillis) ?: return null
+        return when {
+            // 离线场景下「刚刚」会与「离线」语义冲突（车辆刚断网时 dataTime 仍是刚才），
+            // 因此 1 分钟内也给出具体分钟数，而不是模糊的「刚刚」。
+            minutes < 1 -> "不到 1 分钟前"
+            minutes < 60 -> "$minutes 分钟前"
+            minutes < 60 * 24 -> "${minutes / 60} 小时前"
+            else -> "${minutes / (60 * 24)} 天前"
+        }
+    }
+
+    /**
+     * 最后在线时间的绝对描述，如「12-09 08:46」。
+     *
+     * 只保留月-日 时:分，年份在当前场景下无意义，秒级精度也超出需要。
+     */
+    fun lastSeenAbsolute(): String? {
+        val raw = dataTime ?: return null
+        val parts = raw.split(" ", "-", ":")
+        if (parts.size < 6) return null
+        val nums = parts.mapNotNull { it.toIntOrNull() }
+        if (nums.size < 6) return null
+        fun two(v: Int) = v.toString().padStart(2, '0')
+        return "${two(nums[1])}-${two(nums[2])} ${two(nums[3])}:${two(nums[4])}"
+    }
 }
 
 /**

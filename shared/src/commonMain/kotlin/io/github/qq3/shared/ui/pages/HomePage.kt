@@ -46,7 +46,6 @@ fun HomePage(
     snapshot: VehicleSnapshot,
     carImageBytes: ByteArray?,
     loading: Boolean,
-    message: String?,
     nowMillis: Long,
     onRefresh: () -> Unit,
 ) {
@@ -82,12 +81,19 @@ fun HomePage(
                             ),
                     )
                 }
+                // 离线时显示最后在线时刻——dataTime 停在最后一次上报时间，
+                // 正好等价于车辆最后在线的时间。在线时不显示（就是现在）。
+                // 直接给绝对时间，不做「N 分钟前」换算——用户明确要求。
+                val statusLine = when (snapshot.online) {
+                    true -> "在线 · ${vehicle.maskedVin}"
+                    false -> {
+                        val abs = snapshot.lastSeenAbsolute()
+                        if (abs != null) "离线 · 最后在线 $abs" else "离线 · ${vehicle.maskedVin}"
+                    }
+                    null -> vehicle.maskedVin
+                }
                 Text(
-                    text = when (snapshot.online) {
-                        true -> "在线 · ${vehicle.maskedVin}"
-                        false -> "离线 · ${vehicle.maskedVin}"
-                        null -> vehicle.maskedVin
-                    },
+                    text = statusLine,
                     fontSize = 11.sp,
                     color = QQ3Colors.InkSecondary,
                 )
@@ -173,18 +179,6 @@ fun HomePage(
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
             )
-        }
-
-        message?.let {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(QQ3Shapes.Small))
-                    .background(QQ3Colors.QQBlueSoft)
-                    .padding(QQ3Spacing.md),
-            ) {
-                Text(it, fontSize = 12.sp, color = QQ3Colors.QQBlueDark)
-            }
         }
 
         Spacer(Modifier.height(QQ3Spacing.xl))

@@ -34,7 +34,6 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 fun ControlPage(
     snapshot: VehicleSnapshot,
     busy: Boolean,
-    message: String?,
     onBack: () -> Unit,
     onAction: (ControlAction) -> Unit,
     onScene: (Scene) -> Unit,
@@ -81,15 +80,6 @@ fun ControlPage(
             summary = chargeSummary,
             onClick = onOpenCharge,
         )
-
-        message?.let {
-            Text(
-                it,
-                fontSize = 12.sp,
-                color = QQ3Colors.QQBlueDark,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
 
         Spacer(Modifier.height(QQ3Spacing.xl))
     }
