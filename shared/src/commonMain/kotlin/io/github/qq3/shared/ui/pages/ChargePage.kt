@@ -54,6 +54,7 @@ fun ChargePage(
     current: ChargeSchedule?,
     busy: Boolean,
     onBack: () -> Unit,
+    showBack: Boolean,
     onSave: (ChargeSchedule) -> Unit,
 ) {
     // 以服务端现有计划为初值；没有计划时用默认值
@@ -80,6 +81,7 @@ fun ChargePage(
                 else -> "预约已关闭"
             },
             onBack = onBack,
+            showBack = showBack,
         )
 
         // ---- 总开关 ----

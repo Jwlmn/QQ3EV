@@ -345,10 +345,13 @@ class QQ3Repository(
     }
 
     /**
-     * 开启空调（可指定温度与时长）。
+     * 开启空调（可指定模式、温度与时长）。
      *
      * 协议字段（`/asc/v1/vc/airControl`）：
-     * - `airType="0"`、`airControlType="1"` 开 / `"0"` 关（实测值）
+     * - `airType`：模式。观测值 "0"/"1"，按奇瑞电车通用约定推测
+     *   0=制冷（AC 压缩机）、1=制热（PTC）。**语义未实车验证**，
+     *   上游只实测过 "0"。验证后如有出入需调换映射。
+     * - `airControlType="1"` 开 / `"0"` 关（实测值）
      * - `temperature` 摄氏度字符串
      * - `times` 运行分钟数字符串
      *
@@ -360,6 +363,7 @@ class QQ3Repository(
      */
     fun turnOnAir(
         vin: String,
+        mode: AirMode,
         temperature: Int,
         minutes: Int,
         waitMillis: Long = 30_000,
@@ -370,7 +374,7 @@ class QQ3Repository(
             vin = vin,
             path = "/asc/v1/vc/airControl",
             params = JSONObject()
-                .put("airType", "0")
+                .put("airType", mode.wire)
                 .put("airControlType", "1")
                 .put("temperature", t.toString())
                 .put("times", m.toString()),

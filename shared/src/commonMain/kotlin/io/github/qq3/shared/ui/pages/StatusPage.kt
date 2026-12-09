@@ -42,7 +42,6 @@ fun StatusPage(
     vehicle: Vehicle,
     snapshot: VehicleSnapshot,
     nowMillis: Long,
-    onBack: () -> Unit,
     onOpenTrip: () -> Unit,
 ) {
     Column(
@@ -53,12 +52,6 @@ fun StatusPage(
             .padding(horizontal = QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
-        PageTopBar(
-            title = "车辆状态",
-            subtitle = snapshot.dataTime?.let { "数据时间 $it" } ?: "数据时间未知",
-            onBack = onBack,
-        )
-
         // 数据时效：只在偏旧时用灰字标出，不做告警样式。
         // 状态页本身已显示「数据时间」，这里只补一个相对时长便于判断。
         val age = if (nowMillis > 0) snapshot.minutesSinceUpdate(nowMillis) else null

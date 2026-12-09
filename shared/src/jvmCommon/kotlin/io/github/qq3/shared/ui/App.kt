@@ -57,6 +57,7 @@ import io.github.qq3.shared.ChargeSchedule
 import io.github.qq3.shared.AlertDetector
 import io.github.qq3.shared.Notifier
 import io.github.qq3.shared.ChargeSaveResult
+import io.github.qq3.shared.platform.PlatformBackHandler
 import io.github.qq3.shared.ui.pages.AirPage
 import io.github.qq3.shared.ui.pages.ChargePage
 import io.github.qq3.shared.ui.pages.ControlPage
@@ -163,14 +164,19 @@ internal fun friendlyError(e: Throwable): String {
 }
 
 @Composable
-fun App(repo: QQ3Repository, notifier: Notifier? = null) {
+/**
+ * [showBackButton]：是否在二级页顶栏显示返回按钮。
+ * macOS 传 true（无系统手势，必须显式按钮）；Android 传 false
+ * （边缘内滑手势走 [io.github.qq3.shared.platform.PlatformBackHandler]）。
+ */
+fun App(repo: QQ3Repository, notifier: Notifier? = null, showBackButton: Boolean = true) {
     QQ3Theme {
-        AppContent(repo, notifier)
+        AppContent(repo, notifier, showBackButton)
     }
 }
 
 @Composable
-private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
+private fun AppContent(repo: QQ3Repository, notifier: Notifier?, showBackButton: Boolean) {
     val scope = rememberCoroutineScope()
 
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
@@ -469,6 +475,9 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
         if (loggedIn && vehicle == null && snapshot == null) loadVehicle()
     }
 
+    // 系统返回桥：Android 二级页拦截边缘内滑回 Tab 根页；桌面 no-op。
+    PlatformBackHandler(enabled = nav.isSecondary) { nav = nav.back() }
+
     Scaffold { padding ->
         if (loggedIn && vehicle != null && snapshot != null) {
             // ---------- 已登录：Tab + 二级页 ----------
@@ -493,7 +502,6 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                         Route.Control -> ControlPage(
                             snapshot = snapshot!!,
                             busy = busy,
-                            onBack = { nav = nav.selectTab(Tab.HOME) },
                             onAction = { runAction(it) },
                             onScene = { runScene(it) },
                             onOpenCharge = { nav = nav.push(Route.Charge) },
@@ -513,6 +521,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                         Route.Charge -> ChargePage(
                             current = chargeSchedule,
                             busy = busy,
+                            showBack = showBackButton,
                             onBack = { nav = nav.back() },
                             onSave = { schedule ->
                                 val v = vehicle ?: return@ChargePage
@@ -552,17 +561,18 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                         Route.Air -> AirPage(
                             airOn = snapshot!!.airOn == true,
                             busy = busy,
+                            showBack = showBackButton,
                             onBack = { nav = nav.back() },
-                            onTurnOn = { temp, mins ->
+                            onTurnOn = { mode, temp, mins ->
                                 val v = vehicle ?: return@AirPage
                                 scope.launch {
                                     busy = true
                                     try {
                                         val outcome = withContext(Dispatchers.IO) {
-                                            repo.turnOnAir(v.vin, temp, mins)
+                                            repo.turnOnAir(v.vin, mode, temp, mins)
                                         }
                                         message = when (outcome) {
-                                            is CommandOutcome.Success -> "空调已开启：${temp}℃ · ${mins} 分钟"
+                                            is CommandOutcome.Success -> "空调已开启：${mode.label} ${temp}℃ · ${mins} 分钟"
                                             is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
                                             is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
                                             is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"
@@ -586,6 +596,7 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                             detail = lastTripDetail,
                             dates = tripDates,
                             loading = tripLoading,
+                            showBack = showBackButton,
                             onBack = { nav = nav.back() },
                             onRefresh = {
                                 val v = vehicle ?: return@TripPage
@@ -616,7 +627,6 @@ private fun AppContent(repo: QQ3Repository, notifier: Notifier?) {
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
                             nowMillis = System.currentTimeMillis(),
-                            onBack = { nav = nav.back() },
                             onOpenTrip = { nav = nav.push(Route.Trip) },
                         )
 

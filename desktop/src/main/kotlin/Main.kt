@@ -22,6 +22,7 @@ fun main() = application {
         state = rememberWindowState(width = 460.dp, height = 820.dp),
     ) {
         // 主题由 App() 内部的 QQ3Theme 提供
-        App(repo, MacNotifier())
+        // macOS 无系统返回手势，二级页顶栏保留显式返回按钮
+        App(repo, MacNotifier(), showBackButton = true)
     }
 }

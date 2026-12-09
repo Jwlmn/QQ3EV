@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.VehicleSnapshot
@@ -34,7 +35,6 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 fun ControlPage(
     snapshot: VehicleSnapshot,
     busy: Boolean,
-    onBack: () -> Unit,
     onAction: (ControlAction) -> Unit,
     onScene: (Scene) -> Unit,
     onOpenCharge: () -> Unit,
@@ -47,17 +47,10 @@ fun ControlPage(
             .background(QQ3Colors.Cream)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = QQ3Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
+        // 区块之间拉开到 lg：留白把"组"分开，比细线或大标题都轻
+        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.lg),
     ) {
-        PageTopBar(
-            title = "远程控制",
-            subtitle = when (snapshot.online) {
-                true -> "车辆在线"
-                false -> "车辆离线，指令可能无响应"
-                null -> "在线状态未知"
-            },
-            onBack = onBack,
-        )
+        // Tab 根页不设大标题——底部导航已标明所在页，标题占空间无信息量
 
         SectionTitle("常用操作")
         ControlSection(
@@ -82,6 +75,7 @@ fun ControlPage(
             summary = chargeSummary,
             onClick = onOpenCharge,
         )
+        Spacer(Modifier.height(QQ3Spacing.xs))
 
         Spacer(Modifier.height(QQ3Spacing.xl))
     }

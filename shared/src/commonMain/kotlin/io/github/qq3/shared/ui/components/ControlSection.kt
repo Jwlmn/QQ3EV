@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,7 +92,7 @@ fun ControlSection(
             )
         }
 
-        Spacer(Modifier.height(QQ3Spacing.sm))
+        Spacer(Modifier.height(QQ3Spacing.md))
 
         // ---- 次控：车窗三态 ----
         Row(
@@ -186,6 +187,13 @@ fun ControlButton(
         modifier = modifier
             .clip(RoundedCornerShape(QQ3Shapes.Button))
             .background(bg)
+            // 极淡的投影让卡片从奶油底上"浮"起来一点，不再是平面贴纸
+            .shadow(
+                elevation = 2.dp,
+                shape = RoundedCornerShape(QQ3Shapes.Button),
+                ambientColor = QQ3Colors.Ink.copy(alpha = 0.06f),
+                spotColor = QQ3Colors.Ink.copy(alpha = 0.08f),
+            )
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = QQ3Spacing.md),
         contentAlignment = Alignment.Center,
@@ -204,16 +212,22 @@ fun ControlButton(
     }
 }
 
-/** 区块标题 */
+/**
+ * 区块标题：小型 overline 风格。
+ *
+ * 刻意比正文轻——区块的归属感由留白与卡片分组承担，
+ * 标题只做安静的注脚，不与内容抢视觉。
+ */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = QQ3Colors.InkSecondary,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 1.2.sp,
+        color = QQ3Colors.InkSecondary.copy(alpha = 0.85f),
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, bottom = QQ3Spacing.sm),
+            .padding(start = 6.dp, bottom = QQ3Spacing.xs),
     )
 }

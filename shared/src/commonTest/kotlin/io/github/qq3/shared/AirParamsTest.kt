@@ -53,6 +53,23 @@ class AirParamsTest {
     }
 
     @Test
+    fun airModeWireValues() {
+        // airType 观测值 "0"/"1"；语义按奇瑞电车约定推测（0=制冷/1=制热），
+        // 上游只实测过 "0"。这里钉住映射，防误改。
+        assertEquals("0", AirMode.COOL.wire)
+        assertEquals("1", AirMode.HEAT.wire)
+        // air_off 由 ControlAction.AIR_OFF 走 qqControl 白名单（airControlType="0"），
+        // 不带 airType 变更——关闭与模式无关
+    }
+
+    @Test
+    fun airModeDefaultsToVerifiedValue() {
+        // 默认模式必须是上游实测验证过的制冷（airType="0"），
+        // 制热语义未验证，不能做默认值
+        assertEquals(AirMode.COOL, AirMode.entries.first())
+    }
+
+    @Test
     fun temperatureWireFormat() {
         // 协议要求字符串形式（实测 "25"）
         assertEquals("24", 24.toString())

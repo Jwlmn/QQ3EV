@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,9 +72,12 @@ fun BottomNav(
 }
 
 /**
- * 二级页顶栏：返回按钮 + 标题 + 可选右侧操作。
+ * 二级页顶栏：可选返回按钮 + 标题 + 可选右侧操作。
  *
- * 桌面端没有物理返回键，必须提供显式返回入口。
+ * [showBack] 由调用方按平台传入：Android 用系统边缘内滑手势返回
+ * （按钮多余，还占视觉空间），macOS 没有手势必须保留显式按钮。
+ * [onBack] 无论按钮显隐都照常传入——系统返回桥（Android）与
+ * 按钮点击（桌面）最终走同一个回调。
  */
 @Composable
 fun PageTopBar(
@@ -82,6 +86,7 @@ fun PageTopBar(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    showBack: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -89,16 +94,18 @@ fun PageTopBar(
             .padding(vertical = QQ3Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(QQ3Shapes.Small))
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            QQ3Icon(IconKind.Back, QQ3Colors.Ink, size = 20.dp)
+        if (showBack) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(QQ3Shapes.Small))
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                QQ3Icon(IconKind.Back, QQ3Colors.Ink, size = 20.dp)
+            }
+            Spacer(Modifier.size(QQ3Spacing.sm))
         }
-        Spacer(Modifier.size(QQ3Spacing.sm))
         Column {
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = QQ3Colors.Ink)
             subtitle?.let {
@@ -129,6 +136,12 @@ fun EntryRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(QQ3Shapes.Card))
             .background(QQ3Colors.Card)
+            .shadow(
+                elevation = 2.dp,
+                shape = RoundedCornerShape(QQ3Shapes.Card),
+                ambientColor = QQ3Colors.Ink.copy(alpha = 0.06f),
+                spotColor = QQ3Colors.Ink.copy(alpha = 0.08f),
+            )
             .clickable(onClick = onClick)
             .padding(QQ3Spacing.md),
         verticalAlignment = Alignment.CenterVertically,

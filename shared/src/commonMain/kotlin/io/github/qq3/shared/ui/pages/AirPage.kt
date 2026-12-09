@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.qq3.shared.AirMode
 import io.github.qq3.shared.ui.components.DurationPicker
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PageTopBar
@@ -50,7 +51,7 @@ private val DURATION_OPTIONS = listOf(5, 10, 15, 20, 30)
 /**
  * 空调设置页。
  *
- * 只提供协议支持的参数：温度、时长、开关。
+ * 只提供协议支持的参数：模式、温度、时长、开关。
  * **不提供风量**——NTSP 空调接口没有风量字段。
  */
 @Composable
@@ -58,12 +59,15 @@ fun AirPage(
     airOn: Boolean,
     busy: Boolean,
     onBack: () -> Unit,
-    onTurnOn: (temperature: Int, minutes: Int) -> Unit,
+    showBack: Boolean,
+    onTurnOn: (mode: AirMode, temperature: Int, minutes: Int) -> Unit,
     onTurnOff: () -> Unit,
 ) {
     // 默认 24℃，比原先写死的 25℃ 更接近舒适区中点
     var temperature by remember { mutableIntStateOf(24) }
     var minutes by remember { mutableIntStateOf(10) }
+    // 默认制冷：airType="0" 是上游实测验证过的值，制热语义尚待实车验证
+    var mode by remember { mutableStateOf(AirMode.COOL) }
 
     Column(
         Modifier
@@ -107,6 +111,54 @@ fun AirPage(
                     color = QQ3Colors.InkSecondary,
                 )
             }
+        }
+
+        // ---- 模式（制冷/制热）----
+        SectionTitle("模式")
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(QQ3Shapes.Card))
+                .background(QQ3Colors.Card)
+                .padding(QQ3Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                AirMode.entries.forEach { m ->
+                    val selected = mode == m
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(QQ3Shapes.Button))
+                            .background(if (selected) QQ3Colors.QQBlueSoft else QQ3Colors.CreamSoft)
+                            .then(
+                                if (busy) Modifier
+                                else Modifier.clickable { mode = m }
+                            )
+                            .padding(vertical = QQ3Spacing.md),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            m.label,
+                            fontSize = 14.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) QQ3Colors.QQBlueDark else QQ3Colors.InkSecondary,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            m.hint,
+                            fontSize = 10.sp,
+                            color = QQ3Colors.InkSecondary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
+            }
+            Text(
+                "无热泵车型：暖风走 PTC 不需要压缩机；制冷才开 AC",
+                fontSize = 10.sp,
+                color = QQ3Colors.InkSecondary,
+            )
         }
 
         // ---- 温度 ----
@@ -158,12 +210,12 @@ fun AirPage(
                 .background(if (busy) QQ3Colors.CreamSoft else QQ3Colors.QQBlue)
                 .then(
                     if (busy) Modifier
-                    else Modifier.clickable { onTurnOn(temperature, minutes) }
+                    else Modifier.clickable { onTurnOn(mode, temperature, minutes) }
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                if (busy) "执行中…" else "开启空调 $temperature℃ · $minutes 分钟",
+                if (busy) "执行中…" else "开启空调：${mode.label} $temperature℃ · $minutes 分钟",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (busy) QQ3Colors.InkSecondary else Color.White,

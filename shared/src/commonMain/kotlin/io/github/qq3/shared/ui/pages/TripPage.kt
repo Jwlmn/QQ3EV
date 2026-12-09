@@ -51,6 +51,7 @@ fun TripPage(
     dates: List<String>,
     loading: Boolean,
     onBack: () -> Unit,
+    showBack: Boolean,
     onRefresh: () -> Unit,
 ) {
     Column(
@@ -68,6 +69,7 @@ fun TripPage(
                 false -> "记录已关闭"
                 null -> "记录状态未知"
             },
+            showBack = showBack,
             onBack = onBack,
             trailing = {
                 Box(

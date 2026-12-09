@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -91,8 +92,14 @@ fun SceneRow(
             Box(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(QQ3Shapes.Chip))
+                    .clip(RoundedCornerShape(QQ3Shapes.Small))
                     .background(if (enabled) QQ3Colors.Card else QQ3Colors.CreamSoft)
+                    .shadow(
+                        elevation = 2.dp,
+                        shape = RoundedCornerShape(QQ3Shapes.Small),
+                        ambientColor = QQ3Colors.Ink.copy(alpha = 0.06f),
+                        spotColor = QQ3Colors.Ink.copy(alpha = 0.08f),
+                    )
                     .then(
                         if (enabled) Modifier.clickable(onClick = { onRun(scene) })
                         else Modifier

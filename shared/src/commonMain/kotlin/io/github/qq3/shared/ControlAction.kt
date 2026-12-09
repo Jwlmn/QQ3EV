@@ -28,6 +28,19 @@ enum class ControlAction(
 }
 
 /**
+ * 空调运行模式。
+ *
+ * 对应协议 `airType` 字段（抓包观测值 "0"/"1"）。语义未在上游文档中
+ * 明确验证——按奇瑞电车通用约定推测：0=制冷（AC 压缩机）、1=制热
+ * （PTC 加热，无热泵车型暖风不需要压缩机）。实车验证前的推测值，
+ * 验证后如有出入需调换。
+ */
+enum class AirMode(val wire: String, val label: String, val hint: String) {
+    COOL("0", "制冷", "压缩机运行（AC），降温除湿"),
+    HEAT("1", "制热", "PTC 加热，不开压缩机（暖风）"),
+}
+
+/**
  * 命令执行结果。
  *
  * 关键语义（来自 docs/cloud-protocol.md）：
