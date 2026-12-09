@@ -31,9 +31,6 @@ sealed interface Route {
 
     /** 完整状态页（门窗/胎压/电池温度等） */
     data object Status : Route
-
-    /** 关于/设置 */
-    data object About : Route
 }
 
 /**

@@ -58,13 +58,14 @@ fun StatusPage(
             onBack = onBack,
         )
 
-        // 数据过旧时明确提示，避免用户拿旧快照做判断
+        // 数据时效：只在偏旧时用灰字标出，不做告警样式。
+        // 状态页本身已显示「数据时间」，这里只补一个相对时长便于判断。
         val age = if (nowMillis > 0) snapshot.minutesSinceUpdate(nowMillis) else null
-        if (age != null && age >= 10) {
+        if (age != null && age >= 30) {
             Text(
-                "⚠️ 该快照已是约 $age 分钟前的数据，请刷新后再判断车况",
-                fontSize = 12.sp,
-                color = QQ3Colors.Warning,
+                "数据约 $age 分钟前",
+                fontSize = 11.sp,
+                color = QQ3Colors.InkSecondary,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

@@ -81,15 +81,6 @@ fun ControlPage(
             )
         }
 
-        Spacer(Modifier.height(QQ3Spacing.md))
-
-        Text(
-            "指令提交后不会自动重发。若提示「结果不确定」，请稍后刷新车况确认，不要重复操作。",
-            fontSize = 11.sp,
-            color = QQ3Colors.InkSecondary,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
         Spacer(Modifier.height(QQ3Spacing.xl))
     }
 }

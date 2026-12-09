@@ -38,13 +38,12 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
-/** 我的：账号与车辆信息、关于、退出登录。 */
+/** 我的：账号与车辆信息、退出登录。 */
 @Composable
 fun ProfilePage(
     vehicle: Vehicle?,
     snapshot: VehicleSnapshot?,
     onLogout: () -> Unit,
-    onOpenAbout: () -> Unit,
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
 
@@ -75,28 +74,13 @@ fun ProfilePage(
             )
         }
 
-        SectionTitle("其他")
-        ActionCard(
-            icon = IconKind.Info,
-            title = "关于",
-            subtitle = "协议说明与安全边界",
-            onClick = onOpenAbout,
-        )
+        SectionTitle("账号")
         ActionCard(
             icon = IconKind.User,
             title = "退出登录",
             subtitle = "清除本地会话，需重新验证",
             onClick = { confirmLogout = true },
             danger = true,
-        )
-
-        Spacer(Modifier.height(QQ3Spacing.md))
-
-        Text(
-            "非官方客户端，与奇瑞汽车无隶属关系。\n仅用于本人拥有或已获授权的账号和车辆。",
-            fontSize = 11.sp,
-            color = QQ3Colors.InkSecondary,
-            modifier = Modifier.fillMaxWidth(),
         )
 
         Spacer(Modifier.height(QQ3Spacing.xl))

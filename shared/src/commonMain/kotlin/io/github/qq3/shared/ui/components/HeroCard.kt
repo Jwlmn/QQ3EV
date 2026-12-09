@@ -142,14 +142,16 @@ fun HeroCard(
             )
         }
 
-        // ---- 数据新鲜度提示 ----
+        // ---- 数据时效 ----
+        // 自用场景：不做告警式提示，只在数据偏旧时用极小号灰字标出分钟数。
+        // 保留是因为车况常是旧快照，完全不标会让人误当成实时状态。
         val age = if (nowMillis > 0) snapshot.minutesSinceUpdate(nowMillis) else null
-        if (age != null && age >= 10) {
-            Spacer(Modifier.height(QQ3Spacing.sm))
+        if (age != null && age >= 30) {
+            Spacer(Modifier.height(QQ3Spacing.xs))
             Text(
-                text = "车况为约 $age 分钟前的快照，请以实车为准",
-                fontSize = 11.sp,
-                color = QQ3Colors.Warning,
+                text = "数据 $age 分钟前",
+                fontSize = 9.sp,
+                color = QQ3Colors.InkSecondary.copy(alpha = 0.6f),
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
             )

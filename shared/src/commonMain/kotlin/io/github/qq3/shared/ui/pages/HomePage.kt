@@ -52,7 +52,6 @@ fun HomePage(
     onOpenControl: () -> Unit,
     onOpenStatus: () -> Unit,
     onOpenScenes: () -> Unit,
-    onOpenAbout: () -> Unit,
 ) {
     Column(
         Modifier
@@ -141,13 +140,6 @@ fun HomePage(
             summary = "冬季暖车 · 夏季降温 · 离车上锁 · 通风换气",
             onClick = onOpenScenes,
             accent = QQ3Colors.Warning,
-        )
-        EntryRow(
-            icon = IconKind.Info,
-            title = "关于",
-            summary = "非官方客户端 · 协议与安全说明",
-            onClick = onOpenAbout,
-            accent = QQ3Colors.InkSecondary,
         )
 
         message?.let {

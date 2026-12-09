@@ -46,7 +46,6 @@ import io.github.qq3.shared.ui.nav.NavState
 import io.github.qq3.shared.ui.nav.Route
 import io.github.qq3.shared.ui.nav.Tab
 import io.github.qq3.shared.ui.components.BottomNav
-import io.github.qq3.shared.ui.pages.AboutPage
 import io.github.qq3.shared.ui.pages.ControlPage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.ProfilePage
@@ -262,7 +261,6 @@ private fun AppContent(repo: QQ3Repository) {
                             onOpenControl = { nav = nav.push(Route.Control) },
                             onOpenStatus = { nav = nav.push(Route.Status) },
                             onOpenScenes = { nav = nav.push(Route.Control) },
-                            onOpenAbout = { nav = nav.push(Route.About) },
                         )
 
                         Route.Vehicle -> ControlPage(
@@ -287,7 +285,6 @@ private fun AppContent(repo: QQ3Repository) {
                                 phone = ""
                                 nav = NavState()
                             },
-                            onOpenAbout = { nav = nav.push(Route.About) },
                         )
 
                         Route.Control -> ControlPage(
@@ -306,7 +303,6 @@ private fun AppContent(repo: QQ3Repository) {
                             onBack = { nav = nav.back() },
                         )
 
-                        Route.About -> AboutPage(onBack = { nav = nav.back() })
                     }
                 }
 
@@ -385,11 +381,6 @@ private fun AppContent(repo: QQ3Repository) {
                     Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
                 }
 
-                Text(
-                    "非官方客户端 · 仅用于本人车辆 · 控制指令不会自动重发",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
