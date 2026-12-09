@@ -291,3 +291,118 @@ class LastSeenTest {
         assertEquals("不到 1 分钟前", s.lastSeenRelative(now))
     }
 }
+
+/**
+ * 充电功率与剩余时间解析。
+ *
+ * 这两个字段的单位在 SDK 文档、六端实现与测试向量里都**没有登记**，
+ * 当前实现基于「电压 V × 电流 A」与「remainingCharge 为分钟」的假设。
+ * 因此测试重点不是「算得准」，而是**假设不成立时必须返回 null**——
+ * 宁可界面显示「—」，也不能显示一个差十倍或离谱的数字。
+ */
+class ChargeMetricsTest {
+
+    private fun raw(vararg pairs: Pair<String, Any?>): Map<String, Any?> =
+        mapOf("electricitySurplus" to "72") + pairs.toMap()
+
+    @Test
+    fun powerFromVoltageTimesCurrent() {
+        // 400V × 50A = 20kW
+        val s = VehicleSnapshot.fromRaw(raw("totalVoltage" to "400", "totalCurrent" to "50"))
+        assertEquals(20.0, s.chargePowerKw)
+    }
+
+    @Test
+    fun powerRejectsImplausibleProduct() {
+        // 若电流单位实际是 0.1A，乘积会小十倍（2kW 仍在合理区间，故用极端值验证过滤）
+        // 这里构造乘积超过 250kW 的情形：单位假设显然错误
+        val s = VehicleSnapshot.fromRaw(raw("totalVoltage" to "4000", "totalCurrent" to "500"))
+        assertNull(s.chargePowerKw, "乘积 2000kW 超出合理区间，应视为单位假设不成立")
+    }
+
+    @Test
+    fun powerRejectsNonPositive() {
+        assertNull(
+            VehicleSnapshot.fromRaw(raw("totalVoltage" to "0", "totalCurrent" to "50")).chargePowerKw
+        )
+        assertNull(
+            VehicleSnapshot.fromRaw(raw("totalVoltage" to "400", "totalCurrent" to "0")).chargePowerKw
+        )
+    }
+
+    @Test
+    fun powerNeedsBothFields() {
+        // 只有电压没有电流 → 无法算功率，必须是 null 而不是猜
+        assertNull(VehicleSnapshot.fromRaw(raw("totalVoltage" to "400")).chargePowerKw)
+        assertNull(VehicleSnapshot.fromRaw(raw("totalCurrent" to "50")).chargePowerKw)
+    }
+
+    @Test
+    fun remainingChargeSentinelIsNotRead() {
+        // 实测样本 remainingCharge=65535 是 uint16 无效哨兵
+        assertNull(
+            VehicleSnapshot.fromRaw(raw("remainingCharge" to "65535")).chargeRemainMinutes
+        )
+        assertNull(
+            VehicleSnapshot.fromRaw(raw("remainingCharge" to "255")).chargeRemainMinutes
+        )
+    }
+
+    @Test
+    fun remainingChargeZeroIsNotRead() {
+        // 0 分钟没有意义，且未充电时常见；不显示
+        assertNull(
+            VehicleSnapshot.fromRaw(raw("remainingCharge" to "0")).chargeRemainMinutes
+        )
+    }
+
+    @Test
+    fun remainingChargeBeyondOneDayRejected() {
+        // 超过 24 小时说明单位不是分钟（很可能是秒），此时不显示而不是瞎换算
+        assertNull(
+            VehicleSnapshot.fromRaw(raw("remainingCharge" to "7200")).chargeRemainMinutes
+        )
+        // 恰好 24 小时仍在区间内
+        assertEquals(
+            1440,
+            VehicleSnapshot.fromRaw(raw("remainingCharge" to "1440")).chargeRemainMinutes,
+        )
+    }
+
+    @Test
+    fun remainingChargeNormalValue() {
+        assertEquals(
+            130,
+            VehicleSnapshot.fromRaw(raw("remainingCharge" to "130")).chargeRemainMinutes,
+        )
+    }
+
+    @Test
+    fun fastChargeRemainParsedSeparately() {
+        val s = VehicleSnapshot.fromRaw(raw("remainingFastCharge" to "45"))
+        assertEquals(45, s.fastChargeRemainMinutes)
+        assertNull(s.chargeRemainMinutes)
+    }
+
+    @Test
+    fun missingChargeFieldsStayNull() {
+        val s = VehicleSnapshot.fromRaw(raw())
+        assertNull(s.chargePowerKw)
+        assertNull(s.chargeRemainMinutes)
+        assertNull(s.fastChargeRemainMinutes)
+        assertNull(s.fastCharging)
+        assertNull(s.appointmentCharging)
+    }
+
+    @Test
+    fun fastChargingStateNonZeroIsTrue() {
+        assertEquals(
+            true,
+            VehicleSnapshot.fromRaw(raw("fastChargingState" to "1")).fastCharging,
+        )
+        assertEquals(
+            false,
+            VehicleSnapshot.fromRaw(raw("fastChargingState" to "0")).fastCharging,
+        )
+    }
+}

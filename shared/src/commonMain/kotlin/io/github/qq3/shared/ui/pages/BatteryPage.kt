@@ -328,6 +328,41 @@ private fun BatterySection(snapshot: VehicleSnapshot) {
                 Modifier.weight(1f),
             )
         }
+
+        // 充电功率与剩余时间：有有效值才显示这一行。
+        //
+        // 不依赖 charging 标志做门控——该标志由 chargingFlag 推断，
+        // 而这两个字段本身在未充电时就是哨兵值（解析后为 null），
+        // 所以「有值即显示」既更简单，也不受标志语义未核实的影响。
+        if (snapshot.chargePowerKw != null || snapshot.chargeRemainMinutes != null ||
+            snapshot.fastChargeRemainMinutes != null
+        ) {
+            Spacer(Modifier.height(QQ3Spacing.xs))
+            Row(Modifier.fillMaxWidth()) {
+                BatteryCell(
+                    "充电功率",
+                    snapshot.chargePowerKw?.let { formatPower(it) },
+                    Modifier.weight(1f),
+                )
+                val remain = snapshot.fastChargeRemainMinutes ?: snapshot.chargeRemainMinutes
+                BatteryCell("剩余充满", remain?.let { formatRemain(it) }, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** 功率显示：小于 10kW 保留一位小数，其余取整——避免「7.0 kW」这种虚假精度。 */
+private fun formatPower(kw: Double): String =
+    if (kw < 10) "${((kw * 10).toInt() / 10.0)} kW" else "${kw.toInt()} kW"
+
+/** 剩余时间显示：分钟数 → 「X 小时 Y 分」，不足 1 小时只显示分钟。 */
+private fun formatRemain(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return when {
+        h <= 0 -> "$m 分"
+        m == 0 -> "$h 小时"
+        else -> "$h 小时 $m 分"
     }
 }
 
