@@ -49,6 +49,8 @@ fun HeroCard(
     carImageBytes: ByteArray?,
     modifier: Modifier = Modifier,
     nowMillis: Long = 0L,
+    /** 首页概览隐藏里程，完整数据在「车辆状态」页 */
+    showOdometer: Boolean = true,
 ) {
     Column(
         modifier = modifier
@@ -115,12 +117,14 @@ fun HeroCard(
                 unit = "km",
                 label = "续航",
             )
-            Divider()
-            MetricCell(
-                value = snapshot.odometerKm?.let { "${it.toInt()}" } ?: UNKNOWN,
-                unit = "km",
-                label = "里程",
-            )
+            if (showOdometer) {
+                Divider()
+                MetricCell(
+                    value = snapshot.odometerKm?.let { "${it.toInt()}" } ?: UNKNOWN,
+                    unit = "km",
+                    label = "里程",
+                )
+            }
             Divider()
             MetricCell(
                 value = when (snapshot.doorLocked) {

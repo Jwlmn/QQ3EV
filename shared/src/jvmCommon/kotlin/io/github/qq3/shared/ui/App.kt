@@ -42,6 +42,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import io.github.qq3.shared.ui.components.HomeSkeleton
+import io.github.qq3.shared.ui.nav.NavState
+import io.github.qq3.shared.ui.nav.Route
+import io.github.qq3.shared.ui.nav.Tab
+import io.github.qq3.shared.ui.components.BottomNav
+import io.github.qq3.shared.ui.pages.AboutPage
+import io.github.qq3.shared.ui.pages.ControlPage
+import io.github.qq3.shared.ui.pages.HomePage
+import io.github.qq3.shared.ui.pages.ProfilePage
+import io.github.qq3.shared.ui.pages.StatusPage
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -93,6 +102,8 @@ private fun AppContent(repo: QQ3Repository) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var loggedIn by remember { mutableStateOf(repo.restore()) }
+    // 导航状态：当前 Tab + 当前二级页
+    var nav by remember { mutableStateOf(NavState()) }
 
     // 登录态
     var step by remember { mutableStateOf(LoginStep.PHONE) }
@@ -236,29 +247,76 @@ private fun AppContent(repo: QQ3Repository) {
 
     Scaffold { padding ->
         if (loggedIn && vehicle != null && snapshot != null) {
-            // ---------- 主页 ----------
-            Column(Modifier.fillMaxSize().padding(padding)) {
-                VehicleHome(
-                    vehicle = vehicle!!,
-                    snapshot = snapshot!!,
-                    carImageBytes = carImage,
-                    busy = busy,
-                    loading = loading,
-                    message = message,
-                    nowMillis = System.currentTimeMillis(),
-                    onRefresh = { refresh() },
-                    onLogout = {
-                        repo.clearSession()
-                        loggedIn = false
-                        vehicle = null
-                        snapshot = null
-                        carImage = null
-                        step = LoginStep.PHONE
-                        phone = ""
-                    },
-                    onScene = { runScene(it) },
-                    onAction = { runAction(it) },
-                )
+            // ---------- 已登录：Tab + 二级页 ----------
+            Column(Modifier.fillMaxSize().padding(padding).background(QQ3Colors.Cream)) {
+                Box(Modifier.weight(1f)) {
+                    when (nav.route) {
+                        Route.Home -> HomePage(
+                            vehicle = vehicle!!,
+                            snapshot = snapshot!!,
+                            carImageBytes = carImage,
+                            loading = loading,
+                            message = message,
+                            nowMillis = System.currentTimeMillis(),
+                            onRefresh = { refresh() },
+                            onOpenControl = { nav = nav.push(Route.Control) },
+                            onOpenStatus = { nav = nav.push(Route.Status) },
+                            onOpenScenes = { nav = nav.push(Route.Control) },
+                            onOpenAbout = { nav = nav.push(Route.About) },
+                        )
+
+                        Route.Vehicle -> ControlPage(
+                            snapshot = snapshot!!,
+                            busy = busy,
+                            message = message,
+                            onBack = { nav = nav.selectTab(Tab.HOME) },
+                            onAction = { runAction(it) },
+                            onScene = { runScene(it) },
+                        )
+
+                        Route.Profile -> ProfilePage(
+                            vehicle = vehicle,
+                            snapshot = snapshot,
+                            onLogout = {
+                                repo.clearSession()
+                                loggedIn = false
+                                vehicle = null
+                                snapshot = null
+                                carImage = null
+                                step = LoginStep.PHONE
+                                phone = ""
+                                nav = NavState()
+                            },
+                            onOpenAbout = { nav = nav.push(Route.About) },
+                        )
+
+                        Route.Control -> ControlPage(
+                            snapshot = snapshot!!,
+                            busy = busy,
+                            message = message,
+                            onBack = { nav = nav.back() },
+                            onAction = { runAction(it) },
+                            onScene = { runScene(it) },
+                        )
+
+                        Route.Status -> StatusPage(
+                            vehicle = vehicle!!,
+                            snapshot = snapshot!!,
+                            nowMillis = System.currentTimeMillis(),
+                            onBack = { nav = nav.back() },
+                        )
+
+                        Route.About -> AboutPage(onBack = { nav = nav.back() })
+                    }
+                }
+
+                // 底部导航：二级页隐藏，避免误触与层级混乱
+                if (!nav.isSecondary) {
+                    BottomNav(
+                        current = nav.tab,
+                        onSelect = { nav = nav.selectTab(it) },
+                    )
+                }
             }
         } else if (loggedIn && loading) {
             // ---------- 骨架屏：与真实布局同构，减少加载完成时的跳动 ----------

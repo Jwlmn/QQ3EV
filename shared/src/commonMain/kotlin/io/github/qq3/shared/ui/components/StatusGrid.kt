@@ -64,14 +64,7 @@ fun StatusGrid(
             .background(QQ3Colors.Card)
             .padding(QQ3Spacing.md),
     ) {
-        Text(
-            "车辆状态",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = QQ3Colors.Ink,
-        )
-        Spacer(Modifier.height(QQ3Spacing.md))
-
+        // 不重复标题：调用方（状态页）已有「开关状态」分区标题
         items.chunked(3).forEach { row ->
             Row(
                 Modifier.fillMaxWidth(),

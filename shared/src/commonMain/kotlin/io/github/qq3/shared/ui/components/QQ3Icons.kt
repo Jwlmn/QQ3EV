@@ -28,6 +28,7 @@ enum class IconKind {
     Lock, Unlock, Window, Vent, WindowOpen,
     Snowflake, Wind, Hood, Plug, Tyre, Thermometer,
     Fire, Refresh, ChevronDown, ChevronUp, Car, Location,
+    ChevronRight, Back, User, Settings, Gauge, Info,
 }
 
 @Composable
@@ -57,6 +58,12 @@ fun QQ3Icon(
             IconKind.ChevronUp -> drawChevron(this, tint, stroke, up = true)
             IconKind.Car -> drawCar(this, tint, stroke)
             IconKind.Location -> drawLocation(this, tint, stroke)
+            IconKind.ChevronRight -> drawChevronRight(this, tint, stroke)
+            IconKind.Back -> drawBack(this, tint, stroke)
+            IconKind.User -> drawUser(this, tint, stroke)
+            IconKind.Settings -> drawSettings(this, tint, stroke)
+            IconKind.Gauge -> drawGauge(this, tint, stroke)
+            IconKind.Info -> drawInfo(this, tint, stroke)
         }
     }
 }
@@ -341,5 +348,82 @@ private fun drawLocation(d: DrawScope, c: Color, s: Stroke) {
         }
         drawPath(p, c, style = s)
         drawCircle(c, radius = px(2.2f), center = Offset(px(12f), px(9f)), style = s)
+    }
+}
+
+private fun drawChevronRight(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val p = Path().apply {
+            moveTo(px(9f), px(6f))
+            lineTo(px(15f), px(12f))
+            lineTo(px(9f), px(18f))
+        }
+        drawPath(p, c, style = s)
+    }
+}
+
+private fun drawBack(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val p = Path().apply {
+            moveTo(px(15f), px(5f))
+            lineTo(px(8f), px(12f))
+            lineTo(px(15f), px(19f))
+        }
+        drawPath(p, c, style = s)
+    }
+}
+
+/** 用户头像轮廓 */
+private fun drawUser(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawCircle(c, radius = px(4f), center = Offset(px(12f), px(8f)), style = s)
+        val p = Path().apply {
+            moveTo(px(4.5f), px(20f))
+            quadraticBezierTo(px(4.5f), px(14f), px(12f), px(14f))
+            quadraticBezierTo(px(19.5f), px(14f), px(19.5f), px(20f))
+        }
+        drawPath(p, c, style = s)
+    }
+}
+
+/** 齿轮：外圈 + 六个齿 */
+private fun drawSettings(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawCircle(c, radius = px(5f), center = Offset(px(12f), px(12f)), style = s)
+        drawCircle(c, radius = px(1.6f), center = Offset(px(12f), px(12f)), style = s)
+        for (i in 0..5) {
+            val a = Math.PI.toFloat() * i / 3f
+            val x1 = px(12f) + kotlin.math.cos(a) * px(5f)
+            val y1 = px(12f) + kotlin.math.sin(a) * px(5f)
+            val x2 = px(12f) + kotlin.math.cos(a) * px(9f)
+            val y2 = px(12f) + kotlin.math.sin(a) * px(9f)
+            drawLine(c, Offset(x1, y1), Offset(x2, y2), s.width * 1.15f, StrokeCap.Round)
+        }
+    }
+}
+
+/** 仪表盘：半圆 + 指针，用于车况指标入口 */
+private fun drawGauge(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawArc(
+            color = c,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(px(3f), px(6f)),
+            size = Size(px(18f), px(18f)),
+            style = s,
+        )
+        drawLine(c, Offset(px(12f), px(15f)), Offset(px(16f), px(9.5f)), s.width, StrokeCap.Round)
+        drawCircle(c, radius = px(1.3f), center = Offset(px(12f), px(15f)))
+    }
+}
+
+/** 信息：圆 + i */
+private fun drawInfo(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawCircle(c, radius = px(9f), center = Offset(px(12f), px(12f)), style = s)
+        drawCircle(c, radius = px(0.9f), center = Offset(px(12f), px(7.5f)))
+        drawLine(c, Offset(px(12f), px(11f)), Offset(px(12f), px(16.5f)), s.width, StrokeCap.Round)
     }
 }

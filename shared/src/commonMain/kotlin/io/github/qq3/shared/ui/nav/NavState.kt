@@ -1,0 +1,75 @@
+package io.github.qq3.shared.ui.nav
+
+import io.github.qq3.shared.ui.components.IconKind
+
+/**
+ * 底部导航的三个 Tab。
+ *
+ * 「爱车」是概览与入口，「车辆」是完整控制与状态，「我的」是账号与设置。
+ */
+enum class Tab(
+    val label: String,
+    val icon: IconKind,
+) {
+    HOME("爱车", IconKind.Car),
+    VEHICLE("车辆", IconKind.Gauge),
+    PROFILE("我的", IconKind.User),
+}
+
+/**
+ * 二级页面。
+ *
+ * 用密封类而非字符串路由：类型安全，且新增页面时编译器会提示补全 when。
+ */
+sealed interface Route {
+    data object Home : Route
+    data object Vehicle : Route
+    data object Profile : Route
+
+    /** 完整控制页（6 个控制 + 场景） */
+    data object Control : Route
+
+    /** 完整状态页（门窗/胎压/电池温度等） */
+    data object Status : Route
+
+    /** 关于/设置 */
+    data object About : Route
+}
+
+/**
+ * 导航状态。
+ *
+ * 设计取舍：不做完整路由栈（无需返回多级），
+ * 只维护「当前 Tab」+「当前二级页」。
+ * 进入二级页时记录来源 Tab，返回时回到该 Tab。
+ */
+data class NavState(
+    val tab: Tab = Tab.HOME,
+    val route: Route = Route.Home,
+) {
+    /** 是否处于二级页（需要显示返回按钮） */
+    val isSecondary: Boolean
+        get() = route != Route.Home && route != Route.Vehicle && route != Route.Profile
+
+    /** 点击底部 Tab：切 Tab 并回到该 Tab 的根页面 */
+    fun selectTab(target: Tab): NavState = NavState(
+        tab = target,
+        route = when (target) {
+            Tab.HOME -> Route.Home
+            Tab.VEHICLE -> Route.Vehicle
+            Tab.PROFILE -> Route.Profile
+        },
+    )
+
+    /** 进入二级页 */
+    fun push(target: Route): NavState = copy(route = target)
+
+    /** 返回：二级页 → 当前 Tab 的根页面 */
+    fun back(): NavState = copy(
+        route = when (tab) {
+            Tab.HOME -> Route.Home
+            Tab.VEHICLE -> Route.Vehicle
+            Tab.PROFILE -> Route.Profile
+        },
+    )
+}
