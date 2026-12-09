@@ -22,12 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
-import io.github.qq3.shared.ui.components.EntryRow
-import io.github.qq3.shared.ui.components.HeroCard
+import io.github.qq3.shared.ui.components.CarTyreView
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.QQ3Icon
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -35,10 +35,10 @@ import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
 /**
- * 爱车（首页）：只做概览与入口。
+ * 爱车（首页）：纯展示。
  *
- * 设计原则：首页不承载任何控制按钮。
- * 所有操作都通过入口进入二级页，避免一屏塞满 17 个可交互元素。
+ * 不承载任何操作入口——所有功能通过底部导航直达。
+ * 内容：车图 + 四轮胎压状态 + 电量/续航/车锁三项概括信息。
  */
 @Composable
 fun HomePage(
@@ -49,9 +49,6 @@ fun HomePage(
     message: String?,
     nowMillis: Long,
     onRefresh: () -> Unit,
-    onOpenControl: () -> Unit,
-    onOpenStatus: () -> Unit,
-    onOpenScenes: () -> Unit,
 ) {
     Column(
         Modifier
@@ -113,34 +110,70 @@ fun HomePage(
             }
         }
 
-        // ---- Hero：车图 + 电量/续航/车锁 ----
-        HeroCard(
-            snapshot = snapshot,
-            carImageBytes = carImageBytes,
-            nowMillis = nowMillis,
-            showOdometer = false,
-        )
+        // ---- 车图 + 四轮胎压 ----
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(QQ3Shapes.Card))
+                .background(QQ3Colors.Card)
+                .padding(QQ3Spacing.md),
+        ) {
+            CarTyreView(
+                carImageBytes = carImageBytes,
+                tyreAlarms = snapshot.tyreAlarms,
+            )
+        }
 
-        // ---- 功能入口 ----
-        EntryRow(
-            icon = IconKind.Lock,
-            title = "远程控制",
-            summary = controlSummary(snapshot),
-            onClick = onOpenControl,
-        )
-        EntryRow(
-            icon = IconKind.Gauge,
-            title = "车辆状态",
-            summary = statusSummary(snapshot),
-            onClick = onOpenStatus,
-        )
-        EntryRow(
-            icon = IconKind.Fire,
-            title = "快捷场景",
-            summary = "冬季暖车 · 夏季降温 · 离车上锁 · 通风换气",
-            onClick = onOpenScenes,
-            accent = QQ3Colors.Warning,
-        )
+        // ---- 三项概括信息 ----
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(QQ3Shapes.Card))
+                .background(QQ3Colors.Card)
+                .padding(vertical = QQ3Spacing.md),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            SummaryCell(
+                value = snapshot.batteryPercent?.toString() ?: "—",
+                unit = "%",
+                label = "电量",
+                valueColor = batteryColor(snapshot.batteryPercent),
+                emphasize = true,
+            )
+            CellDivider()
+            SummaryCell(
+                value = snapshot.rangeKm?.toString() ?: "—",
+                unit = "km",
+                label = "续航",
+            )
+            CellDivider()
+            SummaryCell(
+                value = when (snapshot.doorLocked) {
+                    true -> "已锁"
+                    false -> "未锁"
+                    null -> "—"
+                },
+                unit = "",
+                label = "车锁",
+                valueColor = when (snapshot.doorLocked) {
+                    true -> QQ3Colors.Success
+                    false -> QQ3Colors.Warning
+                    null -> QQ3Colors.InkSecondary
+                },
+            )
+        }
+
+        // ---- 数据时效 ----
+        val age = if (nowMillis > 0) snapshot.minutesSinceUpdate(nowMillis) else null
+        if (age != null && age >= 30) {
+            Text(
+                text = "数据 $age 分钟前",
+                fontSize = 10.sp,
+                color = QQ3Colors.InkSecondary.copy(alpha = 0.7f),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
 
         message?.let {
             Box(
@@ -154,43 +187,53 @@ fun HomePage(
             }
         }
 
-        Spacer(Modifier.height(QQ3Spacing.md))
+        Spacer(Modifier.height(QQ3Spacing.xl))
     }
 }
 
-/** 控制入口的一行摘要：只讲当前状态，不列动作。 */
-private fun controlSummary(s: VehicleSnapshot): String {
-    val parts = buildList {
-        add(
-            when (s.doorLocked) {
-                true -> "已锁车"
-                false -> "未锁车"
-                null -> "车锁未知"
+@Composable
+private fun CellDivider() {
+    Box(
+        Modifier
+            .size(width = 1.dp, height = 36.dp)
+            .background(QQ3Colors.CreamSoft),
+    )
+}
+
+@Composable
+private fun SummaryCell(
+    value: String,
+    unit: String,
+    label: String,
+    valueColor: androidx.compose.ui.graphics.Color = QQ3Colors.Ink,
+    emphasize: Boolean = false,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                value,
+                fontSize = if (emphasize) 28.sp else 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = valueColor,
+            )
+            if (unit.isNotEmpty()) {
+                Text(
+                    unit,
+                    fontSize = 11.sp,
+                    color = valueColor,
+                    modifier = Modifier.padding(bottom = 3.dp, start = 1.dp),
+                )
             }
-        )
-        when (s.airOn) {
-            true -> add("空调开")
-            false -> add("空调关")
-            null -> Unit
         }
-        when (s.windowsClosed) {
-            true -> add("车窗全关")
-            false -> add("车窗未全关")
-            null -> Unit
-        }
+        Spacer(Modifier.height(2.dp))
+        Text(label, fontSize = 11.sp, color = QQ3Colors.InkSecondary)
     }
-    return parts.joinToString(" · ")
 }
 
-/** 状态入口摘要：优先暴露异常项。 */
-private fun statusSummary(s: VehicleSnapshot): String {
-    val issues = buildList {
-        if (s.tyreWarning == true) add("胎压告警")
-        if (s.doorsClosed == false) add("车门未关")
-        if (s.windowsClosed == false) add("车窗未关")
-        if (s.hoodClosed == false) add("前备箱开")
-    }
-    if (issues.isNotEmpty()) return issues.joinToString(" · ")
-    val battery = s.batteryPercent?.let { "电量 $it%" } ?: "电量未知"
-    return "$battery · 无异常"
+/** 电量颜色：>50% 绿、>20% 橙、其余红；未知为灰。 */
+private fun batteryColor(percent: Int?): androidx.compose.ui.graphics.Color = when {
+    percent == null -> QQ3Colors.InkSecondary
+    percent > 50 -> QQ3Colors.BatteryHigh
+    percent > 20 -> QQ3Colors.BatteryMid
+    else -> QQ3Colors.BatteryLow
 }

@@ -26,6 +26,13 @@ data class VehicleSnapshot(
     val chargeGunPlugged: Boolean?,
     val batteryTemperature: Double?,
     val tyreWarning: Boolean?,
+    /**
+     * 四轮告警状态，顺序：左前 / 右前 / 左后 / 右后。
+     *
+     * QQ3 只上报 `*TyreLowCall` 告警标志，**没有胎压数值**。
+     * 因此这里只有三态：true=告警、false=正常、null=未知。
+     */
+    val tyreAlarms: List<Boolean?> = List(4) { null },
     val parking: Boolean?,
     /** 前备箱是否关闭（QQ3 有电动前备箱） */
     val hoodClosed: Boolean?,
@@ -50,10 +57,11 @@ data class VehicleSnapshot(
                 "frontLeftWindowState", "frontRightWindowState",
                 "backLeftWindowState", "backRightWindowState"
             ).map { str(it) }
+            // 顺序固定为：左前、右前、左后、右后（与车图上的位置对应）
             val tyreAlarms = listOf(
                 "lFrontTyreLowCall", "rFrontTyreLowCall",
                 "lBackTyreLowCall", "rBackTyreLowCall"
-            ).map { str(it) }
+            ).map { key -> str(key)?.let { it != "0" } }
 
             val sunroof = int("sunroofState")
 
@@ -75,8 +83,10 @@ data class VehicleSnapshot(
                 charging = str("chargingFlag")?.let { it != "0" && it != "3" },
                 chargeGunPlugged = str("chargingGun")?.let { it != "0" },
                 batteryTemperature = valid(dbl("batteryTemperature")),
+                // 任一轮告警即为告警；四轮全未知时汇总也未知
                 tyreWarning = tyreAlarms.takeIf { l -> l.all { it != null } }
-                    ?.let { l -> l.any { it != "0" } },
+                    ?.let { l -> l.any { it == true } },
+                tyreAlarms = tyreAlarms,
                 parking = str("parkingState")?.let { it == "1" },
                 hoodClosed = str("hood")?.let { it == "0" },
                 // 255 = 该车无天窗（实测值）

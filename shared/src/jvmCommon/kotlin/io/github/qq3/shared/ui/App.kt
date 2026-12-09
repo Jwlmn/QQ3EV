@@ -274,12 +274,9 @@ private fun AppContent(repo: QQ3Repository) {
                             message = message,
                             nowMillis = System.currentTimeMillis(),
                             onRefresh = { refresh() },
-                            onOpenControl = { nav = nav.push(Route.Control) },
-                            onOpenStatus = { nav = nav.push(Route.Status) },
-                            onOpenScenes = { nav = nav.push(Route.Control) },
                         )
 
-                        Route.Vehicle -> ControlPage(
+                        Route.Control -> ControlPage(
                             snapshot = snapshot!!,
                             busy = busy,
                             message = message,
@@ -303,17 +300,6 @@ private fun AppContent(repo: QQ3Repository) {
                                 phone = ""
                                 nav = NavState()
                             },
-                        )
-
-                        Route.Control -> ControlPage(
-                            snapshot = snapshot!!,
-                            busy = busy,
-                            message = message,
-                            onBack = { nav = nav.back() },
-                            onAction = { runAction(it) },
-                            onScene = { runScene(it) },
-                            onOpenCharge = { nav = nav.push(Route.Charge) },
-                            chargeSummary = chargeSummary(),
                         )
 
                         Route.Charge -> ChargePage(

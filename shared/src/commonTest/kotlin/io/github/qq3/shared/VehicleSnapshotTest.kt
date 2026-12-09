@@ -176,3 +176,51 @@ class SnapshotFreshnessTest {
         assertEquals(86400L, next - leap, "闰年 2/29 到 3/1 应恰好一天")
     }
 }
+
+/**
+ * 四轮独立胎压状态。
+ *
+ * QQ3 只上报 *TyreLowCall 告警标志，没有 bar 数值。
+ * 顺序必须与 UI 的轮位一致：左前 / 右前 / 左后 / 右后。
+ */
+class TyreAlarmTest {
+
+    private fun raw(vararg alarms: String?): Map<String, Any?> = buildMap {
+        put("electricitySurplus", "72")
+        val keys = listOf("lFrontTyreLowCall", "rFrontTyreLowCall", "lBackTyreLowCall", "rBackTyreLowCall")
+        keys.forEachIndexed { i, k -> alarms.getOrNull(i)?.let { put(k, it) } }
+    }
+
+    @Test
+    fun allNormal() {
+        val s = VehicleSnapshot.fromRaw(raw("0", "0", "0", "0"))
+        assertEquals(listOf(false, false, false, false), s.tyreAlarms)
+        assertEquals(false, s.tyreWarning)
+    }
+
+    @Test
+    fun singleWheelWarning() {
+        // 仅左后告警
+        val s = VehicleSnapshot.fromRaw(raw("0", "0", "1", "0"))
+        assertEquals(listOf(false, false, true, false), s.tyreAlarms)
+        assertEquals(true, s.tyreWarning)
+    }
+
+    @Test
+    fun missingFieldIsUnknownNotNormal() {
+        // 右前缺失 → 该轮为 null，绝不能当成"正常"
+        val s = VehicleSnapshot.fromRaw(raw("0", null, "0", "0"))
+        assertEquals(false, s.tyreAlarms[0])
+        assertNull(s.tyreAlarms[1])
+        assertEquals(false, s.tyreAlarms[2])
+        // 有一轮未知时，汇总也为未知
+        assertNull(s.tyreWarning)
+    }
+
+    @Test
+    fun orderMatchesUiWheelPosition() {
+        // 四个轮子各自的独立值不应被混淆
+        val s = VehicleSnapshot.fromRaw(raw("1", "0", "0", "1"))
+        assertEquals(listOf(true, false, false, true), s.tyreAlarms)
+    }
+}

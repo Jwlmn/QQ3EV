@@ -11,8 +11,15 @@ enum class Tab(
     val label: String,
     val icon: IconKind,
 ) {
+    /** 纯展示：车图 + 四轮胎压 + 三指标 */
     HOME("爱车", IconKind.Car),
-    VEHICLE("车辆", IconKind.Gauge),
+
+    /** 6 个控制动作 + 场景 + 充电预约入口 */
+    CONTROL("控制", IconKind.Lock),
+
+    /** 完整状态明细 */
+    STATUS("状态", IconKind.Gauge),
+
     PROFILE("我的", IconKind.User),
 }
 
@@ -23,16 +30,11 @@ enum class Tab(
  */
 sealed interface Route {
     data object Home : Route
-    data object Vehicle : Route
+    data object Control : Route
+    data object Status : Route
     data object Profile : Route
 
-    /** 完整控制页（6 个控制 + 场景） */
-    data object Control : Route
-
-    /** 完整状态页（门窗/胎压/电池温度等） */
-    data object Status : Route
-
-    /** 充电预约 */
+    /** 充电预约（二级页，从控制页进入） */
     data object Charge : Route
 }
 
@@ -47,16 +49,17 @@ data class NavState(
     val tab: Tab = Tab.HOME,
     val route: Route = Route.Home,
 ) {
-    /** 是否处于二级页（需要显示返回按钮） */
+    /** 是否处于二级页（需要显示返回按钮、隐藏底部导航） */
     val isSecondary: Boolean
-        get() = route != Route.Home && route != Route.Vehicle && route != Route.Profile
+        get() = route !in setOf(Route.Home, Route.Control, Route.Status, Route.Profile)
 
     /** 点击底部 Tab：切 Tab 并回到该 Tab 的根页面 */
     fun selectTab(target: Tab): NavState = NavState(
         tab = target,
         route = when (target) {
             Tab.HOME -> Route.Home
-            Tab.VEHICLE -> Route.Vehicle
+            Tab.CONTROL -> Route.Control
+            Tab.STATUS -> Route.Status
             Tab.PROFILE -> Route.Profile
         },
     )
@@ -68,7 +71,8 @@ data class NavState(
     fun back(): NavState = copy(
         route = when (tab) {
             Tab.HOME -> Route.Home
-            Tab.VEHICLE -> Route.Vehicle
+            Tab.CONTROL -> Route.Control
+            Tab.STATUS -> Route.Status
             Tab.PROFILE -> Route.Profile
         },
     )
