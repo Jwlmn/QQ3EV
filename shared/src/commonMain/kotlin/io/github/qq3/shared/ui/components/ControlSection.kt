@@ -1,13 +1,16 @@
 package io.github.qq3.shared.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -17,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -33,8 +37,6 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
  *
  * 只包含 QQ3 实车验证过的 7 个动作。闪灯鸣笛、天窗、启动车辆
  * 等不可用功能一律不出现——避免造出大量禁用按钮。
- *
- * 按钮的 [active] 状态直接反映当前车况，用户不读文字也能判断。
  */
 @Composable
 fun ControlSection(
@@ -51,21 +53,22 @@ fun ControlSection(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // ---- 主控：锁车 / 解锁 ----
+        // ---- 主控 ----
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
         ) {
+            val locked = snapshot.doorLocked == true
             ControlButton(
-                emoji = if (snapshot.doorLocked == true) "🔒" else "🔓",
-                label = if (snapshot.doorLocked == true) "已锁车" else "锁车",
-                active = snapshot.doorLocked == true,
+                icon = if (locked) IconKind.Lock else IconKind.Unlock,
+                label = if (locked) "已锁车" else "锁车",
+                active = locked,
                 enabled = enabled && !busy,
                 onClick = { trigger(ControlAction.LOCK) },
                 modifier = Modifier.weight(1f),
             )
             ControlButton(
-                emoji = "🔓",
+                icon = IconKind.Unlock,
                 label = "解锁",
                 active = snapshot.doorLocked == false,
                 enabled = enabled && !busy,
@@ -73,16 +76,15 @@ fun ControlSection(
                 modifier = Modifier.weight(1f),
                 danger = true,
             )
+            val airOn = snapshot.airOn == true
             ControlButton(
-                emoji = if (snapshot.airOn == true) "❄️" else "🌡️",
-                label = if (snapshot.airOn == true) "空调开" else "开空调",
-                active = snapshot.airOn == true,
+                // 空调开=雪花（制冷态），关=气流（可用态）。温度计留给电池温度展示。
+                icon = if (airOn) IconKind.Snowflake else IconKind.Wind,
+                label = if (airOn) "空调开" else "开空调",
+                active = airOn,
                 enabled = enabled && !busy,
                 onClick = {
-                    trigger(
-                        if (snapshot.airOn == true) ControlAction.AIR_OFF
-                        else ControlAction.AIR_ON
-                    )
+                    trigger(if (airOn) ControlAction.AIR_OFF else ControlAction.AIR_ON)
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -96,7 +98,7 @@ fun ControlSection(
             horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
         ) {
             ControlButton(
-                emoji = "🪟",
+                icon = IconKind.Window,
                 label = "关车窗",
                 active = snapshot.windowsClosed == true,
                 enabled = enabled && !busy,
@@ -104,7 +106,7 @@ fun ControlSection(
                 modifier = Modifier.weight(1f),
             )
             ControlButton(
-                emoji = "💨",
+                icon = IconKind.Vent,
                 label = "留缝",
                 active = false,
                 enabled = enabled && !busy,
@@ -112,7 +114,7 @@ fun ControlSection(
                 modifier = Modifier.weight(1f),
             )
             ControlButton(
-                emoji = "⬇️",
+                icon = IconKind.WindowOpen,
                 label = "全开",
                 active = false,
                 enabled = enabled && !busy,
@@ -149,6 +151,55 @@ fun ControlSection(
                 TextButton(onClick = { pending = null }) { Text("取消") }
             },
         )
+    }
+}
+
+/**
+ * 单个控制按钮：自绘图标 + 文字。
+ *
+ * [active] 表达"当前已处于该状态"（如空调已开），让用户不读文字也能判断。
+ */
+@Composable
+fun ControlButton(
+    icon: IconKind,
+    label: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    danger: Boolean = false,
+) {
+    val bg = when {
+        !enabled -> QQ3Colors.CreamSoft
+        active -> QQ3Colors.QQBlueSoft
+        else -> QQ3Colors.Card
+    }
+    val fg = when {
+        !enabled -> QQ3Colors.InkSecondary.copy(alpha = 0.45f)
+        active -> QQ3Colors.QQBlueDark
+        danger -> QQ3Colors.Danger
+        else -> QQ3Colors.Ink
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(QQ3Shapes.Button))
+            .background(bg)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = QQ3Spacing.md),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            QQ3Icon(icon, fg, size = 26.dp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                label,
+                fontSize = 12.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                color = fg,
+                maxLines = 1,
+            )
+        }
     }
 }
 

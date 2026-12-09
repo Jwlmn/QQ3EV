@@ -39,22 +39,22 @@ fun StatusGrid(
     modifier: Modifier = Modifier,
 ) {
     val items = buildList {
-        add(StatusItem("🚪", "车门", triState(
+        add(StatusItem(IconKind.Car, "车门", triState(
             snapshot.doorsClosed, trueText = "已关", falseText = "未关"
         )))
-        add(StatusItem("🪟", "车窗", triState(
+        add(StatusItem(IconKind.Window, "车窗", triState(
             snapshot.windowsClosed, trueText = "已关", falseText = "未关"
         )))
-        add(StatusItem("❄️", "空调", triState(
+        add(StatusItem(IconKind.Snowflake, "空调", triState(
             snapshot.airOn, trueText = "开启", falseText = "关闭"
         )))
-        add(StatusItem("🎒", "前备箱", triState(
+        add(StatusItem(IconKind.Hood, "前备箱", triState(
             snapshot.hoodClosed, trueText = "关闭", falseText = "开启"
         )))
-        add(StatusItem("🔌", "充电枪", triState(
+        add(StatusItem(IconKind.Plug, "充电枪", triState(
             snapshot.chargeGunPlugged, trueText = "已插", falseText = "未插"
         )))
-        add(StatusItem("🛞", "胎压", tyreState(snapshot.tyreWarning)))
+        add(StatusItem(IconKind.Tyre, "胎压", tyreState(snapshot.tyreWarning)))
     }
 
     Column(
@@ -92,7 +92,7 @@ fun StatusGrid(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("🔋", fontSize = 14.sp)
+                QQ3Icon(IconKind.Thermometer, QQ3Colors.InkSecondary, size = 16.dp)
                 Spacer(Modifier.size(6.dp))
                 Text("电池温度", fontSize = 12.sp, color = QQ3Colors.InkSecondary)
                 Spacer(Modifier.weight(1f))
@@ -108,7 +108,7 @@ fun StatusGrid(
 }
 
 private data class StatusItem(
-    val emoji: String,
+    val icon: IconKind,
     val label: String,
     val stateText: String,
     val stateColor: Color,
@@ -123,7 +123,7 @@ private fun StatusCell(item: StatusItem, modifier: Modifier) {
             .padding(vertical = QQ3Spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(item.emoji, fontSize = 18.sp)
+        QQ3Icon(item.icon, QQ3Colors.InkSecondary, size = 20.dp)
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -151,10 +151,10 @@ private fun triState(
 }
 
 private fun StatusItem(
-    emoji: String,
+    icon: IconKind,
     label: String,
     state: Triple<String, Color, Color>,
-) = StatusItem(emoji, label, state.first, state.second)
+) = StatusItem(icon, label, state.first, state.second)
 
 /**
  * 胎压状态。

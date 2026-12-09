@@ -1,0 +1,345 @@
+package io.github.qq3.shared.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * 自绘 Q 萌线条图标。
+ *
+ * 设计原则：
+ * - 全部用**圆头粗线**（StrokeCap.Round），呼应车身圆润造型
+ * - 统一 24×24 画布、2.2 线宽，保证视觉重量一致
+ * - 不用 emoji：emoji 在 macOS / Android 渲染差异大，且风格不可控
+ *
+ * 所有图标都通过 [QQ3Icon] 统一入口调用，方便后续换风格。
+ */
+enum class IconKind {
+    Lock, Unlock, Window, Vent, WindowOpen,
+    Snowflake, Wind, Hood, Plug, Tyre, Thermometer,
+    Fire, Refresh, ChevronDown, ChevronUp, Car, Location,
+}
+
+@Composable
+fun QQ3Icon(
+    kind: IconKind,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = Stroke(width = this.size.minDimension * 0.092f, cap = StrokeCap.Round)
+        when (kind) {
+            IconKind.Lock -> drawLock(this, tint, stroke, open = false)
+            IconKind.Unlock -> drawLock(this, tint, stroke, open = true)
+            IconKind.Window -> drawWindow(this, tint, stroke)
+            IconKind.Vent -> drawVent(this, tint, stroke)
+            IconKind.WindowOpen -> drawWindowOpen(this, tint, stroke)
+            IconKind.Snowflake -> drawSnowflake(this, tint, stroke)
+            IconKind.Wind -> drawWind(this, tint, stroke)
+            IconKind.Hood -> drawHood(this, tint, stroke)
+            IconKind.Plug -> drawPlug(this, tint, stroke)
+            IconKind.Tyre -> drawTyre(this, tint, stroke)
+            IconKind.Thermometer -> drawThermometer(this, tint, stroke)
+            IconKind.Fire -> drawFire(this, tint, stroke)
+            IconKind.Refresh -> drawRefresh(this, tint, stroke)
+            IconKind.ChevronDown -> drawChevron(this, tint, stroke, up = false)
+            IconKind.ChevronUp -> drawChevron(this, tint, stroke, up = true)
+            IconKind.Car -> drawCar(this, tint, stroke)
+            IconKind.Location -> drawLocation(this, tint, stroke)
+        }
+    }
+}
+
+private fun DrawScope.px(v: Float) = size.minDimension * v / 24f
+
+private fun drawLock(d: DrawScope, c: Color, s: Stroke, open: Boolean) {
+    with(d) {
+        // 锁体
+        drawRoundRect(
+            color = c,
+            topLeft = Offset(px(5f), px(11f)),
+            size = Size(px(14f), px(10f)),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(3f)),
+            style = s,
+        )
+        val path = if (open) {
+            // 解锁：锁梁左侧立柱立起，右端翘起悬空，形成明显开口
+            Path().apply {
+                moveTo(px(8f), px(11f))
+                lineTo(px(8f), px(7f))
+                quadraticBezierTo(px(8f), px(3.2f), px(11.5f), px(3.2f))
+                quadraticBezierTo(px(15f), px(3.2f), px(15f), px(6.4f))
+            }
+        } else {
+            // 上锁：完整闭合的锁梁
+            Path().apply {
+                moveTo(px(8f), px(11f))
+                lineTo(px(8f), px(7f))
+                quadraticBezierTo(px(8f), px(3.2f), px(12f), px(3.2f))
+                quadraticBezierTo(px(16f), px(3.2f), px(16f), px(7f))
+                lineTo(px(16f), px(11f))
+            }
+        }
+        drawPath(path, c, style = s)
+        // 钥匙孔
+        drawCircle(c, radius = px(1.1f), center = Offset(px(12f), px(16f)))
+    }
+}
+
+private fun drawWindow(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawRoundRect(
+            color = c,
+            topLeft = Offset(px(4f), px(5f)),
+            size = Size(px(16f), px(14f)),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(2.5f)),
+            style = s,
+        )
+        drawLine(c, Offset(px(12f), px(5f)), Offset(px(12f), px(19f)), s.width, StrokeCap.Round)
+    }
+}
+
+/** 留缝：窗户 + 下方缝隙虚线 */
+private fun drawVent(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawRoundRect(
+            color = c,
+            topLeft = Offset(px(4f), px(4f)),
+            size = Size(px(16f), px(11f)),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(2.5f)),
+            style = s,
+        )
+        // 三条短横表示缝隙
+        for (i in 0..2) {
+            val y = px(18f) + i * px(2.2f)
+            drawLine(c, Offset(px(8f), y), Offset(px(16f), y), s.width * 0.8f, StrokeCap.Round)
+        }
+    }
+}
+
+/** 全开：窗户 + 向下箭头 */
+private fun drawWindowOpen(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawRoundRect(
+            color = c,
+            topLeft = Offset(px(4f), px(3f)),
+            size = Size(px(16f), px(10f)),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(2.5f)),
+            style = s,
+        )
+        val path = Path().apply {
+            moveTo(px(12f), px(15f))
+            lineTo(px(12f), px(21f))
+            moveTo(px(9f), px(18f))
+            lineTo(px(12f), px(21f))
+            lineTo(px(15f), px(18f))
+        }
+        drawPath(path, c, style = s)
+    }
+}
+
+private fun drawSnowflake(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val cx = px(12f); val cy = px(12f); val r = px(9.5f)
+        // 三根主轴
+        for (i in 0..2) {
+            val a = Math.PI.toFloat() * i / 3f
+            val dx = kotlin.math.cos(a) * r
+            val dy = kotlin.math.sin(a) * r
+            drawLine(c, Offset(cx - dx, cy - dy), Offset(cx + dx, cy + dy), s.width, StrokeCap.Round)
+        }
+        // 六处分叉（每根轴两端各一处）
+        for (i in 0..5) {
+            val a = Math.PI.toFloat() * i / 3f
+            val ex = cx + kotlin.math.cos(a) * r * 0.72f
+            val ey = cy + kotlin.math.sin(a) * r * 0.72f
+            for (sign in listOf(-1f, 1f)) {
+                val a2 = a + sign * 0.62f
+                drawLine(
+                    c,
+                    Offset(ex, ey),
+                    Offset(ex + kotlin.math.cos(a2) * r * 0.42f, ey + kotlin.math.sin(a2) * r * 0.42f),
+                    s.width * 0.78f, StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+/** 风：两条波浪线 */
+private fun drawWind(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        fun wave(y: Float, startX: Float, endX: Float) {
+            val p = Path().apply {
+                moveTo(px(startX), px(y))
+                quadraticBezierTo(px((startX + endX) / 2), px(y - 3f), px(endX), px(y))
+            }
+            drawPath(p, c, style = s)
+        }
+        wave(9f, 3f, 21f)
+        wave(15f, 5f, 18f)
+    }
+}
+
+/** 前备箱：引擎盖轮廓 */
+private fun drawHood(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val p = Path().apply {
+            moveTo(px(3f), px(16f))
+            quadraticBezierTo(px(7f), px(8f), px(13f), px(8f))
+            lineTo(px(19f), px(8f))
+            quadraticBezierTo(px(21f), px(8f), px(21f), px(11f))
+            lineTo(px(21f), px(16f))
+        }
+        drawPath(p, c, style = s)
+        drawLine(c, Offset(px(3f), px(16f)), Offset(px(21f), px(16f)), s.width, StrokeCap.Round)
+    }
+}
+
+/** 充电枪 */
+private fun drawPlug(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawRoundRect(
+            color = c,
+            topLeft = Offset(px(8f), px(9f)),
+            size = Size(px(8f), px(11f)),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(2f)),
+            style = s,
+        )
+        // 两个插脚
+        drawLine(c, Offset(px(10f), px(5f)), Offset(px(10f), px(9f)), s.width, StrokeCap.Round)
+        drawLine(c, Offset(px(14f), px(5f)), Offset(px(14f), px(9f)), s.width, StrokeCap.Round)
+    }
+}
+
+/** 轮胎：圆 + 内圆 */
+private fun drawTyre(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawCircle(c, radius = px(9f), center = Offset(px(12f), px(12f)), style = s)
+        drawCircle(c, radius = px(3.5f), center = Offset(px(12f), px(12f)), style = s)
+    }
+}
+
+/** 温度计 */
+private fun drawThermometer(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawRoundRect(
+            color = c,
+            topLeft = Offset(px(9.5f), px(3f)),
+            size = Size(px(5f), px(12f)),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(2.5f)),
+            style = s,
+        )
+        drawCircle(c, radius = px(3.2f), center = Offset(px(12f), px(18f)), style = s)
+    }
+}
+
+/** 火苗：暖车场景。内焰用实心小三角，外焰用圆润曲线。 */
+private fun drawFire(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val outer = Path().apply {
+            moveTo(px(12f), px(2.5f))
+            // 右侧上冲
+            cubicTo(px(14.5f), px(6.5f), px(18.5f), px(9f), px(18.5f), px(14f))
+            cubicTo(px(18.5f), px(18.2f), px(15.6f), px(21.5f), px(12f), px(21.5f))
+            cubicTo(px(8.4f), px(21.5f), px(5.5f), px(18.2f), px(5.5f), px(14f))
+            cubicTo(px(5.5f), px(10.5f), px(8f), px(8.5f), px(9.5f), px(6f))
+            // 左侧小回勾，制造火苗层次
+            cubicTo(px(10f), px(8.5f), px(11f), px(9.5f), px(12f), px(10.5f))
+            cubicTo(px(12f), px(7.5f), px(12f), px(4.5f), px(12f), px(2.5f))
+        }
+        drawPath(outer, c, style = s)
+        // 内焰：实心水滴
+        val inner = Path().apply {
+            moveTo(px(12f), px(13f))
+            cubicTo(px(13.4f), px(15f), px(14.2f), px(16f), px(14.2f), px(17.4f))
+            cubicTo(px(14.2f), px(19.2f), px(13.2f), px(20.2f), px(12f), px(20.2f))
+            cubicTo(px(10.8f), px(20.2f), px(9.8f), px(19.2f), px(9.8f), px(17.4f))
+            cubicTo(px(9.8f), px(16f), px(10.6f), px(15f), px(12f), px(13f))
+        }
+        drawPath(inner, c.copy(alpha = 0.35f))
+    }
+}
+
+/** 刷新：圆弧 + 箭头 */
+private fun drawRefresh(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawArc(
+            color = c,
+            startAngle = -50f,
+            sweepAngle = 280f,
+            useCenter = false,
+            topLeft = Offset(px(4f), px(4f)),
+            size = Size(px(16f), px(16f)),
+            style = s,
+        )
+        // 箭头
+        val p = Path().apply {
+            moveTo(px(18f), px(3.5f))
+            lineTo(px(19.5f), px(8f))
+            lineTo(px(15f), px(8.5f))
+        }
+        drawPath(p, c, style = s)
+    }
+}
+
+private fun drawChevron(d: DrawScope, c: Color, s: Stroke, up: Boolean) {
+    with(d) {
+        val p = Path().apply {
+            if (up) {
+                moveTo(px(6f), px(15f))
+                lineTo(px(12f), px(9f))
+                lineTo(px(18f), px(15f))
+            } else {
+                moveTo(px(6f), px(9f))
+                lineTo(px(12f), px(15f))
+                lineTo(px(18f), px(9f))
+            }
+        }
+        drawPath(p, c, style = s)
+    }
+}
+
+/** 车：简化的侧影 */
+private fun drawCar(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val body = Path().apply {
+            moveTo(px(3f), px(15f))
+            lineTo(px(4.5f), px(11f))
+            quadraticBezierTo(px(5.5f), px(8f), px(9f), px(8f))
+            lineTo(px(15f), px(8f))
+            quadraticBezierTo(px(18f), px(8f), px(19f), px(11f))
+            lineTo(px(21f), px(15f))
+        }
+        drawPath(body, c, style = s)
+        drawLine(c, Offset(px(3f), px(15f)), Offset(px(21f), px(15f)), s.width, StrokeCap.Round)
+        drawCircle(c, radius = px(2f), center = Offset(px(8f), px(16.5f)), style = s)
+        drawCircle(c, radius = px(2f), center = Offset(px(16f), px(16.5f)), style = s)
+    }
+}
+
+/** 定位：水滴 + 圆点 */
+private fun drawLocation(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val p = Path().apply {
+            moveTo(px(12f), px(21f))
+            cubicTo(px(6f), px(14f), px(5f), px(11f), px(5f), px(9f))
+            cubicTo(px(5f), px(5f), px(8f), px(3f), px(12f), px(3f))
+            cubicTo(px(16f), px(3f), px(19f), px(5f), px(19f), px(9f))
+            cubicTo(px(19f), px(11f), px(18f), px(14f), px(12f), px(21f))
+        }
+        drawPath(p, c, style = s)
+        drawCircle(c, radius = px(2.2f), center = Offset(px(12f), px(9f)), style = s)
+    }
+}

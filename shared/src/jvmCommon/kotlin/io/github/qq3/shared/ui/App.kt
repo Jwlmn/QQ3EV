@@ -1,5 +1,7 @@
 package io.github.qq3.shared.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -37,6 +38,13 @@ import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.Scene
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import io.github.qq3.shared.ui.components.HomeSkeleton
+import io.github.qq3.shared.ui.theme.QQ3Colors
+import io.github.qq3.shared.ui.theme.QQ3Shapes
+import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -252,8 +260,13 @@ private fun AppContent(repo: QQ3Repository) {
                     onAction = { runAction(it) },
                 )
             }
+        } else if (loggedIn && loading) {
+            // ---------- 骨架屏：与真实布局同构，减少加载完成时的跳动 ----------
+            Box(Modifier.fillMaxSize().padding(padding).background(QQ3Colors.Cream)) {
+                HomeSkeleton()
+            }
         } else {
-            // ---------- 登录 / 加载中 ----------
+            // ---------- 登录 ----------
             Column(
                 Modifier
                     .fillMaxSize()
@@ -262,20 +275,10 @@ private fun AppContent(repo: QQ3Repository) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("奇瑞 QQ3 EV", fontSize = 22.sp)
+                Text("奇瑞 QQ3 EV", fontSize = 22.sp, color = QQ3Colors.Ink)
                 Spacer(Modifier.height(4.dp))
 
-                if (loggedIn && loading) {
-                    Row(
-                        Modifier.fillMaxWidth().height(160.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator()
-                        Spacer(Modifier.width(12.dp))
-                        Text("读取车况…")
-                    }
-                } else {
+                run {
                     LoginSection(
                         step = step,
                         phone = phone,
@@ -351,57 +354,106 @@ private fun LoginSection(
 ) {
     when (step) {
         LoginStep.PHONE -> {
-            OutlinedTextField(
+            QQ3TextField(
                 value = phone,
                 onValueChange = { onPhoneChange(it.filter { c -> c.isDigit() }.take(11)) },
-                label = { Text("手机号") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier.fillMaxWidth(),
+                label = "手机号",
+                keyboardType = KeyboardType.Phone,
             )
-            Button(
-                onClick = onFetchCaptcha,
+            Spacer(Modifier.height(QQ3Spacing.sm))
+            QQ3PrimaryButton(
+                text = if (loading) "获取中…" else "获取图片验证码",
                 enabled = phone.length == 11 && !loading,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("获取图片验证码") }
+                onClick = onFetchCaptcha,
+            )
         }
 
         LoginStep.IMAGE -> {
-            Text("请输入图片中的字符", fontSize = 14.sp)
+            Text("请输入图片中的字符", fontSize = 14.sp, color = QQ3Colors.Ink)
+            Spacer(Modifier.height(QQ3Spacing.sm))
             CaptchaImageView(dataUrl = imageData)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onFetchCaptcha, enabled = !loading) {
-                    Text("换一张", fontSize = 13.sp)
+                    Text("换一张", fontSize = 13.sp, color = QQ3Colors.QQBlue)
                 }
             }
-            OutlinedTextField(
+            QQ3TextField(
                 value = imageAnswer,
                 onValueChange = { onImageAnswerChange(it.take(8)) },
-                label = { Text("图片验证码") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                label = "图片验证码",
             )
-            Button(
-                onClick = onSendSms,
+            Spacer(Modifier.height(QQ3Spacing.sm))
+            QQ3PrimaryButton(
+                text = if (loading) "发送中…" else "发送短信",
                 enabled = imageAnswer.isNotBlank() && !loading,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("发送短信") }
+                onClick = onSendSms,
+            )
         }
 
         LoginStep.SMS_CODE -> {
-            OutlinedTextField(
+            QQ3TextField(
                 value = smsCode,
                 onValueChange = { onSmsCodeChange(it.filter { c -> c.isDigit() }.take(8)) },
-                label = { Text("短信验证码") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                modifier = Modifier.fillMaxWidth(),
+                label = "短信验证码",
+                keyboardType = KeyboardType.NumberPassword,
             )
-            Button(
-                onClick = onLogin,
+            Spacer(Modifier.height(QQ3Spacing.sm))
+            QQ3PrimaryButton(
+                text = if (loading) "登录中…" else "登录",
                 enabled = smsCode.length >= 4 && !loading,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("登录") }
+                onClick = onLogin,
+            )
         }
+    }
+}
+
+/** 统一风格的输入框：奶油白底 + 20dp 圆角 + 无边框。 */
+@Composable
+private fun QQ3TextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, fontSize = 12.sp) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        shape = RoundedCornerShape(QQ3Shapes.Button),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = QQ3Colors.QQBlue,
+            unfocusedBorderColor = QQ3Colors.Neutral.copy(alpha = 0.4f),
+            focusedContainerColor = QQ3Colors.Card,
+            unfocusedContainerColor = QQ3Colors.Card,
+            cursorColor = QQ3Colors.QQBlue,
+            focusedLabelColor = QQ3Colors.QQBlue,
+            unfocusedLabelColor = QQ3Colors.InkSecondary,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** 统一风格的主按钮。 */
+@Composable
+private fun QQ3PrimaryButton(
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(QQ3Shapes.Button),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = QQ3Colors.QQBlue,
+            contentColor = androidx.compose.ui.graphics.Color.White,
+            disabledContainerColor = QQ3Colors.CreamSoft,
+            disabledContentColor = QQ3Colors.InkSecondary,
+        ),
+        modifier = Modifier.fillMaxWidth().height(50.dp),
+    ) {
+        Text(text, fontSize = 15.sp)
     }
 }

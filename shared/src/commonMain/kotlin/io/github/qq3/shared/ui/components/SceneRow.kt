@@ -10,15 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ControlAction
@@ -35,40 +34,45 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
  */
 data class Scene(
     val id: String,
-    val emoji: String,
+    val icon: IconKind,
     val title: String,
     val subtitle: String,
     val actions: List<ControlAction>,
+    val accent: androidx.compose.ui.graphics.Color = QQ3Colors.QQBlue,
 )
 
 val defaultScenes: List<Scene> = listOf(
     Scene(
         id = "warm",
-        emoji = "🔥",
+        icon = IconKind.Fire,
         title = "冬季暖车",
         subtitle = "关窗 + 开空调",
         actions = listOf(ControlAction.WINDOW_CLOSE, ControlAction.AIR_ON),
+        accent = QQ3Colors.Warning,
     ),
     Scene(
         id = "cool",
-        emoji = "❄️",
+        icon = IconKind.Snowflake,
         title = "夏季降温",
         subtitle = "关窗 + 开空调",
         actions = listOf(ControlAction.WINDOW_CLOSE, ControlAction.AIR_ON),
+        accent = QQ3Colors.QQBlue,
     ),
     Scene(
         id = "secure",
-        emoji = "🔐",
+        icon = IconKind.Lock,
         title = "离车上锁",
         subtitle = "关窗 + 锁车",
         actions = listOf(ControlAction.WINDOW_CLOSE, ControlAction.LOCK),
+        accent = QQ3Colors.Success,
     ),
     Scene(
         id = "vent",
-        emoji = "💨",
+        icon = IconKind.Vent,
         title = "通风换气",
         subtitle = "四窗留缝",
         actions = listOf(ControlAction.WINDOW_VENT),
+        accent = QQ3Colors.InkSecondary,
     ),
 )
 
@@ -90,18 +94,21 @@ fun SceneRow(
                     .clip(RoundedCornerShape(QQ3Shapes.Chip))
                     .background(if (enabled) QQ3Colors.Card else QQ3Colors.CreamSoft)
                     .then(
-                        if (enabled) {
-                            Modifier.clickable(onClick = { onRun(scene) })
-                        } else Modifier
+                        if (enabled) Modifier.clickable(onClick = { onRun(scene) })
+                        else Modifier
                     )
-                    .padding(vertical = QQ3Spacing.sm, horizontal = 4.dp),
+                    .padding(vertical = QQ3Spacing.sm, horizontal = 2.dp),
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(scene.emoji, fontSize = 20.sp)
-                    Spacer(Modifier.height(4.dp))
+                    QQ3Icon(
+                        scene.icon,
+                        if (enabled) scene.accent else QQ3Colors.InkSecondary.copy(alpha = 0.4f),
+                        size = 22.dp,
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         scene.title,
                         fontSize = 11.sp,
@@ -109,64 +116,16 @@ fun SceneRow(
                         color = if (enabled) QQ3Colors.Ink else QQ3Colors.InkSecondary,
                         maxLines = 1,
                     )
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         scene.subtitle,
                         fontSize = 9.sp,
                         color = QQ3Colors.InkSecondary,
                         maxLines = 1,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * 单个控制按钮：大图标 + 文字。
- *
- * [active] 用于表达"当前已处于该状态"（如空调已开），
- * 让用户不用读文字也能判断状态。
- */
-@Composable
-fun ControlButton(
-    emoji: String,
-    label: String,
-    active: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    danger: Boolean = false,
-) {
-    val bg = when {
-        !enabled -> QQ3Colors.CreamSoft
-        active -> QQ3Colors.QQBlueSoft
-        else -> QQ3Colors.Card
-    }
-    val fg = when {
-        !enabled -> QQ3Colors.InkSecondary.copy(alpha = 0.5f)
-        active -> QQ3Colors.QQBlueDark
-        danger -> QQ3Colors.Danger
-        else -> QQ3Colors.Ink
-    }
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(QQ3Shapes.Button))
-            .background(bg)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = QQ3Spacing.md),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(emoji, fontSize = 24.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                label,
-                fontSize = 12.sp,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                color = fg,
-                maxLines = 1,
-            )
         }
     }
 }

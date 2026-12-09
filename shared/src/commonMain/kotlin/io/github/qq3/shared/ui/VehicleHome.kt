@@ -1,6 +1,11 @@
 package io.github.qq3.shared.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,21 +23,29 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.ControlSection
 import io.github.qq3.shared.ui.components.HeroCard
+import io.github.qq3.shared.ui.components.IconKind
+import io.github.qq3.shared.ui.components.QQ3Icon
 import io.github.qq3.shared.ui.components.Scene
 import io.github.qq3.shared.ui.components.SceneRow
 import io.github.qq3.shared.ui.components.SectionTitle
 import io.github.qq3.shared.ui.components.StatusGrid
+import io.github.qq3.shared.ui.components.defaultScenes
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -40,8 +53,8 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 /**
  * 车辆主页。
  *
- * 布局自上而下：顶栏 → Hero 车图卡 → 场景 → 控制 → 状态 → 底部提示。
- * 所有数据都可能为 null，未知一律显示「—」。
+ * 信息优先级：Hero（一眼看全）→ 控制（高频操作）→ 场景（组合动作）→ 状态（详情）。
+ * 状态网格默认折叠，避免把控制按钮挤到折叠线以下。
  */
 @Composable
 fun VehicleHome(
@@ -55,8 +68,10 @@ fun VehicleHome(
     onRefresh: () -> Unit,
     onLogout: () -> Unit,
     onScene: (Scene) -> Unit,
-    onAction: (io.github.qq3.shared.ControlAction) -> Unit,
+    onAction: (ControlAction) -> Unit,
 ) {
+    var statusExpanded by remember { mutableStateOf(false) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -67,7 +82,6 @@ fun VehicleHome(
     ) {
         Spacer(Modifier.height(QQ3Spacing.sm))
 
-        // ---- 顶栏 ----
         TopBar(
             vehicle = vehicle,
             online = snapshot.online,
@@ -76,22 +90,13 @@ fun VehicleHome(
             onLogout = onLogout,
         )
 
-        // ---- Hero ----
         HeroCard(
             snapshot = snapshot,
             carImageBytes = carImageBytes,
             nowMillis = nowMillis,
         )
 
-        // ---- 场景 ----
-        SectionTitle("快捷场景")
-        SceneRow(
-            scenes = io.github.qq3.shared.ui.components.defaultScenes,
-            enabled = !busy,
-            onRun = onScene,
-        )
-
-        // ---- 控制 ----
+        // ---- 控制优先：高频操作前置 ----
         SectionTitle("远程控制")
         ControlSection(
             snapshot = snapshot,
@@ -100,10 +105,28 @@ fun VehicleHome(
             onAction = onAction,
         )
 
-        // ---- 状态 ----
-        StatusGrid(snapshot)
+        // ---- 场景 ----
+        SectionTitle("快捷场景")
+        SceneRow(
+            scenes = defaultScenes,
+            enabled = !busy,
+            onRun = onScene,
+        )
 
-        // ---- 消息 ----
+        // ---- 状态（可折叠）----
+        StatusHeader(expanded = statusExpanded, onToggle = { statusExpanded = !statusExpanded })
+        // 注意：不用 AnimatedVisibility + expandVertically。
+        // 在 verticalScroll 的 Column 内，高度动画从 0 扩展时滚动容器不会重新测量，
+        // 会导致内容不可见。改为条件渲染 + 淡入。
+        if (statusExpanded) {
+            androidx.compose.animation.AnimatedVisibility(
+                visibleState = remember { androidx.compose.animation.core.MutableTransitionState(true) },
+                enter = fadeIn(tween(180)),
+            ) {
+                StatusGrid(snapshot)
+            }
+        }
+
         message?.let {
             Box(
                 Modifier
@@ -121,6 +144,37 @@ fun VehicleHome(
             fontSize = 10.sp,
             color = QQ3Colors.InkSecondary,
             modifier = Modifier.fillMaxWidth().padding(vertical = QQ3Spacing.md),
+        )
+    }
+}
+
+@Composable
+private fun StatusHeader(expanded: Boolean, onToggle: () -> Unit) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "chevron",
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(QQ3Shapes.Chip))
+            .clickable(onClick = onToggle)
+            .padding(vertical = QQ3Spacing.sm, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "车辆状态",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = QQ3Colors.InkSecondary,
+        )
+        Spacer(Modifier.weight(1f))
+        QQ3Icon(
+            IconKind.ChevronDown,
+            QQ3Colors.InkSecondary,
+            size = 18.dp,
+            modifier = Modifier.rotate(rotation),
         )
     }
 }
@@ -155,8 +209,7 @@ private fun TopBar(
                         .background(
                             when (online) {
                                 true -> QQ3Colors.Success
-                                false -> QQ3Colors.Neutral
-                                null -> QQ3Colors.Neutral
+                                else -> QQ3Colors.Neutral
                             }
                         ),
                 )
@@ -173,7 +226,19 @@ private fun TopBar(
         }
         Spacer(Modifier.weight(1f))
         TextButton(onClick = onRefresh, enabled = !loading) {
-            Text(if (loading) "刷新中" else "刷新", fontSize = 13.sp, color = QQ3Colors.QQBlue)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                QQ3Icon(
+                    IconKind.Refresh,
+                    if (loading) QQ3Colors.InkSecondary else QQ3Colors.QQBlue,
+                    size = 16.dp,
+                )
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    if (loading) "刷新中" else "刷新",
+                    fontSize = 13.sp,
+                    color = if (loading) QQ3Colors.InkSecondary else QQ3Colors.QQBlue,
+                )
+            }
         }
         TextButton(onClick = onLogout) {
             Text("退出", fontSize = 13.sp, color = QQ3Colors.InkSecondary)

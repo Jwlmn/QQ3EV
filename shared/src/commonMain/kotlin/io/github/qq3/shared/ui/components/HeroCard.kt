@@ -3,6 +3,7 @@ package io.github.qq3.shared.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,10 +58,12 @@ fun HeroCard(
             .padding(QQ3Spacing.md),
     ) {
         // ---- 车图区 ----
+        // 官方车型图为 1260×480（约 2.625:1）。用 AspectRatio 让容器比例贴合图片，
+        // 避免之前固定 150dp 高导致 ContentScale.Fit 产生上下留白。
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(150.dp),
+                .aspectRatio(2.625f),
             contentAlignment = Alignment.Center,
         ) {
             val bitmap = remember(carImageBytes) {
