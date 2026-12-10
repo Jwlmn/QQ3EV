@@ -92,6 +92,30 @@ object AlertDetector {
             alerts += VehicleAlert(AlertKind.TYRE_RECOVERED, "四轮胎压均已恢复正常")
         }
 
+        // 车锁：只报「已锁 → 已解锁」这一个方向。
+        //
+        // 为什么单向：解锁是需要提醒的安全事件（钥匙在口袋里被误触、车辆停在
+        // 路边被解锁）。反向的「上锁」是用户期望的结果，专门推一条只是噪音。
+        //
+        // 为什么要求两端已知：与上面其它分支保持一致——「已知 → 未知」不能算解锁。
+        // 这条的实用场景是：App 开着时用物理钥匙解锁，此前界面既不刷新、
+        // 也不会有任何提示；现在轮询 15 秒跟上后会同时推一条通知。
+        val prevLocked = previous.doorLocked
+        val curLocked = current.doorLocked
+        if (prevLocked != null && curLocked != null && prevLocked && !curLocked) {
+            alerts += VehicleAlert(AlertKind.DOOR_UNLOCKED, "车辆已解锁，请确认是否为本人操作")
+        }
+
+        // 车窗：只报「全关 → 未全关」。
+        //
+        // windowsClosed 是三态：全关 / 未全关 / 未知，四门原始码未逐值核实，
+        // 因此这里只描述「不再全部关闭」，不断言具体哪扇窗开了——那是猜的。
+        val prevWindows = previous.windowsClosed
+        val curWindows = current.windowsClosed
+        if (prevWindows != null && curWindows != null && prevWindows && !curWindows) {
+            alerts += VehicleAlert(AlertKind.WINDOW_OPENED, "检测到车窗未完全关闭")
+        }
+
         // 电量跌破阈值（只在跨过阈值那一次提醒）
         val prevPct = previous.batteryPercent
         val curPct = current.batteryPercent

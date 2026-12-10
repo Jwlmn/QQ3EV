@@ -127,12 +127,21 @@ fun ControlSection(
         }
     }
 
-    // 二次确认：解锁、开窗
+    // 二次确认：车锁与车窗的全部 5 个动作
+    //
+    // 文案不再说「危险操作」——上锁、关窗并不危险，它们是**不可逆的实车动作**
+    // （钥匙不在身上时上锁会把人挡在车外，关窗会夹到伸出的手）。
+    // 让用户确认的重点是「这条指令会真的动到车」，而不是恐吓。
     pending?.let { action ->
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("确认${action.label}？") },
-            text = { Text("该操作会真实影响车辆状态，请确认周围环境安全。") },
+            text = {
+                Text(
+                    "指令将直接下发到车辆，执行后车身状态会改变。" +
+                        "请确认车辆周围无人、无遮挡，且你要操作的就是这辆车。"
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     pending = null

@@ -10,13 +10,18 @@ package io.github.qq3.shared
 enum class ControlAction(
     val wire: String,
     val label: String,
-    /** 高风险动作需二次确认（会真实影响车辆安全状态） */
+    /** 需二次确认：会真实改变车身物理状态（车锁、车窗） */
     val requiresConfirm: Boolean,
 ) {
-    LOCK("lock", "上锁", false),
+    // 车锁与车窗的 5 个动作全部二次确认。
+    //
+    // 曾经只有「解锁 / 开窗」要确认，理由是它们更危险。用户实测后要求统一：
+    // 上锁与关窗同样是不可逆地改变车身状态（钥匙不在身上时上锁会把人挡在车外），
+    // 而漏确认一次就是实车动作，代价远高于多点一次弹窗。
+    LOCK("lock", "上锁", true),
     UNLOCK("unlock", "解锁", true),
-    WINDOW_CLOSE("window_close", "关窗", false),
-    WINDOW_VENT("window_vent", "车窗留缝", false),
+    WINDOW_CLOSE("window_close", "关窗", true),
+    WINDOW_VENT("window_vent", "车窗留缝", true),
     WINDOW_OPEN("window_open", "开窗", true),
     AIR_ON("air_on", "开空调 25℃", false),
     AIR_OFF("air_off", "关空调", false),

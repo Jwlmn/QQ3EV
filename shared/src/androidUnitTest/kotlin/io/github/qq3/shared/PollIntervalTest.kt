@@ -1,158 +1,120 @@
 package io.github.qq3.shared
 
+import io.github.qq3.shared.ui.SYNC_INTERVAL_MS
 import io.github.qq3.shared.ui.pollIntervalMs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 车况自动同步的间隔决策。
+ * 车况自动同步的间隔。
  *
- * 这几个候选间隔的优先级是「错了也不会崩、但会一直悄悄浪费请求」的那类逻辑，
- * 靠肉眼审查很难发现回归（比如把离线的退避去掉，界面看起来毫无异常）。
- * 因此把它抽成纯函数并在这里钉住。
+ * ## 为什么现在只有一条断言
  *
- * 优先级：离线 > 控制页+空调 > 充电中 > 平常。
+ * 2026-12-10 之前这里按场景分四档（控制页+空调 15s / 充电 30s / 平常 5min /
+ * 离线 15min），并按「离线 > 控制页+空调 > 充电 > 平常」的优先级钉住。
+ *
+ * 但实车暴露了问题：用户在 App 开着时用物理钥匙解锁，界面状态不动。
+ * 车锁当时没有任何快路径，只能等 5 分钟那一档。进一步排查发现更根本的
+ * 事实——**车锁、车窗、电量、空调、上下线全都来自同一份车况快照**，
+ * 客户端无法预判哪一部分何时会变：
+ *
+ * - 「没充电、空调没开」不代表门锁不会变（钥匙在手边就能变）；
+ * - 「车辆离线」不代表不用读（恰恰最需要及时发现它重新上线）；
+ * - 而档位切换本身要改 LaunchedEffect 的 key，一旦 key 里放了会频繁跳变的
+ *   状态值，effect 反复重启会让 delay 永远走不完，反而完全不轮询。
+ *
+ * 结论：唯一能确定的边界是「App 在前台」。前台恒为 15 秒，其余交给
+ * repeatOnLifecycle(STARTED) 在退到后台时停掉循环。
+ *
+ * 因此这些测试现在的作用不是「验证分级」，而是**钉住「不再分级」**：
+ * 谁要是把这些参数重新拿去分支，下面的用例会立刻失败。
  */
 class PollIntervalTest {
 
-    private val air = 15_000L
-    private val charging = 30_000L
-    private val idle = 5 * 60_000L
-    private val offline = 15 * 60_000L
-
     @Test
-    fun offlineBacksOffMost() {
-        // 车辆离线时云端快照不会变，即便快照里还挂着「充电中」也要退避——
-        // 那份数据已经不可信，高频刷新只会白打服务端。
-        assertEquals(
-            offline,
-            pollIntervalMs(
-                controlPageVisible = false,
-                airOn = false,
-                charging = false,
-                offline = true,
-            ),
-        )
-        assertEquals(
-            offline,
-            pollIntervalMs(
-                controlPageVisible = true,
-                airOn = true,
-                charging = true,
-                offline = true,
-            ),
-            "离线优先级最高，其他条件都不该把它拉回高频",
-        )
+    fun intervalIsAlwaysFifteenSeconds() {
+        assertEquals(15_000L, SYNC_INTERVAL_MS, "间隔应恒为 15 秒")
     }
 
     @Test
-    fun controlPageWithAirIsFastest() {
-        // 空调双向同步：车机改温度后手机要尽快跟上
-        assertEquals(
-            air,
-            pollIntervalMs(
-                controlPageVisible = true,
-                airOn = true,
-                charging = false,
-                offline = false,
-            ),
-        )
-    }
-
-    @Test
-    fun chargingUsesThirtySeconds() {
-        assertEquals(
-            charging,
-            pollIntervalMs(
-                controlPageVisible = false,
-                airOn = false,
-                charging = true,
-                offline = false,
-            ),
-        )
-    }
-
-    @Test
-    fun chargingWhileLookingAtControlPageStaysFast() {
-        // 充电中 + 控制页 + 空调开：取更快的那个（空调的 15 秒）
-        assertEquals(
-            air,
-            pollIntervalMs(
-                controlPageVisible = true,
-                airOn = true,
-                charging = true,
-                offline = false,
-            ),
-        )
-        // 充电中 + 控制页但空调关：空调同步不需要，回到充电的 30 秒
-        assertEquals(
-            charging,
-            pollIntervalMs(
-                controlPageVisible = true,
-                airOn = false,
-                charging = true,
-                offline = false,
-            ),
-        )
-    }
-
-    @Test
-    fun idleIsSlowestOnline() {
-        assertEquals(
-            idle,
-            pollIntervalMs(
-                controlPageVisible = false,
-                airOn = false,
-                charging = false,
-                offline = false,
-            ),
-        )
-    }
-
-    @Test
-    fun airOnAloneDoesNotSpeedUpOutsideControlPage() {
-        // 空调开着但用户在看别的页面：没有双向同步需求，不该 15 秒轮询
-        assertEquals(
-            idle,
-            pollIntervalMs(
-                controlPageVisible = false,
-                airOn = true,
-                charging = false,
-                offline = false,
-            ),
-        )
-    }
-
-    @Test
-    fun intervalsAreOrderedSensibly() {
-        // 防止将来调参时把顺序调反（比如让 idle 比 charging 还快）
-        assertTrue(air < charging, "空调同步应快于充电同步")
-        assertTrue(charging < idle, "充电应快于平常")
-        assertTrue(idle < offline, "离线应比平常更慢")
-    }
-
-    @Test
-    fun allIntervalsAreWithinSaneBounds() {
-        // 下界：比 5 秒更密会明显增加限流风险，且对用户没有额外价值
-        // 上界：比 30 分钟更稀就基本等于「不自动同步」了
-        val all = listOf(air, charging, idle, offline)
-        all.forEach { ms ->
-            assertTrue(ms >= 5_000L, "间隔 $ms 过密，有触发限流的风险")
-            assertTrue(ms <= 30 * 60_000L, "间隔 $ms 过稀，等同于不自动同步")
+    fun everyScenarioYieldsTheSameInterval() {
+        // 穷举 16 种组合：四个布尔参数的所有取值。任何一档被悄悄加回来，
+        // 都会有某个组合立刻不相等。
+        val combos = listOf(true, false)
+        for (controlPageVisible in combos) {
+            for (airOn in combos) {
+                for (charging in combos) {
+                    for (offline in combos) {
+                        assertEquals(
+                            SYNC_INTERVAL_MS,
+                            pollIntervalMs(
+                                controlPageVisible = controlPageVisible,
+                                airOn = airOn,
+                                charging = charging,
+                                offline = offline,
+                            ),
+                            "组合 control=$controlPageVisible air=$airOn " +
+                                "charging=$charging offline=$offline 不该有独立档位",
+                        )
+                    }
+                }
+            }
         }
     }
 
     @Test
-    fun hourlyRequestBudgetStaysReasonable() {
-        // 直接把这个功能的风险量化：充电中 30 秒一次 = 每小时 120 次。
-        // 若将来有人把间隔调到 5 秒，这里会立刻失败，提醒先确认服务端限流。
-        val chargingPerHour = 60 * 60_000L / charging
-        assertEquals(120L, chargingPerHour, "充电中每小时请求数应与文档一致")
+    fun offlineNoLongerBacksOff() {
+        // 本条是回归护栏，钉住一个**被推翻的旧决策**：
+        // 曾经「离线 → 15 分钟」，理由是快照不会变、读了也白读。
+        // 但车辆重新上线本身就是要发现的事件，而 15 分钟的等待让
+        // 「车刚上线」几乎不可能被及时看到。用户明确要求统一 15 秒。
+        assertEquals(
+            15_000L,
+            pollIntervalMs(
+                controlPageVisible = false,
+                airOn = false,
+                charging = false,
+                offline = true,
+            ),
+            "离线也要 15 秒——上线事件需要被及时发现",
+        )
+    }
 
-        val airPerHour = 60 * 60_000L / air
-        assertEquals(240L, airPerHour, "空调同步每小时请求数应与文档一致")
+    @Test
+    fun controlPageIsNotASpecialCase() {
+        // 曾经「控制页可见」是单独的快路径。现在所有场景同速，
+        // 停不停在控制页不再影响节奏（车锁被钥匙改变时照样 15 秒跟上）。
+        assertEquals(
+            pollIntervalMs(
+                controlPageVisible = false,
+                airOn = false,
+                charging = false,
+                offline = false,
+            ),
+            pollIntervalMs(
+                controlPageVisible = true,
+                airOn = false,
+                charging = false,
+                offline = false,
+            ),
+        )
+    }
 
-        assertTrue(chargingPerHour <= 200, "充电中每小时不应超过 200 次")
+    @Test
+    fun intervalStaysWithinSaneBounds() {
+        // 下界：比 5 秒更密会明显增加限流风险
+        // 上界：比 1 分钟更稀，用户就会觉得「状态不刷新」
+        assertTrue(SYNC_INTERVAL_MS >= 5_000L, "间隔过密，有触发限流的风险")
+        assertTrue(SYNC_INTERVAL_MS <= 60_000L, "间隔过稀，用户会认为不自动同步")
+    }
+
+    @Test
+    fun hourlyRequestBudgetIsDocumented() {
+        // 把风险量化：15 秒一轮 = 每小时 240 次 `/asd/v1/rt/data`。
+        // 若将来有人改小，这里会立刻失败，提醒先确认服务端限流。
+        val perHour = 60 * 60_000L / SYNC_INTERVAL_MS
+        assertEquals(240L, perHour, "每小时请求数应与文档一致")
+        assertTrue(perHour <= 300, "每小时不应超过 300 次")
     }
 }

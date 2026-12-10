@@ -106,41 +106,24 @@ private const val TOAST_DURATION_MS = 2500L
 private const val AIR_DEBOUNCE_MS = 600L
 
 /**
- * 空调双向同步的轮询间隔。
+ * 车况自动同步的唯一间隔：15 秒。
  *
- * 只在控制页可见且空调开启时生效。15 秒意味着车机改温度后，
- * 手机最坏等一个周期就能跟上；每分钟 4 次车况查询，开销可接受。
+ * 为什么不再分级：曾经按场景取 15s / 30s / 5min / 15min，结果车锁这条线
+ * 出了问题——用户在 App 开着时用物理钥匙解锁，界面状态不动。
+ * 根因是车锁、车窗、电量、空调、车辆上下线**全都靠同一份车况快照**，
+ * 而快照的哪一部分会变、什么时候变，客户端无从预判：
  *
- * ⚠️ 这是**候选间隔**之一，实际节奏由 [pollIntervalMs] 在几个候选里取最短。
- */
-private const val AIR_SYNC_INTERVAL_MS = 15_000L
-
-/**
- * 充电中的车况同步间隔。
+ * - 「车没充电、空调没开」不代表门锁不会变（钥匙在手边就能变）；
+ * - 「车辆离线」也不代表不用读（恰恰最需要及时发现它重新上线）；
+ * - 停在控制页时，用户就是在等这页的数字跟车对得上。
  *
- * 充电时电量、功率、剩余时间都在变，用户盯着看的概率最高，
- * 因此取 30 秒：比空调的 15 秒慢，但足以看清功率曲线与电量爬升。
+ * 唯一能确定的边界是「App 在前台」。所以这里只留一个值：前台就 15 秒，
+ * 其余交给 [repeatOnLifecycle] 在退到后台时停掉循环。
  *
- * 代价是每小时最多 120 次 `/asd/v1/rt/data`。这个量级是否触发服务端限流
+ * 代价是每小时最多 240 次 `/asd/v1/rt/data`。这个量级是否触发服务端限流
  * **未验证**——若发现请求被拒，优先放大这个值。
  */
-private const val CHARGING_SYNC_INTERVAL_MS = 30_000L
-
-/**
- * 平常的车况同步间隔。
- *
- * 没充电、没开空调时车辆状态变化很慢（门锁、车窗、里程），
- * 5 分钟一次足够，且对服务端几乎无感。
- */
-private const val IDLE_SYNC_INTERVAL_MS = 5 * 60_000L
-
-/**
- * 车辆离线时的同步间隔。
- *
- * 离线意味着车辆不上报，云端快照不会变——继续按原节奏请求纯属浪费，
- * 且离线时用户多半也不在看。放大到 15 分钟，只为「车重新上线」能及时发现。
- */
-private const val OFFLINE_SYNC_INTERVAL_MS = 15 * 60_000L
+internal const val SYNC_INTERVAL_MS = 15_000L
 
 /** 登录步骤：QQ 登录是"取图 → 发短信 → 输码"三步，必须同一实例。 */
 private enum class LoginStep { PHONE, IMAGE, SMS_CODE }
@@ -158,36 +141,19 @@ internal fun isAuthFailure(e: Throwable): Boolean = when (e) {
     else -> false
 }
 
-/**
- * 车况自动同步的下一个间隔。
+/** 车况自动同步的间隔。
  *
- * 为什么做成纯函数：几个候选间隔的取舍是这段逻辑里最容易写错、
- * 又最该被测试钉住的部分（比如「离线时忘了退避」「空调忘了优先」）。
- * 抽出来就能在不碰 Compose 的情况下验证。
- *
- * 取值优先级（从快到慢）：
- * 1. **控制页可见且空调开着** → 15 秒。车机改温度后手机要尽快跟上，
- *    这是唯一有「双向同步」诉求的场景。
- * 2. **充电中** → 30 秒。电量/功率/剩余时间都在变，用户会盯着看。
- * 3. **车辆离线** → 15 分钟。离线时云端快照根本不会变，按原节奏请求是纯浪费。
- * 4. 其余 → 5 分钟。
- *
- * 注意「离线」排在「充电中」之后：车辆离线时不可能还在充电中，
- * 但若出现「离线 + chargingFlag 仍为充电中」的旧快照，宁可慢一点，
- * 因为那份数据已经不可信了。实际上离线判断在前、充电判断在后更安全——
- * 这里把离线放在充电前面，正是为了让不可信的旧快照不再高频刷新。
+ * 保留成函数是为了让「只有一个值」这件事在测试里也能被钉住——
+ * 曾经这里按场景分 15s / 30s / 5min / 15min 四档，结果车锁这条线出问题
+ * （见 [SYNC_INTERVAL_MS] 的说明）。现在它恒定返回同一个值，
+ * 参数全部保留但不再参与判断：调用方不必关心场景，语义更清楚。
  */
 internal fun pollIntervalMs(
-    controlPageVisible: Boolean,
-    airOn: Boolean,
-    charging: Boolean,
-    offline: Boolean,
-): Long = when {
-    offline -> OFFLINE_SYNC_INTERVAL_MS
-    controlPageVisible && airOn -> AIR_SYNC_INTERVAL_MS
-    charging -> CHARGING_SYNC_INTERVAL_MS
-    else -> IDLE_SYNC_INTERVAL_MS
-}
+    @Suppress("UNUSED_PARAMETER") controlPageVisible: Boolean,
+    @Suppress("UNUSED_PARAMETER") airOn: Boolean,
+    @Suppress("UNUSED_PARAMETER") charging: Boolean,
+    @Suppress("UNUSED_PARAMETER") offline: Boolean,
+): Long = SYNC_INTERVAL_MS
 
 /** 鉴权失败的补充说明：优先用服务端原话，避免只剩一句笼统的「登录已失效」。 */
 internal fun authReason(e: Throwable): String? = when (e) {
@@ -766,46 +732,35 @@ private fun AppContent(
     }
 
 
-    // ---- 车况自动同步（电量/充电/空调等统一入口） ----
+    // ---- 车况自动同步（车锁/车窗/电量/充电/空调等统一入口） ----
     //
-    // 间隔由 [pollIntervalMs] 决定（15s / 30s / 5min / 15min）。
+    // 间隔恒为 [SYNC_INTERVAL_MS]（15 秒），前台才跑。
     //
     // ⚠️ 必须包在 repeatOnLifecycle(STARTED) 里。
     // LaunchedEffect 在 Activity 进入后台后**不会**被取消——composition 还活着，
     // 只写 while(true) 会熄屏后继续打服务端。用户明确要求「后台不用刷」，
     // 因此用生命周期门控：退到后台即挂起循环，回到前台立刻重新同步一次。
     //
-    // ⚠️ key 里放的是**状态值**而不是 snapshot 对象本身。
-    // 每轮刷新都会换掉 snapshot 对象，若把 snapshot 直接当 key，
-    // effect 会被取消重启、delay 永远走不完——表现为「设置了间隔却完全不轮询」。
-    // 而 `snapshot?.airOn` 是 Boolean，比较的是值：只有真正发生
-    // 「插枪/拔枪、上下线、空调开关」这类**状态跳变**时才重启。
-    // 这种重启是想要的——状态刚变，正该立刻拉一次最新数据。
+    // ⚠️ 只把**身份类**的量放进 key（生命周期、登录态、VIN）。
     //
-    // nav.route 必须在 key 里：否则用户在爱车页待着（5 分钟节奏）切到控制页
-    // 看空调，要等满一个 5 分钟周期才会变成 15 秒同步，体验上像「坏了」。
+    // 这里刻意不再放 airOn / charging / online / nav.route。此前它们在 key 里，
+    // 是为了让「控制页 + 空调开 → 更快」「离线 → 退避」这类档位切换立刻生效；
+    // 现在间隔恒为 15 秒，档位不存在了，这些 key 只会带来副作用：
+    //
+    // 每换一次 key，effect 就被取消重启，本轮 `delay` 整段作废、重新从 15 秒算。
+    // 而 airOn / online 恰恰是车端会频繁跳变的量（开空调、上下线），
+    // 一旦用户在车内反复操作，重启会让 delay 永远走不完——正是
+    // 「设了间隔却完全不轮询」那个经典坑。
+    //
+    // 状态变化本身不需要触发重启：15 秒后下一轮就会读到最新值。
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(
-        lifecycleOwner,
-        loggedIn,
-        vehicle?.vin,
-        nav.route,
-        snapshot?.airOn,
-        snapshot?.charging,
-        snapshot?.online,
-    ) {
+    LaunchedEffect(lifecycleOwner, loggedIn, vehicle?.vin) {
         if (!loggedIn || vehicle == null) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            // 进入/回到前台/状态跳变后先补一次：数据可能已经过期很久
+            // 进入/回到前台后先补一次：数据可能已经过期很久
             silentRefresh()
             while (true) {
-                val interval = pollIntervalMs(
-                    controlPageVisible = nav.route == Route.Control,
-                    airOn = snapshot?.airOn == true,
-                    charging = snapshot?.charging == true,
-                    offline = snapshot?.online == false,
-                )
-                delay(interval)
+                delay(SYNC_INTERVAL_MS)
                 silentRefresh()
             }
         }

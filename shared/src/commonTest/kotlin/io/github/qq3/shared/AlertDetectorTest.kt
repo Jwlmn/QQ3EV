@@ -18,6 +18,8 @@ class AlertDetectorTest {
         tyreAlarms: List<Boolean?> = List(4) { false },
         battery: Int? = 72,
         online: Boolean? = true,
+        doorLocked: Boolean? = true,
+        windowsClosed: Boolean? = true,
     ) = VehicleSnapshot(
         dataTime = "2026-12-09 10:00:00",
         online = online,
@@ -25,9 +27,9 @@ class AlertDetectorTest {
         rangeKm = 131,
         rangeCltcKm = 221,
         odometerKm = 12759.0,
-        doorLocked = true,
+        doorLocked = doorLocked,
         doorsClosed = true,
-        windowsClosed = true,
+        windowsClosed = windowsClosed,
         airOn = false,
         charging = charging,
         chargeGunPlugged = gun,
@@ -138,5 +140,68 @@ class AlertDetectorTest {
         assertTrue(AlertKind.CHARGE_STARTED in kinds)
         assertTrue(AlertKind.CHARGE_GUN_PLUGGED in kinds)
         assertTrue(AlertKind.OFFLINE in kinds)
+    }
+
+    @Test
+    fun doorUnlockedAlertsOnlyWhenGoingFromLockedToUnlocked() {
+        // 已锁 → 已解锁：这才是需要用物理钥匙或远控之外的方式解锁的情形，
+        // 值得提醒（钥匙在口袋里被误触、车停在路边被打开）
+        val unlocked = AlertDetector.diff(
+            snap(doorLocked = true),
+            snap(doorLocked = false),
+        )
+        assertEquals(1, unlocked.size)
+        assertEquals(AlertKind.DOOR_UNLOCKED, unlocked[0].kind)
+
+        // 已解锁 → 已锁：上锁是用户期望的结果，不推通知
+        assertTrue(
+            AlertDetector.diff(snap(doorLocked = false), snap(doorLocked = true)).isEmpty(),
+            "上锁不该通知",
+        )
+
+        // 两端已知才算变化：已知 → 未知、未知 → 已知都不能算解锁
+        assertTrue(
+            AlertDetector.diff(snap(doorLocked = true), snap(doorLocked = null)).isEmpty(),
+            "变为未知不应通知",
+        )
+        assertTrue(
+            AlertDetector.diff(snap(doorLocked = null), snap(doorLocked = false)).isEmpty(),
+            "从未知变为已知不应通知（可能是首次拿到数据）",
+        )
+    }
+
+    @Test
+    fun windowOpenedAlertsOnlyWhenLeavingAllClosed() {
+        // 全关 → 未全关：可能是钥匙长按降窗，值得提醒
+        val opened = AlertDetector.diff(
+            snap(windowsClosed = true),
+            snap(windowsClosed = false),
+        )
+        assertEquals(1, opened.size)
+        assertEquals(AlertKind.WINDOW_OPENED, opened[0].kind)
+
+        // 未全关 → 全关：用户主动关窗，不推通知
+        assertTrue(
+            AlertDetector.diff(snap(windowsClosed = false), snap(windowsClosed = true)).isEmpty(),
+            "关窗不该通知",
+        )
+
+        // 未知不参与判断
+        assertTrue(
+            AlertDetector.diff(snap(windowsClosed = true), snap(windowsClosed = null)).isEmpty()
+        )
+    }
+
+    @Test
+    fun lockAndWindowChangesReportedTogether() {
+        // 用户用钥匙一次操作既解锁又降窗：两条通知都该到
+        val alerts = AlertDetector.diff(
+            snap(doorLocked = true, windowsClosed = true),
+            snap(doorLocked = false, windowsClosed = false),
+        )
+        assertEquals(2, alerts.size)
+        val kinds = alerts.map { it.kind }.toSet()
+        assertTrue(AlertKind.DOOR_UNLOCKED in kinds)
+        assertTrue(AlertKind.WINDOW_OPENED in kinds)
     }
 }
