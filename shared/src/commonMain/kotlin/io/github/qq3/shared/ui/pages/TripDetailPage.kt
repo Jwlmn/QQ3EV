@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,6 +44,15 @@ private fun trackJsonOf(track: TripTrack): String = track.points.joinToString(
  *
  * 展示：起止时刻 + 起终点地名 + 距离/时长 + 轨迹地图。
  * 地图由平台 actual（TripTrackMap）内嵌 WebView 渲染高德 JS API。
+ *
+ * ⚠️ 布局必须保持「地图不在任何可滚动容器里」。
+ * 早期版本整页套 `verticalScroll`、地图卡片在里面，实测（Android 17 /
+ * WebView 158）表现为：手指在地图上拖动，轨迹纹丝不动，页面也不滚——
+ * 父级 scroll 在边界处仍然消费 ACTION_MOVE，把 pan 手势吞掉了；
+ * 双指缩放同理（pinch 中途 pointer 被抢走，放大一半就断）。
+ * 这不是渲染性能问题：同期 `dumpsys gfxinfo` 记录 Janky frames 仅 0.75%、
+ * 帧时间 50th=10ms。因此改为「顶部信息固定 + 地图吃满剩余高度」，
+ * 地图直接挂在 fillMaxSize 的 Column 下，没有任何 scrollable 祖先与它争手势。
  */
 @Composable
 fun TripDetailPage(
@@ -61,7 +68,6 @@ fun TripDetailPage(
         Modifier
             .fillMaxSize()
             .background(QQ3Colors.Canvas)
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
@@ -77,9 +83,11 @@ fun TripDetailPage(
             onBack = onBack,
         )
 
-        // ---- 起终点 ----
+        // ---- 起终点 / 距离 / 时长 ----
+        // 固定不滚动：地图需要一块不会被手势争抢的区域，信息区越紧凑，
+        // 留给地图的高度越多。
         SectionCard(title = "行程") {
-            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md)) {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
                 PlaceLine(
                     color = QQ3Colors.Success,
                     label = "起点",
@@ -119,27 +127,34 @@ fun TripDetailPage(
         }
 
         // ---- 轨迹地图 ----
+        // weight(1f)：吃掉剩余高度，且**直接**挂在本 Column 下（无滚动祖先）。
+        // 地图上的拖动/双指缩放因此完全归高德，页面不再分走手势。
         if (trip.hasTrack && amapKey.isNotBlank()) {
-            // bleedContent：地图要贴住卡片左右与底边，只有标题留内边距
-            SectionCard(title = "行驶轨迹", bleedContent = true) {
-                TripTrackMap(
-                    amapKey = amapKey,
-                    securityJsCode = amapSecurityJsCode,
-                    trackJson = trackJsonOf(trip.track),
-                    modifier = Modifier.fillMaxWidth().height(320.dp),
-                    fallback = {
-                        Box(
-                            Modifier.fillMaxWidth().height(320.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                "地图加载中…",
-                                fontSize = 12.sp,
-                                color = QQ3Colors.InkSecondary,
-                            )
-                        }
-                    },
-                )
+            SectionCard(
+                title = "行驶轨迹",
+                modifier = Modifier.weight(1f),
+                bleedContent = true,
+            ) {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    TripTrackMap(
+                        amapKey = amapKey,
+                        securityJsCode = amapSecurityJsCode,
+                        trackJson = trackJsonOf(trip.track),
+                        modifier = Modifier.fillMaxSize(),
+                        fallback = {
+                            Box(
+                                Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "地图加载中…",
+                                    fontSize = 12.sp,
+                                    color = QQ3Colors.InkSecondary,
+                                )
+                            }
+                        },
+                    )
+                }
             }
         } else if (amapKey.isBlank()) {
             Text(
@@ -147,15 +162,17 @@ fun TripDetailPage(
                 fontSize = 12.sp,
                 color = QQ3Colors.InkSecondary,
             )
+            Spacer(Modifier.weight(1f))
         } else {
             Text(
                 "该次行程没有可用的轨迹点",
                 fontSize = 12.sp,
                 color = QQ3Colors.InkSecondary,
             )
+            Spacer(Modifier.weight(1f))
         }
 
-        Spacer(Modifier.height(QQ3Spacing.xl))
+        Spacer(Modifier.height(QQ3Spacing.sm))
     }
 }
 

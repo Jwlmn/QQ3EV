@@ -110,19 +110,91 @@ internal val TRIP_MAP_HTML_HEAD = """
     document.getElementById("loading").style.display = "none";
     if (window.__pendingTrack) window.renderTrack(window.__pendingTrack);
     if (window.__pendingPoint) window.renderPoint(window.__pendingPoint);
+    // 缩放完成后按新级别重算抽稀（只在 zoom 真正变化时重建覆盖物，避免
+    // 拖动地图触发 zoomend 时无谓地重建几百个 Marker）。
+    map.on("zoomend", function() {
+      if (!trackPath) return;
+      var z = map.getZoom();
+      if (z === lastDotZoom) return;
+      lastDotZoom = z;
+      refreshDots();
+    });
     // 横竖屏切换 / 软键盘收起后视口尺寸会变，地图要跟着重算
     window.addEventListener("resize", resizeMap);
   }).catch(function(e) {
     document.getElementById("loading").innerText = "地图加载失败：" + (e && e.message || e);
   });
 
+  // ---- 轨迹点标注（抽稀） ----
+  //
+  // 实测轨迹密度：259 点 / 38.0 km，相邻点间距中位 159 m（最小 15 m）。
+  // 详情页地图卡片 320dp 高、横跨 38 km 时约 42 m/px，点间距只有 ~3.8 px，
+  // 全量画 259 个点会连成一条粗线、反而看不清"点"。
+  // 因此按缩放级别抽稀：低缩放只标每 N 个点，放大后逐步露出全部。
+  // 阈值是按"屏幕上相邻点至少隔开 ~24 px"反推的，见 dotStepForZoom。
+  var trackPath = null;
+  var dots = [];
+  var lastDotZoom = null;
+
+  function dotStepForZoom(zoom) {
+    if (zoom >= 17) return 1;   // 已能看清每一个点
+    if (zoom >= 15) return 3;
+    if (zoom >= 13) return 8;
+    if (zoom >= 11) return 16;
+    return 32;
+  }
+
+  function clearDots() {
+    if (dots.length) map.remove(dots);
+    dots = [];
+  }
+
+  function refreshDots() {
+    if (!map || !trackPath) return;
+    clearDots();
+    var step = dotStepForZoom(map.getZoom());
+    var list = [];
+    for (var i = 0; i < trackPath.length; i += step) {
+      list.push(new AMap.CircleMarker({
+        center: trackPath[i],
+        radius: 3,
+        fillColor: "#FFFFFF",
+        fillOpacity: 1,
+        strokeColor: "#3366FF",
+        strokeWeight: 2,
+        bubble: true,
+        zIndex: 120,
+      }));
+    }
+    // 末点单独补一枚：按 step 跳着取时经常取不到终点，
+    // 而不带点位信息的"最后一个点"恰好是用户最关心的位置。
+    var last = trackPath.length - 1;
+    if (last >= 0 && last % step !== 0) {
+      list.push(new AMap.CircleMarker({
+        center: trackPath[last],
+        radius: 3,
+        fillColor: "#FFFFFF",
+        fillOpacity: 1,
+        strokeColor: "#3366FF",
+        strokeWeight: 2,
+        bubble: true,
+        zIndex: 120,
+      }));
+    }
+    dots = list;
+    if (dots.length) map.add(dots);
+    lastDotZoom = map.getZoom();
+  }
+
   window.renderTrack = function(points) {
     if (!map || !points || points.length < 2) return;
     // 等待地图创建完成：先存 pending，load 回调里补画
     overlays.forEach(function(o) { map.remove(o); });
     overlays = [];
+    clearDots();
     // 坐标已是 GCJ02（Kotlin 侧统一转换过），这里直接用，不要再纠偏
     var path = points.map(function(p) { return [p.lon, p.lat]; });
+    trackPath = path;
     var line = new AMap.Polyline({
       path: path,
       strokeColor: "#3366FF",
@@ -134,10 +206,12 @@ internal val TRIP_MAP_HTML_HEAD = """
     var start = new AMap.CircleMarker({
       center: path[0], radius: 6,
       fillColor: "#34C759", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2,
+      zIndex: 130,
     });
     var end = new AMap.CircleMarker({
       center: path[path.length - 1], radius: 6,
       fillColor: "#FF3B30", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2,
+      zIndex: 130,
     });
     overlays = [line, start, end];
     map.add(overlays);
@@ -145,8 +219,34 @@ internal val TRIP_MAP_HTML_HEAD = """
     // 实测：传 false 走动画，在这台 WebView 上动画会被后续 resize 打断，
     // 停在一个错误的中心（实测 30 秒后中心从 117.118,38.319 漂到
     // 117.032,38.068，整条轨迹被顶到可视区外，看起来"没有轨迹"）。
-    map.setFitView(overlays, true, [40, 40, 40, 40]);
+    //
+    // ⚠️ 但必须等容器有真实尺寸再 fit。详情页的地图现在靠 weight(1f)
+    // 撑满剩余高度，不是固定的 320dp；renderTrack 往往在地图容器 measure
+    // 之前就被调用，此时 getSize() 是 0，setFitView 会按 0 尺寸算出
+    // 一个极高的 zoom，表现为"只看到轨迹的一小段"。
+    // 因此这里只在尺寸就绪时立即适配，否则留待下一帧/下次 resize 补齐。
+    fitViewWhenReady(overlays);
+    // setFitView 只适配轨迹线/起终点，不含抽稀点（点在线上，没必要参与计算）
+    refreshDots();
   };
+
+  /** 等地图容器有非零尺寸后再 setFitView；最多重试 ~2 秒，避免死循环。 */
+  function fitViewWhenReady(target, tries) {
+    tries = tries || 0;
+    if (!map) return;
+    var size = map.getSize();
+    var ok = size && size.getWidth() > 0 && size.getHeight() > 0;
+    if (ok) {
+      map.setFitView(target, true, [40, 40, 40, 40]);
+      refreshDots();
+      return;
+    }
+    if (tries > 40) return;
+    setTimeout(function() {
+      map.resize();
+      fitViewWhenReady(target, tries + 1);
+    }, 50);
+  }
 
   // 单点模式（首页爱车位置）：Marker + zoom 16 居中
   var carMarker = null;
@@ -167,6 +267,7 @@ internal val TRIP_MAP_HTML_HEAD = """
     // 不重复改中心，避免把用户正在看的视角拉走。
     map.setZoomAndCenter(POINT_ZOOM, pos, true);
   };
+
 
   // 本页收到的坐标一律是 GCJ02：Kotlin 侧在数据边界（VehicleSnapshot.fromRaw /
   // TripEntry.fromRaw）已把服务端的 WGS84 转换好。这里**不做任何坐标变换**，
