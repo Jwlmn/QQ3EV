@@ -80,6 +80,8 @@ fun ControlPage(
     chargeDraftDirty: Boolean,
     onChargeDraftChange: (ChargeSchedule) -> Unit,
     onSaveChargeSchedule: () -> Unit,
+    /** 预约计划正在保存：只用于把「保存」变成「保存中…」，不锁其它控件。 */
+    chargeSaving: Boolean = false,
     /** 车况快照距今分钟数；null 表示无法判断。传给空调区标注时效。 */
     dataAgeMinutes: Long? = null,
     /** 本次会话刚下发过「开启空调」，但车况还没反映出开启。 */
@@ -142,7 +144,9 @@ fun ControlPage(
 
             ChargeScheduleCard(
                 draft = chargeDraft,
-                busy = busy,
+                // 传 chargeSaving 而不是全局 busy：保存回执最长 30 秒，
+                // 用 busy 会连带禁用时间加减，用户会以为界面卡死了。
+                busy = chargeSaving,
                 dirty = chargeDraftDirty,
                 onDraftChange = onChargeDraftChange,
                 onSave = onSaveChargeSchedule,

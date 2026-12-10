@@ -445,6 +445,18 @@ private fun AppContent(
      */
     val snapshotMutex = remember { Mutex() }
     var busy by remember { mutableStateOf(false) }
+
+    /**
+     * 预约计划保存中。
+     *
+     * 为什么与 [busy] 分开：保存要走「下发 → 等回执（最长 30 秒）→ 读回校验」，
+     * 这条链路比其它车控长得多。若沿用 [busy]，这 30 秒里预约卡的时间加减
+     * 全部禁用，用户想接着调时段会发现「点不动了」——实际上草稿只是本地状态，
+     * 锁它没有任何道理。
+     *
+     * 因此保存只锁「保存」这一个动作，时间与开关保持可改。
+     */
+    var chargeSaving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     /** 已登录但首次加载失败的原因；非空即展示错误页，等用户手动重试 */
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -868,8 +880,10 @@ private fun AppContent(
     fun saveChargeSchedule() {
         val v = vehicle ?: return
         val draft = chargeDraft ?: return
+        // 已在保存中就忽略重复点击：确认弹窗连点两下会下发两次整条替换
+        if (chargeSaving) return
         scope.launch {
-            busy = true
+            chargeSaving = true
             try {
                 val result = withContext(Dispatchers.IO) {
                     repo.saveChargeSchedule(v.vin, draft)
@@ -897,7 +911,7 @@ private fun AppContent(
             } catch (e: Exception) {
                 message = "保存失败：${friendlyError(e)}"
             } finally {
-                busy = false
+                chargeSaving = false
             }
         }
     }
@@ -1163,6 +1177,7 @@ private fun AppContent(
                                 ),
                             onChargeDraftChange = { chargeDraft = it },
                             onSaveChargeSchedule = { saveChargeSchedule() },
+                            chargeSaving = chargeSaving,
                             dataAgeMinutes = snapshot!!.minutesSinceUpdate(System.currentTimeMillis()),
                             justCommandedAirOn = airCommandedOn,
                             airPendingTemperature = airPendingTemperature,

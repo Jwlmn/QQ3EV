@@ -195,49 +195,79 @@ private fun ChargeScheduleBlock(
     )
 
     Spacer(Modifier.height(QQ3Spacing.sm))
-    // 时长反馈：正常态是安静的灰字，异常态换告警色并说明原因，
-    // 不等到点保存才拦——那时用户已经忘了自己改了什么。
-    if (duration == null) {
-        Text(
-            "开始与结束时间相同，无法确定时长",
-            fontSize = 12.sp,
-            color = QQ3Colors.Danger,
-        )
-    } else {
-        val crossesMidnight = draft.endTime < draft.startTime
-        Text(
-            "共 ${duration / 60} 小时 ${duration % 60} 分" +
-                if (crossesMidnight) "（次日结束）" else "",
-            fontSize = 12.sp,
-            color = QQ3Colors.InkSecondary,
-        )
-    }
 
-    // ---- 保存：只在「与车端不一致」时出现 ----
+    // ---- 时长反馈 + 内联保存 ----
     //
-    // 常驻一个大按钮会让「我只是来看看」也像有待办；不可用态用灰底，
-    // 而不是静默禁用——否则用户会以为按钮坏了。
-    if (dirty) {
-        val canSave = !busy && valid
-        Spacer(Modifier.height(QQ3Spacing.md))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(QQ3Shapes.Button))
-                .background(if (canSave) QQ3Colors.Accent else QQ3Colors.SurfaceMuted)
-                .then(if (canSave) Modifier.clickable { confirmSave = true } else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
+    // 保存原来是一个占满卡片宽度的 44dp 大按钮，只在「与车端不一致」时出现。
+    // 它一出现就把卡片顶高约 60dp，而控制页底部余量只有约 36dp——
+    // 2026-12-10 实测：一改时间整页就开始滚动，正在看的按钮位置发生位移。
+    //
+    // 改为与时长同一行的**文字按钮**：这一行本来就在（放「共 X 小时」），
+    // 右侧多两个字不增加任何高度，改时间不会再让页面跳动。
+    //
+    // 为什么保留确认弹窗而不是直接保存：保存是**整条替换**服务端计划，
+    // 不可撤销，且会立刻改变车辆的自动充电行为，值得一次确认。
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            // 文案要极简：这一行右侧要多放「保存」，半宽卡里放不下长句。
+            // 实测「共 7 小时 30 分」会被裁成「共 7 小时 30」（2026-12-10 真机），
+            // 因此缩写为「7小时30分」，省略「共」；整点时连分钟都不写。
+            when {
+                duration == null -> "起止时间相同"
+                else -> {
+                    val crossesMidnight = draft.endTime < draft.startTime
+                    buildString {
+                        append(duration / 60)
+                        append(" 小时")
+                        if (duration % 60 != 0) {
+                            append(' ')
+                            append(duration % 60)
+                            append(" 分")
+                        }
+                        if (crossesMidnight) append("（次日）")
+                    }
+                }
+            },
+            fontSize = 12.sp,
+            // 异常态换告警色并说明原因，不等到点保存才拦——
+            // 那时用户已经忘了自己改了什么。
+            color = if (duration == null) QQ3Colors.Danger else QQ3Colors.InkSecondary,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+
+        // 保存只在脏的时候出现；干净时不占位，这一行只剩时长。
+        if (dirty) {
+            Spacer(Modifier.width(QQ3Spacing.sm))
+            // 不可保存时用灰色且不可点，而不是让按钮消失：
+            // 消失会让用户以为「我的改动不算数」，灰色则说明「还差一个条件」。
+            val canSave = !busy && valid
             Text(
                 when {
                     busy -> "保存中…"
-                    canSave -> "保存计划"
-                    else -> "开始与结束时间相同，无法保存"
+                    canSave -> "保存"
+                    else -> "无法保存"
                 },
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (canSave) Color.White else QQ3Colors.InkSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (canSave) QQ3Colors.Accent else QQ3Colors.InkSecondary.copy(alpha = 0.5f),
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(QQ3Shapes.Small))
+                    .then(
+                        if (canSave) Modifier.clickable { confirmSave = true }
+                        else Modifier
+                    )
+                    // 横向内边距给足命中区，纵向靠 Row 的行高——
+                    // 不加垂直内边距是为了不撑高这一行（那正是本次要解决的问题）。
+                    // 不使用垂直内边距：这行高度由左侧 12sp 时长文字决定，
+                    // 保存用 12sp 与之同高即可。实测加 2dp 垂直内边距会让整行
+                    // 高 14px，一改时间页面就轻微抖动（2026-12-10 真机对比）。
+                    // 命中区靠横向 8dp 内边距 + Row 自身行高，足够手指点。
+                    .padding(horizontal = QQ3Spacing.sm),
             )
         }
     }
