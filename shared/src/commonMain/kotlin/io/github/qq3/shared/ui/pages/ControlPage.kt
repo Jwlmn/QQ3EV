@@ -12,12 +12,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.qq3.shared.AirMode
+import io.github.qq3.shared.ChargeSchedule
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.AirControlBlock
+import io.github.qq3.shared.ui.components.BatteryChargeCard
 import io.github.qq3.shared.ui.components.ControlSection
-import io.github.qq3.shared.ui.components.EntryRow
-import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PageTitle
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -26,40 +26,46 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 private val TEMP_RANGE = 16..30
 
 /**
- * 远程控制页：车锁+车窗 / 空调 / 电量入口，三组**一屏内看全**。
+ * 远程控制页：车锁+车窗 / 空调 / 电量与预约充电，三张卡全部内联。
  *
- * 曾经空调是独立二级页（`Route.Air`），需要「点空调 → 选参数 → 再点开启」
- * 三步。改为一屏后：参数与开关同屏可见，改温度不必离开控制页，
- * 也少了一次导航与一个返回层级。
+ * 曾经空调是独立二级页（`Route.Air`），电量管理也曾是独立二级页
+ * （`Route.Battery`），都需要「点入口 → 再操作」两步。现在两个二级页都已取消：
+ * 参数、开关、电量明细、预约时段全在同一屏，少两次导航与两个返回层级。
  *
- * 一屏布局的做法（2026-12-10 调整）：四组内容原来按「标题 + 内容」平铺，
- * 实测内容 756dp 而可用高度只有 693dp，「电量管理」被底部导航切掉半张卡。
- * 现在按「减标题、减留白、并排」三件事压缩：
- * 1. 车锁与车窗合进同一张卡（两组同属车身控制，卡片边界替代两个标题）
- * 2. 空调的模式与温度并排成一行（同一次下发的两个参数，本就可以并列）
- * 3. 电量不再单独给标题——它只有一个入口行，标题与内容重复
- * 合计省出约 170dp，本机内容约 520dp / 可用 693dp，余量约 170dp：
- * 系统字号放大到 1.3 倍、或屏高少 100dp 的小屏机，仍能一屏看全。
+ * ## 一屏化的历史与本轮取舍
  *
- * 仍保留 `verticalScroll` 兜底：小屏机或超大字号下内容会超出，
- * 那时应该能滚，而不是被硬裁——裁掉的是真实可用的控制项。
+ * 2026-12-10 上午做过一版「减标题、减留白、并排」的压缩（车锁车窗合卡、空调
+ * 模式与温度并排、电量只保留入口行），当时内容约 520dp / 可用 693dp，
+ * 余量 170dp。本轮把电量与预约也搬进来后，内容必然超出一屏——这是**用户明确
+ * 选择的取舍**：宁可滚动，也不要跳二级页。为此电量与预约合并成一张卡
+ * （见 [BatteryChargeCard]），预约的时段滚轮默认收起，只在点开「修改」时展开。
  *
- * 空调参数（模式/温度）由调用方持有并传入：切 Tab 时 ControlPage 会离开
- * 组合树，`rememberSaveable` 在那种场景下不保证存活（实测切走再回来会跳回
- * 默认值），因此状态必须提到 App 层。
+ * 因此本页保留 `verticalScroll` 且**不再假定一屏内放得下**。压缩手法仍全部保留
+ * （合卡、并排、去重复标题），因为滚动距离越小体验越好；只是不再为「一屏」
+ * 砍掉功能。
+ *
+ * ## 状态必须由调用方持有
+ *
+ * 空调参数（模式/温度）与预约草稿都由 App 层传入：切 Tab 时 ControlPage 会离开
+ * 组合树，`rememberSaveable` 在那种场景下不保证存活（实测切走再回来会跳回默认值），
+ * 预约草稿若留在本页，用户改完时段切个 Tab 回来就白改了。
  */
 @Composable
 fun ControlPage(
     snapshot: VehicleSnapshot,
     busy: Boolean,
     onAction: (ControlAction) -> Unit,
-    onOpenBattery: () -> Unit,
-    batterySummary: String,
     airMode: AirMode,
     airTemperature: Int,
     onAirModeChange: (AirMode) -> Unit,
     onAirTemperatureChange: (Int) -> Unit,
     onTurnOnAir: (mode: AirMode, temperature: Int) -> Unit,
+    /** 预约草稿（含总开关/时段/重复日）；null 表示服务端计划尚未读到。 */
+    chargeDraft: ChargeSchedule?,
+    /** 草稿与车端计划是否已不同：决定「保存计划」是否出现。 */
+    chargeDraftDirty: Boolean,
+    onChargeDraftChange: (ChargeSchedule) -> Unit,
+    onSaveChargeSchedule: () -> Unit,
     /** 车况快照距今分钟数；null 表示无法判断。传给空调区块标注时效。 */
     dataAgeMinutes: Long? = null,
     /** 本次会话刚下发过「开启空调」，但车况还没反映出开启。 */
@@ -74,7 +80,7 @@ fun ControlPage(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = QQ3Spacing.md),
         // 区块之间用 md：合卡后每块自带 16dp 内边距，区块间再给 lg 会让
-        // 卡与卡之间的缝看起来比卡内留白还宽，视觉上像被切成了三段。
+        // 卡与卡之间的缝看起来比卡内留白还宽，视觉上像被切成了几段。
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
         // 大标题：标「我在哪一页」。底部导航标签只有 10sp 且在最下沿，
@@ -88,7 +94,7 @@ fun ControlPage(
             onAction = onAction,
         )
 
-        // ---- 空调：独立区块 ----
+        // ---- 空调 ----
         AirControlBlock(
             airOn = airOn,
             mode = airMode,
@@ -107,13 +113,19 @@ fun ControlPage(
             justCommandedOn = justCommandedAirOn,
         )
 
-        // 电量只有一个入口行，标题「电量」与行内标题「电量管理」重复，
-        // 因此这里不再加区块标题（原来它单独占 26dp）。
-        EntryRow(
-            icon = IconKind.Plug,
-            title = "电量管理",
-            summary = batterySummary,
-            onClick = onOpenBattery,
+        // ---- 电量与预约充电：同一张卡 ----
+        //
+        // 两者本就是同一件事的两面（现在还有多少电 / 什么时候充），合并后省掉一次
+        // 卡间距与一组内边距，读起来也更连贯。chargeDraft 为 null 时
+        // 卡片仍会渲染电量部分，只是不出现预约表单——这比整张卡消失合理，
+        // 电量不该被预约的一次读失败挡住。
+        BatteryChargeCard(
+            snapshot = snapshot,
+            draft = chargeDraft,
+            busy = busy,
+            dirty = chargeDraftDirty,
+            onDraftChange = onChargeDraftChange,
+            onSave = onSaveChargeSchedule,
         )
 
         // 尾部只留 sm：留白是为了让最后一张卡不贴住底部导航，不是为了撑满。

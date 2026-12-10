@@ -78,6 +78,65 @@ class ChargeScheduleTest {
         assertNull(Weekday.fromWire(8))
     }
 
+    // ---- 半小时刻度换算（控制页的时间加减控件依赖它） ----
+
+    @Test
+    fun halfHourSlotSnapsToNearest() {
+        // 整点附近归整点
+        assertEquals(0, halfHourSlot("00:00"))
+        assertEquals(44, halfHourSlot("22:00"))
+        // 0–14 分归当前整点，15–44 分归半点，45 分以上归下一整点
+        assertEquals(44, halfHourSlot("22:14"))
+        assertEquals(45, halfHourSlot("22:15"))
+        assertEquals(45, halfHourSlot("22:44"))
+        assertEquals(46, halfHourSlot("22:45"))
+        // 服务端实测给过的非整点值：07:52 更接近 08:00
+        assertEquals(16, halfHourSlot("07:52"))
+        // 分钟为 0 但超过 45 以外的边界
+        assertEquals(47, halfHourSlot("23:30"))
+    }
+
+    @Test
+    fun halfHourSlotWrapsAtMidnight() {
+        // 23:45 之后最近的刻度是次日 00:00，不能溢出成 48
+        assertEquals(0, halfHourSlot("23:45"))
+        assertEquals(0, halfHourSlot("23:59"))
+    }
+
+    @Test
+    fun halfHourSlotRejectsGarbage() {
+        // 解析失败回落到 00:00，而不是猜一个值
+        assertEquals(0, halfHourSlot("abc"))
+        assertEquals(0, halfHourSlot("25:00"))
+        assertEquals(0, halfHourSlot("8:00")) // 必须两位
+    }
+
+    @Test
+    fun slotToTimeRoundTrip() {
+        assertEquals("00:00", slotToTime(0))
+        assertEquals("00:30", slotToTime(1))
+        assertEquals("22:00", slotToTime(44))
+        assertEquals("23:30", slotToTime(47))
+    }
+
+    @Test
+    fun slotToTimeWrapsBothDirections() {
+        // 00:00 点「−」→ 23:30；23:30 点「+」→ 00:00
+        assertEquals("23:30", slotToTime(-1))
+        assertEquals("00:00", slotToTime(48))
+        // 多圈也不会越界
+        assertEquals("23:30", slotToTime(-1 - 48))
+        assertEquals("00:00", slotToTime(48 * 3))
+    }
+
+    @Test
+    fun slotRoundTripIsStable() {
+        // 每一个合法刻度都要能原样往返，避免出现「点一下时间就漂移」
+        for (slot in 0 until HALF_HOUR_SLOTS) {
+            assertEquals(slot, halfHourSlot(slotToTime(slot)), "slot=$slot")
+        }
+    }
+
     @Test
     fun defaultScheduleIsValid() {
         val d = ChargeSchedule.Default

@@ -58,11 +58,12 @@ import io.github.qq3.shared.ui.components.ToastKind
 import io.github.qq3.shared.ui.components.inferToastKind
 import io.github.qq3.shared.ui.components.BottomNav
 import io.github.qq3.shared.ChargeSchedule
+import io.github.qq3.shared.normalizedForEditing
+import io.github.qq3.shared.sameEditableFieldsAs
 import io.github.qq3.shared.AlertDetector
 import io.github.qq3.shared.Notifier
 import io.github.qq3.shared.ChargeSaveResult
 import androidx.activity.compose.BackHandler
-import io.github.qq3.shared.ui.pages.BatteryPage
 import io.github.qq3.shared.ui.pages.ControlPage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.ProfilePage
@@ -204,6 +205,17 @@ private fun AppContent(
     var vehicle by remember { mutableStateOf<Vehicle?>(null) }
     var carImage by remember { mutableStateOf<ByteArray?>(null) }
     var chargeSchedule by remember { mutableStateOf<ChargeSchedule?>(null) }
+    /**
+     * 预约充电的编辑草稿。
+     *
+     * 不能放在 ControlPage 内部：切 Tab 时 ControlPage 会离开组合树，
+     * `rememberSaveable` 在那种场景下不保证存活（airMode 踩过同一个坑），
+     * 用户改完时段切走再回来，草稿会跳回服务端旧值。
+     *
+     * 初值来自服务端计划；读到 null 时保持 null——此时不渲染表单，
+     * 避免用户照着捏造的默认值保存、把车端设置覆盖掉。
+     */
+    var chargeDraft by remember { mutableStateOf<ChargeSchedule?>(null) }
     // 行驶记录
     var tripSettings by remember { mutableStateOf<TripSettings?>(null) }
     var trips by remember { mutableStateOf<List<TripEntry>>(emptyList()) }
@@ -329,6 +341,7 @@ private fun AppContent(
         snapshot = null
         carImage = null
         chargeSchedule = null
+        chargeDraft = null
         tripSettings = null
         trips = emptyList()
         placeNames = emptyMap()
@@ -380,6 +393,7 @@ private fun AppContent(
                     chargeSchedule = runCatching {
                         withContext(Dispatchers.IO) { repo.readChargeSchedule(car.vin) }
                     }.getOrNull()
+                    chargeDraft = chargeSchedule?.normalizedForEditing()
                 }
             } catch (e: Exception) {
                 // 只有 HTTP 401 这种「凭据确定不可用」才清会话回登录页；
@@ -491,19 +505,48 @@ private fun AppContent(
             }
         }
     }
-    /** 控制页里电量管理入口的一行摘要：电量 · 续航 · 预约状态 */
-    fun batterySummary(): String {
-        val pct = snapshot?.batteryPercent?.let { "$it%" } ?: "电量未知"
-        val range = snapshot?.rangeKm?.let { "$it km" }
-        val plan = chargeSchedule?.let {
-            if (!it.masterEnabled) "预约已关闭"
-            else {
-                val days = if (it.weekdays.size == 7) "每天"
-                else it.weekdays.sorted().joinToString("")
-                "${it.startTime} → ${it.endTime} · $days"
+    /**
+     * 保存预约充电计划。
+     *
+     * 语义提醒：服务端是**整条替换**，不是增量修改，所以这里必须传完整草稿。
+     * 无论成败都重读一次：成功要以服务端读回值为准（它是唯一事实来源），
+     * 失败也要让界面回到真实状态，而不是停在用户那份未生效的草稿上。
+     */
+    fun saveChargeSchedule() {
+        val v = vehicle ?: return
+        val draft = chargeDraft ?: return
+        scope.launch {
+            busy = true
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    repo.saveChargeSchedule(v.vin, draft)
+                }
+                message = when (result) {
+                    is ChargeSaveResult.Success ->
+                        "已保存：${draft.startTime} → ${draft.endTime}"
+                    is ChargeSaveResult.Pending ->
+                        "已受理但回执超时，请稍后刷新确认"
+                    is ChargeSaveResult.Failed ->
+                        "保存失败：${result.reason}"
+                    is ChargeSaveResult.Uncertain ->
+                        "结果不确定（${result.message}），请刷新确认"
+                    is ChargeSaveResult.Rejected ->
+                        result.reason
+                    is ChargeSaveResult.Mismatch ->
+                        "保存后读回不一致（预期 ${result.expected}，实际 ${result.actual}）"
+                }
+                chargeSchedule = runCatching {
+                    withContext(Dispatchers.IO) { repo.readChargeSchedule(v.vin) }
+                }.getOrNull()
+                // 读回成功就用服务端值重建草稿；读回失败则保留用户草稿，
+                // 否则会凭空清空他刚填好的时段。
+                chargeDraft = chargeSchedule?.normalizedForEditing() ?: chargeDraft
+            } catch (e: Exception) {
+                message = "保存失败：${friendlyError(e)}"
+            } finally {
+                busy = false
             }
-        } ?: "未设置预约"
-        return listOfNotNull(pct, range, plan).joinToString(" · ")
+        }
     }
 
     // 首次进入已登录状态时自动加载。
@@ -603,12 +646,24 @@ private fun AppContent(
                             snapshot = snapshot!!,
                             busy = busy,
                             onAction = { runAction(it) },
-                            onOpenBattery = { nav = nav.push(Route.Battery) },
-                            batterySummary = batterySummary(),
                             airMode = AirMode.entries.getOrElse(airModeIndex) { AirMode.COOL },
                             airTemperature = airTemperature,
                             onAirModeChange = { airModeIndex = AirMode.entries.indexOf(it) },
                             onAirTemperatureChange = { airTemperature = it },
+                            chargeDraft = chargeDraft,
+                            // 「改过没」由草稿与车端计划比出来，不额外存一个 flag：
+                            // 多一个状态就要在每个改动点维护，容易忘记复位。
+                            //
+                            // 比较对象取**归一后的**服务端计划（normalizedForEditing）：
+                            // 老计划可能只选了部分星期，草稿会被归一成每天，
+                            // 若直接比原始值会让用户一进页面就看见「保存计划」，
+                            // 却完全不知道自己改了什么。
+                            chargeDraftDirty = chargeDraft != null &&
+                                !chargeDraft!!.sameEditableFieldsAs(
+                                    chargeSchedule?.normalizedForEditing()
+                                ),
+                            onChargeDraftChange = { chargeDraft = it },
+                            onSaveChargeSchedule = { saveChargeSchedule() },
                             dataAgeMinutes = snapshot!!.minutesSinceUpdate(System.currentTimeMillis()),
                             justCommandedAirOn = airCommandedOn,
                             onTurnOnAir = { mode, temp ->
@@ -664,47 +719,6 @@ private fun AppContent(
                             onLogout = {
                                 repo.clearSession()
                                 clearLocalState()
-                            },
-                        )
-
-                        Route.Battery -> BatteryPage(
-                            snapshot = snapshot!!,
-                            current = chargeSchedule,
-                            busy = busy,
-                            showBack = false,
-                            onBack = { nav = nav.back() },
-                            onSave = { schedule ->
-                                val v = vehicle ?: return@BatteryPage
-                                scope.launch {
-                                    busy = true
-                                    try {
-                                        val result = withContext(Dispatchers.IO) {
-                                            repo.saveChargeSchedule(v.vin, schedule)
-                                        }
-                                        message = when (result) {
-                                            is ChargeSaveResult.Success ->
-                                                "已保存：${schedule.startTime} → ${schedule.endTime}"
-                                            is ChargeSaveResult.Pending ->
-                                                "已受理但回执超时，请稍后刷新确认"
-                                            is ChargeSaveResult.Failed ->
-                                                "保存失败：${result.reason}"
-                                            is ChargeSaveResult.Uncertain ->
-                                                "结果不确定（${result.message}），请刷新确认"
-                                            is ChargeSaveResult.Rejected ->
-                                                result.reason
-                                            is ChargeSaveResult.Mismatch ->
-                                                "保存后读回不一致（预期 ${result.expected}，实际 ${result.actual}）"
-                                        }
-                                        // 无论成败都重读一次，让界面反映真实状态
-                                        chargeSchedule = runCatching {
-                                            withContext(Dispatchers.IO) { repo.readChargeSchedule(v.vin) }
-                                        }.getOrNull()
-                                    } catch (e: Exception) {
-                                        message = "保存失败：${friendlyError(e)}"
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
                             },
                         )
 

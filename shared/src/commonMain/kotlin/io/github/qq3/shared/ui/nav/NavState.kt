@@ -15,7 +15,7 @@ enum class Tab(
     /** 纯展示：车图 + 四轮胎压 + 三指标 + 当前位置 */
     HOME("爱车", IconKind.Car),
 
-    /** 6 个控制动作 + 电量管理入口 */
+    /** 6 个控制动作 + 空调 + 电量与预约充电（全部内联） */
     CONTROL("控制", IconKind.Lock),
 
     /** 完整状态明细 */
@@ -37,9 +37,6 @@ sealed interface Route {
     data object Control : Route
     data object Status : Route
     data object Profile : Route
-
-    /** 电量管理（二级页，从控制页进入）：电量信息 + 充电预约 */
-    data object Battery : Route
 
     /** 行驶记录列表（Tab 根页面，见 [Tab.TRIP]） */
     data object Trip : Route
