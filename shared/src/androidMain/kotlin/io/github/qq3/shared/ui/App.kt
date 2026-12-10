@@ -85,8 +85,12 @@ import io.github.qq3.shared.ui.components.PageBackdrop
 import io.github.qq3.shared.ui.theme.LocalCardHazeState
 import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 浮动提示显示时长：成功/信息 2.5 秒，足够读完一行短句 */
@@ -308,13 +312,17 @@ private fun AppContent(
     val addressResolver = remember { AddressResolver(amapRestKey, placeStore = repo.tripStore) }
     var loading by remember { mutableStateOf(false) }
     /**
-     * 是否有一次车况读取正在进行。
+     * 车况读取的串行锁。
      *
-     * 手动 [refresh] 与自动 [silentRefresh] 共用这个互斥标志：
+     * 手动 [refresh] 与自动 [silentRefresh] 共用：
      * 用户点「刷新」的瞬间定时器恰好到点，两个请求会同时打同一个接口，
      * 既浪费也会让后到的响应覆盖先到的（可能把新数据盖成旧的）。
+     *
+     * 用 Mutex 而不是布尔标志：布尔标志下「撞上时直接丢弃」会让用户
+     * 点了刷新却毫无反应；Mutex 则让手动刷新排队等前一次读完再执行，
+     * 行为可预期。
      */
-    var snapshotReadInFlight by remember { mutableStateOf(false) }
+    val snapshotMutex = remember { Mutex() }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     /** 已登录但首次加载失败的原因；非空即展示错误页，等用户手动重试 */
@@ -508,7 +516,11 @@ private fun AppContent(
                 } else {
                     vehicle = car
                     loadCarImage(car.imageUrl)
-                    snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(car.vin) }
+                    // 走锁：设置 vehicle 会立刻触发自动同步的 LaunchedEffect，
+                    // 不串行的话这里和循环的首次刷新会并发打同一个接口。
+                    snapshotMutex.withLock {
+                        snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(car.vin) }
+                    }
                     chargeSchedule = runCatching {
                         withContext(Dispatchers.IO) { repo.readChargeSchedule(car.vin) }
                     }.getOrNull()
@@ -532,13 +544,13 @@ private fun AppContent(
     /**
      * 静默刷新：只更新快照与通知，不动 [loading]、不弹提示。
      *
-     * 供自动同步循环使用。与手动 [refresh] 共用 [snapshotReadInFlight] 互斥，
-     * 避免「用户点刷新」和「定时器到点」同时打同一个接口。
+     * 供自动同步循环使用。与手动 [refresh] 共用 [snapshotMutex]。
      */
     suspend fun silentRefresh() {
         val v = vehicle ?: return
-        if (snapshotReadInFlight) return
-        snapshotReadInFlight = true
+        // 拿不到锁说明已有一次读取在飞：本轮直接跳过即可，
+        // 反正下一轮还会再来，没必要排队堆积。
+        if (!snapshotMutex.tryLock()) return
         try {
             val prev = snapshot
             val next = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
@@ -546,35 +558,65 @@ private fun AppContent(
             if (notifier != null) {
                 AlertDetector.diff(prev, next).forEach { notifier.notify(it) }
             }
+        } catch (e: CancellationException) {
+            // ⚠️ 必须原样抛出。CancellationException 也是 Exception，
+            // 若被下面的分支吞掉，`repeatOnLifecycle` 取消协程时这个协程
+            // 会「看起来正常结束」，结构化的取消语义就断了——
+            // 表现为退到后台后循环仍在跑，正是本功能最想避免的事。
+            throw e
         } catch (e: Exception) {
             // 静默失败：网络抖动不该弹提示打断用户，但登录失效要处理
             if (isAuthFailure(e)) dropSession(authReason(e))
         } finally {
-            snapshotReadInFlight = false
+            snapshotMutex.unlock()
         }
     }
 
     fun refresh() {
         val v = vehicle ?: return
         scope.launch {
-            loading = true
-            message = null
-            snapshotReadInFlight = true
-            try {
-                val prev = snapshot
-                val next = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
-                snapshot = next
-                // 检测状态变化并推送通知（首次加载不会产生通知）
-                if (notifier != null) {
-                    AlertDetector.diff(prev, next).forEach { notifier.notify(it) }
+            // 手动刷新排队等前一次读完：用户点了就该有结果，
+            // 不能像自动同步那样直接丢弃。
+            snapshotMutex.withLock {
+                loading = true
+                message = null
+                try {
+                    val prev = snapshot
+                    val next = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+                    snapshot = next
+                    // 检测状态变化并推送通知（首次加载不会产生通知）
+                    if (notifier != null) {
+                        AlertDetector.diff(prev, next).forEach { notifier.notify(it) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isAuthFailure(e)) dropSession(authReason(e))
+                    else message = "读取车况失败：${friendlyError(e)}"
+                } finally {
+                    loading = false
                 }
-            } catch (e: Exception) {
-                if (isAuthFailure(e)) dropSession(authReason(e))
-                else message = "读取车况失败：${friendlyError(e)}"
-            } finally {
-                snapshotReadInFlight = false
-                loading = false
             }
+        }
+    }
+
+    /**
+     * 在锁内重新读取车况并写回，失败时保持原快照。
+     *
+     * 车控指令成功后调用（「执行成功了，把最新状态拉回来」）。
+     * 走同一把 [snapshotMutex]，避免和自动同步循环并发打接口；
+     * 不跑 AlertDetector——这是用户自己刚触发的动作，不该再推一条通知。
+     */
+    suspend fun reloadSnapshotQuietly() {
+        val v = vehicle ?: return
+        try {
+            snapshotMutex.withLock {
+                snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 读失败不影响指令本身的结果提示，保持原快照即可
         }
     }
 
@@ -596,7 +638,7 @@ private fun AppContent(
                     // 关闭空调后「刚开启」的待确认标记就该失效，
                     // 否则关掉之后还会显示「已下发开启，状态待上报」。
                     if (action == ControlAction.AIR_OFF) airCommandedOn = false
-                    snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+                    reloadSnapshotQuietly()
                 }
             } catch (e: Exception) {
                 onDone("${action.label}：${friendlyError(e)}")
@@ -726,7 +768,6 @@ private fun AppContent(
 
     // ---- 车况自动同步（电量/充电/空调等统一入口） ----
     //
-    // 这里把原先「只有控制页 + 空调开才 15 秒轮询」的逻辑扩展成统一的车况同步，
     // 间隔由 [pollIntervalMs] 决定（15s / 30s / 5min / 15min）。
     //
     // ⚠️ 必须包在 repeatOnLifecycle(STARTED) 里。
@@ -734,19 +775,29 @@ private fun AppContent(
     // 只写 while(true) 会熄屏后继续打服务端。用户明确要求「后台不用刷」，
     // 因此用生命周期门控：退到后台即挂起循环，回到前台立刻重新同步一次。
     //
-    // 依赖 nav.route / airOn / charging / online：任一变化都会重启循环，
-    // 用新间隔继续。这比在循环内部判断更简单，也不会出现「间隔已经该变、
-    // 却还要等完当前这一轮」的滞后。
+    // ⚠️ key 里放的是**状态值**而不是 snapshot 对象本身。
+    // 每轮刷新都会换掉 snapshot 对象，若把 snapshot 直接当 key，
+    // effect 会被取消重启、delay 永远走不完——表现为「设置了间隔却完全不轮询」。
+    // 而 `snapshot?.airOn` 是 Boolean，比较的是值：只有真正发生
+    // 「插枪/拔枪、上下线、空调开关」这类**状态跳变**时才重启。
+    // 这种重启是想要的——状态刚变，正该立刻拉一次最新数据。
+    //
+    // nav.route 必须在 key 里：否则用户在爱车页待着（5 分钟节奏）切到控制页
+    // 看空调，要等满一个 5 分钟周期才会变成 15 秒同步，体验上像「坏了」。
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(
         lifecycleOwner,
+        loggedIn,
+        vehicle?.vin,
         nav.route,
         snapshot?.airOn,
         snapshot?.charging,
         snapshot?.online,
     ) {
-        val v = vehicle ?: return@LaunchedEffect
+        if (!loggedIn || vehicle == null) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // 进入/回到前台/状态跳变后先补一次：数据可能已经过期很久
+            silentRefresh()
             while (true) {
                 val interval = pollIntervalMs(
                     controlPageVisible = nav.route == Route.Control,
@@ -754,10 +805,7 @@ private fun AppContent(
                     charging = snapshot?.charging == true,
                     offline = snapshot?.online == false,
                 )
-                kotlinx.coroutines.delay(interval)
-                // 静默刷新：不显示 loading、不弹 toast，避免每轮打断用户。
-                // 但**要**跑 AlertDetector——否则自动同步永远不会触发状态变化通知，
-                // 「充电完成」「胎压告警」这类提示就只能靠用户手动刷新才出现。
+                delay(interval)
                 silentRefresh()
             }
         }
@@ -788,9 +836,7 @@ private fun AppContent(
                 is CommandOutcome.Success -> {
                     // 成功即刷新一次，让车端值尽快跟上；失败分支不动本地值，
                     // 由用户看到错误提示后自行决定是否重试
-                    snapshot = runCatching {
-                        withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
-                    }.getOrDefault(snapshot)
+                    reloadSnapshotQuietly()
                 }
                 is CommandOutcome.Failed ->
                     message = "调整失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
@@ -951,7 +997,7 @@ private fun AppContent(
                                             airCommandedOn = true
                                         }
                                         if (outcome is CommandOutcome.Success) {
-                                            snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+                                            reloadSnapshotQuietly()
                                         }
                                     } catch (e: Exception) {
                                         message = "开启失败：${friendlyError(e)}"

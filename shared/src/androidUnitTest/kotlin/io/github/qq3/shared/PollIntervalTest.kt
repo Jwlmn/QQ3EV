@@ -131,4 +131,28 @@ class PollIntervalTest {
         assertTrue(charging < idle, "充电应快于平常")
         assertTrue(idle < offline, "离线应比平常更慢")
     }
+
+    @Test
+    fun allIntervalsAreWithinSaneBounds() {
+        // 下界：比 5 秒更密会明显增加限流风险，且对用户没有额外价值
+        // 上界：比 30 分钟更稀就基本等于「不自动同步」了
+        val all = listOf(air, charging, idle, offline)
+        all.forEach { ms ->
+            assertTrue(ms >= 5_000L, "间隔 $ms 过密，有触发限流的风险")
+            assertTrue(ms <= 30 * 60_000L, "间隔 $ms 过稀，等同于不自动同步")
+        }
+    }
+
+    @Test
+    fun hourlyRequestBudgetStaysReasonable() {
+        // 直接把这个功能的风险量化：充电中 30 秒一次 = 每小时 120 次。
+        // 若将来有人把间隔调到 5 秒，这里会立刻失败，提醒先确认服务端限流。
+        val chargingPerHour = 60 * 60_000L / charging
+        assertEquals(120L, chargingPerHour, "充电中每小时请求数应与文档一致")
+
+        val airPerHour = 60 * 60_000L / air
+        assertEquals(240L, airPerHour, "空调同步每小时请求数应与文档一致")
+
+        assertTrue(chargingPerHour <= 200, "充电中每小时不应超过 200 次")
+    }
 }
