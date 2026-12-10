@@ -40,23 +40,33 @@ data class VehicleSnapshot(
     /**
      * 充电功率（kW）。
      *
-     * 来源：`totalVoltage × totalCurrent`。**单位假设未实车确认**——
-     * 这两个字段在 SDK 文档、六端实现与测试向量里都没有登记单位，
-     * 电压按 V、电流按 A 推算，并对结果做合理性区间过滤（0.1–250 kW）。
-     * 超出区间视为单位假设不成立，返回 null 而不是显示一个离谱的数字。
+     * 来源：`instRegenPower`。**2026-12-10 直流快充实测**：该字段
+     * 23.8 / 24.4 / 24.5 kW，与充电桩端读数一致，单位为 kW、正值表示充入。
+     *
+     * 为什么不用 `totalVoltage × totalCurrent`：同一时刻实测
+     * 306.1 V × (−59.3 A) ≈ **−18.2 kW**——那是电池端净功率且符号为负，
+     * 与桩输出功率不是同一个量，按它显示会既偏小又带负号。
+     *
+     * 只在**充电中**取值：行驶中动能回收时该字段同样可能为正，
+     * 那时显示成「充电功率」是错的。
      */
     val chargePowerKw: Double? = null,
     /**
      * 预计剩余充满时间（分钟）。
      *
-     * 来源：`remainingCharge`。实车样本里该字段常为 `65535`（uint16 无效哨兵），
-     * 单位（分钟/秒）未确认，此处按**分钟**解析并过滤不合理值。
-     * 充电时才能拿到有效值，未充电通常为哨兵。
+     * 来源：`remainingCharge`。**2026-12-10 直流快充实测**为 42–44，
+     * 与界面「剩余充满 46 分」量级一致，单位即**分钟**。
+     * 未插枪时实测为 `65535`（uint16 无效哨兵），此处过滤为 null。
      */
     val chargeRemainMinutes: Int? = null,
-    /** 快充剩余时间（分钟），来源 `remainingFastCharge`，单位同样未确认。 */
+    /** 快充剩余时间（分钟），来源 `remainingFastCharge`；实测与 `remainingCharge` 同值。 */
     val fastChargeRemainMinutes: Int? = null,
-    /** 是否快充中，来源 `fastChargingState`；枚举含义未逐值核实。 */
+    /**
+     * 是否快充中，来源 `fastChargingState`。
+     *
+     * 实测：直流快充中为 `3`，未插枪时为 `0`。**其余取值未核实**，
+     * 因此只在已知值上给结论（3=快充中、0=无），其他值返回 null 而不是猜。
+     */
     val fastCharging: Boolean? = null,
     /** 预约充电状态，来源 `appointmentChargingStatus`；枚举含义未核实。 */
     val appointmentCharging: Boolean? = null,
@@ -88,21 +98,36 @@ data class VehicleSnapshot(
 
             val sunroof = int("sunroofState")
 
-            // ---- 充电功率：电压 × 电流，单位未实车确认 ----
-            // totalVoltage 向量样本 "400"（按 V 解析）；totalCurrent 无任何样本。
-            // 若两者单位假设错误（如电流是 0.1A），乘积会落在合理区间外，
-            // 下面的 takeIf 会把它过滤成 null——宁可显示「—」也不显示错数。
-            val voltage = valid(dbl("totalVoltage"))
-            val current = valid(dbl("totalCurrent"))
-            val rawPower = if (voltage != null && current != null && voltage > 0 && current > 0) {
-                voltage * current / 1000.0 // W → kW
-            } else null
-            val powerKw = rawPower?.takeIf { it in 0.1..250.0 }
+            // ---- 充电状态：先算出「是否正在充电」，后面多处要用 ----
+            // chargingFlag 实测：0=未充电、3=未插枪、1=充电中。
+            // 该字段仍只有这三个值被验证过，其余按「非 0/3 即充电中」处理。
+            val chargingFlag = str("chargingFlag")
+            val charging = chargingFlag?.let { it != "0" && it != "3" }
 
-            // ---- 剩余充满时间：单位未确认，按分钟解析 ----
-            // remainingCharge 实测常为 65535 哨兵；valid() 已滤掉 65535/255。
-            // 再滤掉 0 与超过 24 小时的值：慢充一般不超过 24 小时，
-            // 超出说明单位不是分钟（可能是秒），此时不显示而不是瞎换算。
+            // ---- 充电枪：两个字段合起来判 ----
+            // 2026-12-10 直流快充实测：chargingGun=0 而 fastChargingGunState=1。
+            // 即 chargingGun 表达的是**交流慢充口**，快充枪状态在另一个字段；
+            // 只看 chargingGun 会把正在快充的车显示成「未插入」（本次 bug 根因）。
+            // 任一为「已插」即已插；两个都缺失才算未知。
+            val slowGun = str("chargingGun")?.let { it != "0" }
+            val fastGun = str("fastChargingGunState")?.let { it != "0" }
+            val gunPlugged = when {
+                slowGun == true || fastGun == true -> true
+                slowGun == null && fastGun == null -> null
+                else -> false
+            }
+
+            // ---- 充电功率：instRegenPower（实测 kW，正值=充入） ----
+            // 不用 totalVoltage × totalCurrent：同一时刻实测为
+            // 306.1 V × (−59.3 A) ≈ −18.2 kW，是电池端净功率且带负号，
+            // 与桩输出功率不是同一个量。
+            // 只在充电中取值——行驶中动能回收也会让该字段为正，
+            // 那时把它当「充电功率」显示是错的。
+            val powerKw = valid(dbl("instRegenPower"))
+                ?.takeIf { charging == true && it > 0.0 && it <= 250.0 }
+
+            // ---- 剩余充满时间：remainingCharge 单位为分钟（实测 42–44） ----
+            // 未插枪时实测 65535 哨兵，valid() 已滤掉；0 与超 24 小时同样不显示。
             val remain = valid(dbl("remainingCharge"))?.takeIf { it > 0 && it <= 24 * 60 }
             val fastRemain = valid(dbl("remainingFastCharge"))?.takeIf { it > 0 && it <= 24 * 60 }
 
@@ -121,8 +146,8 @@ data class VehicleSnapshot(
                 windowsClosed = windows.takeIf { l -> l.all { it != null } }
                     ?.let { l -> l.all { it == "2" } },
                 airOn = str("airState")?.let { it == "0" },
-                charging = str("chargingFlag")?.let { it != "0" && it != "3" },
-                chargeGunPlugged = str("chargingGun")?.let { it != "0" },
+                charging = charging,
+                chargeGunPlugged = gunPlugged,
                 batteryTemperature = valid(dbl("batteryTemperature")),
                 // 任一轮告警即为告警；四轮全未知时汇总也未知
                 tyreWarning = tyreAlarms.takeIf { l -> l.all { it != null } }
@@ -135,9 +160,14 @@ data class VehicleSnapshot(
                 chargePowerKw = powerKw,
                 chargeRemainMinutes = remain?.toInt(),
                 fastChargeRemainMinutes = fastRemain?.toInt(),
-                // fastChargingState / appointmentChargingStatus 枚举含义未核实，
-                // 只按「非 0 即真」处理，与 chargingFlag 的既有约定保持一致。
-                fastCharging = str("fastChargingState")?.let { it != "0" },
+                // 实测：直流快充中=3，未插枪=0。其余取值未核实，不猜。
+                fastCharging = str("fastChargingState")?.let {
+                    when (it) {
+                        "0" -> false
+                        "3" -> true
+                        else -> null
+                    }
+                },
                 appointmentCharging = str("appointmentChargingStatus")?.let { it != "0" },
                 // ⚠️ 车况的 lon/lat 已经是 GCJ02，**不要**再转。
                 // 实测（2026-12-09，车停红星美凯龙）：原值反查 AOI「红星美凯龙 4.27m」；

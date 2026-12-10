@@ -25,6 +25,7 @@ class VehicleSnapshotTest {
         "airState" to "1",
         "hood" to "0",
         "chargingGun" to "0",
+        "fastChargingGunState" to "0",
         "chargingFlag" to "3",
         "batteryTemperature" to "17.0",
         "parkingState" to "1",
@@ -336,35 +337,63 @@ class ChargeMetricsTest {
         mapOf("electricitySurplus" to "72") + pairs.toMap()
 
     @Test
-    fun powerFromVoltageTimesCurrent() {
-        // 400V × 50A = 20kW
-        val s = VehicleSnapshot.fromRaw(raw("totalVoltage" to "400", "totalCurrent" to "50"))
-        assertEquals(20.0, s.chargePowerKw)
+    fun powerComesFromInstRegenPower() {
+        // 2026-12-10 直流快充实测：instRegenPower=24.4，桩端约 25kW
+        val s = VehicleSnapshot.fromRaw(
+            raw("chargingFlag" to "1", "instRegenPower" to "24.4")
+        )
+        assertEquals(24.4, s.chargePowerKw)
     }
 
     @Test
-    fun powerRejectsImplausibleProduct() {
-        // 若电流单位实际是 0.1A，乘积会小十倍（2kW 仍在合理区间，故用极端值验证过滤）
-        // 这里构造乘积超过 250kW 的情形：单位假设显然错误
-        val s = VehicleSnapshot.fromRaw(raw("totalVoltage" to "4000", "totalCurrent" to "500"))
-        assertNull(s.chargePowerKw, "乘积 2000kW 超出合理区间，应视为单位假设不成立")
+    fun powerIgnoresVoltageTimesCurrent() {
+        // 同一时刻实测 306.1V × (−59.3A) ≈ −18.2kW，是电池端净功率且带负号，
+        // 不能当作充电功率——只有电压电流、没有 instRegenPower 时必须是 null
+        val s = VehicleSnapshot.fromRaw(
+            raw("chargingFlag" to "1", "totalVoltage" to "306.1", "totalCurrent" to "-59.3")
+        )
+        assertNull(s.chargePowerKw, "不再用电压×电流推算功率")
     }
 
     @Test
-    fun powerRejectsNonPositive() {
+    fun powerRequiresCharging() {
+        // 行驶中动能回收也会让 instRegenPower 为正，未充电时不显示
         assertNull(
-            VehicleSnapshot.fromRaw(raw("totalVoltage" to "0", "totalCurrent" to "50")).chargePowerKw
+            VehicleSnapshot.fromRaw(
+                raw("chargingFlag" to "0", "instRegenPower" to "12.0")
+            ).chargePowerKw
         )
         assertNull(
-            VehicleSnapshot.fromRaw(raw("totalVoltage" to "400", "totalCurrent" to "0")).chargePowerKw
+            VehicleSnapshot.fromRaw(
+                raw("chargingFlag" to "3", "instRegenPower" to "12.0")
+            ).chargePowerKw,
+            "chargingFlag=3 是未插枪",
         )
     }
 
     @Test
-    fun powerNeedsBothFields() {
-        // 只有电压没有电流 → 无法算功率，必须是 null 而不是猜
-        assertNull(VehicleSnapshot.fromRaw(raw("totalVoltage" to "400")).chargePowerKw)
-        assertNull(VehicleSnapshot.fromRaw(raw("totalCurrent" to "50")).chargePowerKw)
+    fun powerRejectsImplausibleValue() {
+        assertNull(
+            VehicleSnapshot.fromRaw(
+                raw("chargingFlag" to "1", "instRegenPower" to "900")
+            ).chargePowerKw,
+            "超过 250kW 视为异常，不显示",
+        )
+        assertNull(
+            VehicleSnapshot.fromRaw(
+                raw("chargingFlag" to "1", "instRegenPower" to "-18.2")
+            ).chargePowerKw,
+            "负值不是充入功率",
+        )
+    }
+
+    @Test
+    fun powerSentinelIsNotRead() {
+        assertNull(
+            VehicleSnapshot.fromRaw(
+                raw("chargingFlag" to "1", "instRegenPower" to "65535")
+            ).chargePowerKw
+        )
     }
 
     @Test
@@ -425,14 +454,52 @@ class ChargeMetricsTest {
     }
 
     @Test
-    fun fastChargingStateNonZeroIsTrue() {
+    fun fastChargingStateKnownValues() {
+        // 实测：直流快充中=3，未插枪=0
         assertEquals(
             true,
-            VehicleSnapshot.fromRaw(raw("fastChargingState" to "1")).fastCharging,
+            VehicleSnapshot.fromRaw(raw("fastChargingState" to "3")).fastCharging,
         )
         assertEquals(
             false,
             VehicleSnapshot.fromRaw(raw("fastChargingState" to "0")).fastCharging,
+        )
+    }
+
+    @Test
+    fun fastChargingStateUnknownValueStaysNull() {
+        // 只验证过 0 与 3；其他值不猜成 true
+        assertNull(VehicleSnapshot.fromRaw(raw("fastChargingState" to "1")).fastCharging)
+        assertNull(VehicleSnapshot.fromRaw(raw("fastChargingState" to "7")).fastCharging)
+    }
+
+    @Test
+    fun fastChargeGunCountsAsPlugged() {
+        // 本次 bug 根因：直流快充时 chargingGun=0、fastChargingGunState=1
+        val s = VehicleSnapshot.fromRaw(
+            raw("chargingGun" to "0", "fastChargingGunState" to "1", "chargingFlag" to "1")
+        )
+        assertTrue(s.chargeGunPlugged!!, "快充枪已插必须算已插")
+    }
+
+    @Test
+    fun slowChargeGunCountsAsPlugged() {
+        val s = VehicleSnapshot.fromRaw(raw("chargingGun" to "1", "fastChargingGunState" to "0"))
+        assertTrue(s.chargeGunPlugged!!)
+    }
+
+    @Test
+    fun bothGunsUnpluggedIsFalse() {
+        val s = VehicleSnapshot.fromRaw(raw("chargingGun" to "0", "fastChargingGunState" to "0"))
+        assertFalse(s.chargeGunPlugged!!)
+    }
+
+    @Test
+    fun gunUnknownWhenBothFieldsMissing() {
+        assertNull(VehicleSnapshot.fromRaw(raw()).chargeGunPlugged)
+        // 只有一个字段且为 0 时，仍可判定未插
+        assertFalse(
+            VehicleSnapshot.fromRaw(raw("chargingGun" to "0")).chargeGunPlugged!!
         )
     }
 }

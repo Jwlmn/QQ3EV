@@ -454,9 +454,9 @@ private fun BatteryBlock(snapshot: VehicleSnapshot) {
 
         // 充电功率与剩余时间：有有效值才显示这一行。
         //
-        // 不依赖 charging 标志做门控——该标志由 chargingFlag 推断，
-        // 而这两个字段本身在未充电时就是哨兵值（解析后为 null），
-        // 所以「有值即显示」既更简单，也不受标志语义未核实的影响。
+        // 三个字段都已在解析层处理过「不该显示」的情形：
+        // 功率要求 chargingFlag 为充电中（行驶中动能回收也会让 instRegenPower 为正），
+        // 剩余时间在未插枪时是 65535 哨兵，因此这里「有值即显示」即可。
         if (snapshot.chargePowerKw != null || snapshot.chargeRemainMinutes != null ||
             snapshot.fastChargeRemainMinutes != null
         ) {
