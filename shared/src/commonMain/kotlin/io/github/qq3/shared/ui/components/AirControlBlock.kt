@@ -57,6 +57,16 @@ private const val STALE_MINUTES = 30L
  * [justCommandedOn] 表达「刚下发开启指令、但车辆还没上报新状态」。
  * 这一态必须单独说，不能直接显示「已关闭」：车端可能已经在吹暖风，
  * 而快照还停在指令之前，用户会以为操作失败又点一次。
+ *
+ * ⚠️ [reportedTemperature] 是**车况上报的设定温度**（`lAreaTemp`）。
+ * 2026-12-10 实车确认：用户把车设成制热 28℃，上报就是 28.0，与操作完全一致。
+ * 所以运行态的温度必须优先用它，而不是用本地步进器的值——后者只代表
+ * 「我上次在 App 里选的」，用户可能是在车机上改的，两者会不一致。
+ *
+ * ⚠️ [reportedModeKnown] 恒为 false：车况的 62 个字段里**没有**制冷/制热模式，
+ * 无从得知车端当前是哪种。运行态因此不能写出「制热 · 28℃」这种断言——
+ * 2026-12-10 就出现过车在制热、界面却显示「制冷 · 24℃」的错误。
+ * 该参数保留是为了将来若发现模式字段时能直接打开。
  */
 @Composable
 fun AirControlBlock(
@@ -72,10 +82,44 @@ fun AirControlBlock(
     modifier: Modifier = Modifier,
     dataAgeMinutes: Long? = null,
     justCommandedOn: Boolean = false,
+    /** 车况上报的设定温度；null 表示未上报或为哨兵值。 */
+    reportedTemperature: Int? = null,
+    /** 车况是否能提供当前模式。当前 QQ3 恒为 false（协议无此字段）。 */
+    reportedModeKnown: Boolean = false,
+    /**
+     * 用户是否在本页改过模式。
+     *
+     * 决定模式按钮要不要高亮：车端模式读不到，所以「高亮」只能表示
+     * 「我选了要下发的那个」，不能表示「车正在用这个」。
+     * 用户没选过就都不高亮，避免凭空断言。
+     */
+    modeChosen: Boolean = false,
+    /**
+     * 已下发但车端尚未回报确认的温度。
+     *
+     * 双向同步里「手机 → 车端」有延迟：下发要等车辆执行、再等下一次车况上报。
+     * 这段空档若直接显示车端旧值，用户会看到「按了 + 又弹回原值」，像是失败。
+     * 因此本地留一份意图值压在上面，车端回报一致后由 App 层清空。
+     */
+    pendingTemperature: Int? = null,
+    /** 已下发但车端尚未确认的模式。 */
+    pendingMode: AirMode? = null,
 ) {
     val interactive = enabled && !busy
     // 快照旧且尚未反映刚下发的开启 → 状态是「待确认」而不是「已关闭」
     val pendingConfirm = justCommandedOn && !airOn
+    // 显示优先级：本地待确认意图 > 车端上报值 > 本地步进值。
+    // 空调关着时车端值无意义（关机后 lAreaTemp 会停在上次的值），所以不用它。
+    val shownTemperature = when {
+        pendingTemperature != null -> pendingTemperature
+        airOn -> reportedTemperature ?: temperature
+        else -> temperature
+    }
+    // 模式同理：有未确认的意图就用它，否则用调用方给的当前选择
+    val effectiveMode = pendingMode ?: mode
+    // 只有用户主动选过（或刚下发过）模式才高亮；否则 -1 = 都不选中
+    val selectedModeIndex =
+        if (modeChosen || pendingMode != null) AirMode.entries.indexOf(effectiveMode) else -1
 
     Column(
         modifier = modifier
@@ -117,11 +161,21 @@ fun AirControlBlock(
                 )
                 Text(
                     when {
-                        airOn -> "${mode.label} · ${temperature}℃"
+                        // 运行态：温度用**车端上报值**。模式读不到就不写死，
+                        // 只有用户自己选过才把它当「将要下发的意图」写出来，
+                        // 并明确标注这是所选而非车端实况。
+                        airOn -> when {
+                            reportedModeKnown -> "${effectiveMode.label} · ${shownTemperature}℃"
+                            // 有待确认的模式 → 说明这是刚下发的意图，车端还没确认
+                            pendingMode != null ->
+                                "${effectiveMode.label}（已下发）· ${shownTemperature}℃"
+                            modeChosen -> "${effectiveMode.label}（所选）· ${shownTemperature}℃"
+                            else -> "设定 ${shownTemperature}℃ · 模式以车端为准"
+                        }
                         // 关闭态把所选模式的执行机构说明放这里，替掉原来
                         // 选项下方那行小字（并排后没有空间，见文件头注释）
-                        pendingConfirm -> "${mode.label} · ${temperature}℃ · 请以车端为准"
-                        else -> "${mode.label} · ${mode.hint}"
+                        pendingConfirm -> "${effectiveMode.label} · ${temperature}℃ · 请以车端为准"
+                        else -> "${effectiveMode.label} · ${effectiveMode.hint}"
                     },
                     fontSize = 11.sp,
                     color = QQ3Colors.InkSecondary,
@@ -152,14 +206,17 @@ fun AirControlBlock(
         ) {
             AirModeSelector(
                 modes = AirMode.entries.map { it.label to it.hint },
-                selectedIndex = AirMode.entries.indexOf(mode),
+                selectedIndex = selectedModeIndex,
                 onSelect = { index -> onModeChange(AirMode.entries[index]) },
                 enabled = interactive,
                 modifier = Modifier.weight(1f),
                 compact = true,
             )
             TemperatureStepper(
-                value = temperature,
+                // 用户没动过时跟车端真实设定值（可能在车机上改过，本地值会过期）；
+                // 用户按过加减后以本地值为准，否则下一次重绘又取回车端旧值，
+                // 表现为「按了没反应」（2026-12-10 实测踩到）。
+                value = shownTemperature,
                 range = temperatureRange,
                 onValueChange = onTemperatureChange,
                 enabled = interactive,

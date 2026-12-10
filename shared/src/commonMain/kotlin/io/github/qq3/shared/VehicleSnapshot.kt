@@ -22,6 +22,21 @@ data class VehicleSnapshot(
     val doorsClosed: Boolean?,
     val windowsClosed: Boolean?,
     val airOn: Boolean?,
+    /**
+     * 空调设定温度（℃）。来源 `lAreaTemp`（左区）。
+     *
+     * **2026-12-10 实车确认**：用户在车机上把空调设为制热 28℃，同一时刻
+     * 车况上报 `lAreaTemp=28.0`，完全吻合；而 `batteryTemperature` 当时是
+     * 11.0℃（户外偏冷），车内不可能真是 28 度环境温度。
+     * 因此该字段是**设定值**，不是座舱实测温度。
+     *
+     * 为什么取左区：QQ3 是单区空调，`rAreaTemp` 实测恒为 65535（无效哨兵）。
+     * 若将来双区车型也报右区，这里需要改成取两者中有效的那一个。
+     *
+     * 注意：**模式（制冷/制热）不在车况里**。同一份 62 字段响应中没有任何
+     * airType 或冷热标志，因此无法从上报反推当前是制冷还是制热。
+     */
+    val airTemperature: Int? = null,
     val charging: Boolean?,
     val chargeGunPlugged: Boolean?,
     val batteryTemperature: Double?,
@@ -145,7 +160,12 @@ data class VehicleSnapshot(
                     ?.let { l -> l.all { it == "0" } },
                 windowsClosed = windows.takeIf { l -> l.all { it != null } }
                     ?.let { l -> l.all { it == "2" } },
+                // 2026-12-10 双向实测确认：未开空调时 airState=1，
+                // 开空调（制热 28℃）后 airState=0 → 0=开 / 1=关。
                 airOn = str("airState")?.let { it == "0" },
+                // 左区设定温度；65535 哨兵与 0 都视为未知（0℃ 不可能是设定值）
+                airTemperature = valid(dbl("lAreaTemp"))
+                    ?.takeIf { it > 0 }?.toInt(),
                 charging = charging,
                 chargeGunPlugged = gunPlugged,
                 batteryTemperature = valid(dbl("batteryTemperature")),

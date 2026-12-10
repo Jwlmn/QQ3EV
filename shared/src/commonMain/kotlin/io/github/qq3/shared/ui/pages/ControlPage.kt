@@ -70,6 +70,12 @@ fun ControlPage(
     dataAgeMinutes: Long? = null,
     /** 本次会话刚下发过「开启空调」，但车况还没反映出开启。 */
     justCommandedAirOn: Boolean = false,
+    /** 用户是否主动选过模式；未选过时模式按钮都不高亮（车端模式读不到）。 */
+    airModeChosen: Boolean = false,
+    /** 已下发但车端尚未确认的温度；非空时界面显示它而不是车端旧值。 */
+    airPendingTemperature: Int? = null,
+    /** 已下发但车端尚未确认的模式；非空时用它表达「将要下发/已下发的意图」。 */
+    airPendingMode: AirMode? = null,
 ) {
     val airOn = snapshot.airOn == true
 
@@ -111,6 +117,12 @@ fun ControlPage(
             },
             dataAgeMinutes = dataAgeMinutes,
             justCommandedOn = justCommandedAirOn,
+            reportedTemperature = snapshot.airTemperature,
+            // 车况无模式字段（62 个字段全查过），恒为 false
+            reportedModeKnown = false,
+            modeChosen = airModeChosen,
+            pendingTemperature = airPendingTemperature,
+            pendingMode = airPendingMode,
         )
 
         // ---- 电量与预约充电：同一张卡 ----

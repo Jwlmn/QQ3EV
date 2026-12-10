@@ -27,6 +27,10 @@ kotlin {
             dependencies {
                 // PlatformBackHandler 桥接 androidx.activity.compose.BackHandler
                 implementation("androidx.activity:activity-compose:1.9.3")
+                // 生命周期门控：车况自动同步要「退到后台就停」，
+                // 用 repeatOnLifecycle + LocalLifecycleOwner。
+                // activity-compose 只传递引入 lifecycle-runtime，不含 compose 侧封装。
+                implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
                 // SDK 与 org.json：Android 平台自带 org.json，SDK 用 compileOnly 引用
                 implementation(project(":sdk"))
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

@@ -2,6 +2,7 @@ package io.github.qq3.shared
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -89,4 +90,64 @@ class AirParamsTest {
             "airControlType" to "1",
             "temperature" to temperature.toString(),
         )
+}
+
+/**
+ * 空调状态与设定温度的车况解析。
+ *
+ * 全部用例基于 **2026-12-10 实车对照**：当时车辆处于「开启 / 制热 / 设定 28℃」，
+ * 用户明确告知该状态，同时抓到车况原始值。这组数据把「0 是开还是关」这个
+ * 争论了两轮的问题钉死。
+ */
+class AirStateParsingTest {
+
+    private fun snap(vararg pairs: Pair<String, Any?>) =
+        VehicleSnapshot.fromRaw(pairs.toMap())
+
+    @Test
+    fun airStateZeroMeansOn() {
+        // 实车：开空调（制热 28℃）时上报 airState=0
+        assertEquals(true, snap("airState" to "0").airOn)
+        // 实车：未开空调时上报 airState=1
+        assertEquals(false, snap("airState" to "1").airOn)
+        // 缺失不猜
+        assertNull(snap().airOn)
+    }
+
+    @Test
+    fun lAreaTempIsSetpointNotAmbient() {
+        // 实车对照：车机设 28℃，lAreaTemp=28.0 完全吻合。
+        // 同刻 batteryTemperature=11.0（户外偏冷），证明 28 不是座舱环境温度。
+        val s = snap("airState" to "0", "lAreaTemp" to "28.0", "batteryTemperature" to "11.0")
+        assertEquals(28, s.airTemperature)
+        assertEquals(true, s.airOn)
+    }
+
+    @Test
+    fun areaTempSentinelsAreUnknown() {
+        // 65535 是协议无效哨兵（右区 rAreaTemp 实测恒为该值）
+        assertNull(snap("lAreaTemp" to "65535").airTemperature)
+        // 255 同样是哨兵
+        assertNull(snap("lAreaTemp" to "255").airTemperature)
+        // 0℃ 不可能是设定值，视为未知而不是显示「设定 0℃」
+        assertNull(snap("lAreaTemp" to "0").airTemperature)
+        assertNull(snap().airTemperature)
+    }
+
+    @Test
+    fun snapshotCarriesNoAirMode() {
+        // 车况 62 个字段里没有任何制冷/制热标志。
+        // 这条测试守的是：别有人以为能从中解析出模式。
+        val raw = mapOf(
+            "airState" to "0",
+            "lAreaTemp" to "28.0",
+            "airCirculation" to "1",
+            "oneClickColdStatus" to "0",
+            "oneClickHeatStatus" to "0",
+        )
+        val s = VehicleSnapshot.fromRaw(raw)
+        assertEquals(true, s.airOn)
+        // 模式不在快照里——这正是界面不能写「制热 · 28℃」的原因
+        assertEquals(28, s.airTemperature)
+    }
 }

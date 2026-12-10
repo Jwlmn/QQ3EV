@@ -37,6 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.cheryvehiclesdk.CheryException
 import io.github.cheryvehiclesdk.QQLoginException
 import io.github.qq3.shared.AirMode
@@ -89,6 +92,52 @@ import kotlinx.coroutines.withContext
 /** 浮动提示显示时长：成功/信息 2.5 秒，足够读完一行短句 */
 private const val TOAST_DURATION_MS = 2500L
 
+/**
+ * 空调参数下发防抖窗口。
+ *
+ * 连点加减时只在停手这么久之后发一次「最后那个值」。
+ * 取 600ms：短于它的连续点击视为同一个调整动作，
+ * 又不会让单次点击感觉被延迟（人的点击间隔通常在 150–300ms）。
+ */
+private const val AIR_DEBOUNCE_MS = 600L
+
+/**
+ * 空调双向同步的轮询间隔。
+ *
+ * 只在控制页可见且空调开启时生效。15 秒意味着车机改温度后，
+ * 手机最坏等一个周期就能跟上；每分钟 4 次车况查询，开销可接受。
+ *
+ * ⚠️ 这是**候选间隔**之一，实际节奏由 [pollIntervalMs] 在几个候选里取最短。
+ */
+private const val AIR_SYNC_INTERVAL_MS = 15_000L
+
+/**
+ * 充电中的车况同步间隔。
+ *
+ * 充电时电量、功率、剩余时间都在变，用户盯着看的概率最高，
+ * 因此取 30 秒：比空调的 15 秒慢，但足以看清功率曲线与电量爬升。
+ *
+ * 代价是每小时最多 120 次 `/asd/v1/rt/data`。这个量级是否触发服务端限流
+ * **未验证**——若发现请求被拒，优先放大这个值。
+ */
+private const val CHARGING_SYNC_INTERVAL_MS = 30_000L
+
+/**
+ * 平常的车况同步间隔。
+ *
+ * 没充电、没开空调时车辆状态变化很慢（门锁、车窗、里程），
+ * 5 分钟一次足够，且对服务端几乎无感。
+ */
+private const val IDLE_SYNC_INTERVAL_MS = 5 * 60_000L
+
+/**
+ * 车辆离线时的同步间隔。
+ *
+ * 离线意味着车辆不上报，云端快照不会变——继续按原节奏请求纯属浪费，
+ * 且离线时用户多半也不在看。放大到 15 分钟，只为「车重新上线」能及时发现。
+ */
+private const val OFFLINE_SYNC_INTERVAL_MS = 15 * 60_000L
+
 /** 登录步骤：QQ 登录是"取图 → 发短信 → 输码"三步，必须同一实例。 */
 private enum class LoginStep { PHONE, IMAGE, SMS_CODE }
 
@@ -103,6 +152,37 @@ private enum class LoginStep { PHONE, IMAGE, SMS_CODE }
 internal fun isAuthFailure(e: Throwable): Boolean = when (e) {
     is CheryException -> e.kind == "authentication"
     else -> false
+}
+
+/**
+ * 车况自动同步的下一个间隔。
+ *
+ * 为什么做成纯函数：几个候选间隔的取舍是这段逻辑里最容易写错、
+ * 又最该被测试钉住的部分（比如「离线时忘了退避」「空调忘了优先」）。
+ * 抽出来就能在不碰 Compose 的情况下验证。
+ *
+ * 取值优先级（从快到慢）：
+ * 1. **控制页可见且空调开着** → 15 秒。车机改温度后手机要尽快跟上，
+ *    这是唯一有「双向同步」诉求的场景。
+ * 2. **充电中** → 30 秒。电量/功率/剩余时间都在变，用户会盯着看。
+ * 3. **车辆离线** → 15 分钟。离线时云端快照根本不会变，按原节奏请求是纯浪费。
+ * 4. 其余 → 5 分钟。
+ *
+ * 注意「离线」排在「充电中」之后：车辆离线时不可能还在充电中，
+ * 但若出现「离线 + chargingFlag 仍为充电中」的旧快照，宁可慢一点，
+ * 因为那份数据已经不可信了。实际上离线判断在前、充电判断在后更安全——
+ * 这里把离线放在充电前面，正是为了让不可信的旧快照不再高频刷新。
+ */
+internal fun pollIntervalMs(
+    controlPageVisible: Boolean,
+    airOn: Boolean,
+    charging: Boolean,
+    offline: Boolean,
+): Long = when {
+    offline -> OFFLINE_SYNC_INTERVAL_MS
+    controlPageVisible && airOn -> AIR_SYNC_INTERVAL_MS
+    charging -> CHARGING_SYNC_INTERVAL_MS
+    else -> IDLE_SYNC_INTERVAL_MS
 }
 
 /** 鉴权失败的补充说明：优先用服务端原话，避免只剩一句笼统的「登录已失效」。 */
@@ -227,6 +307,14 @@ private fun AppContent(
     /** 反向地理编码器（坐标 → 地名）；key 为空时自动禁用 */
     val addressResolver = remember { AddressResolver(amapRestKey, placeStore = repo.tripStore) }
     var loading by remember { mutableStateOf(false) }
+    /**
+     * 是否有一次车况读取正在进行。
+     *
+     * 手动 [refresh] 与自动 [silentRefresh] 共用这个互斥标志：
+     * 用户点「刷新」的瞬间定时器恰好到点，两个请求会同时打同一个接口，
+     * 既浪费也会让后到的响应覆盖先到的（可能把新数据盖成旧的）。
+     */
+    var snapshotReadInFlight by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     /** 已登录但首次加载失败的原因；非空即展示错误页，等用户手动重试 */
@@ -259,9 +347,40 @@ private fun AppContent(
     // 空调参数提到这里而不是留在 ControlPage 内：
     // 切 Tab 时 ControlPage 会离开组合树，`rememberSaveable` 在该场景下
     // 不保证存活（实测切走再回来会跳回默认值）。放在 App 层可跨 Tab 保持。
-    // 默认 24℃ 是舒适区中点；默认制冷，因 airType="0" 是上游实测验证过的值。
+    // 默认 24℃ 是舒适区中点；模式默认制冷（airType="0" 是上游实测验证过的值），
+    // 但界面不会把它标成「已选中」——车况读不到模式，见 airModeChosen。
     var airTemperature by rememberSaveable { mutableIntStateOf(24) }
     var airModeIndex by rememberSaveable { mutableIntStateOf(0) }
+
+    /**
+     * 用户是否主动选过模式。
+     *
+     * 车况 62 个字段里没有任何制冷/制热标志（2026-12-10 全量核查），
+     * 所以「高亮某一项」只能表达「我选了要下发的」，不能表达「车在用这个」。
+     * 用户没选过就都不高亮——否则会出现车在制热、界面高亮制冷的假信息。
+     */
+    var airModeChosen by rememberSaveable { mutableStateOf(false) }
+
+    /**
+     * 手机侧刚下发、但车端还没回报确认的空调参数。
+     *
+     * 为什么需要：双向同步里「手机 → 车端」不是瞬时的——下发后要等车辆
+     * 执行、再等下一次车况上报，中间有数秒到数十秒的空档。这段空档里如果
+     * 直接显示车端旧值，用户会看到「按了 + 又弹回原值」，像是操作失败。
+     *
+     * 因此本地留一份「意图值」压在上面；等车端回报出同样的值就清掉，
+     * 之后重新回到「跟车端」。null 表示没有待确认的写入。
+     */
+    var airPendingTemperature by remember { mutableStateOf<Int?>(null) }
+    /**
+     * 最近一次「用户改了参数」的请求序号。
+     *
+     * 为什么不用 airPendingMode 直接当触发器：模式改完要清掉标记，
+     * 而清标记本身又会重新触发下发 Effect，导致同一条指令发两次。
+     * 用一个只增不减的序号当 key，清标记就不会再触发。
+     */
+    var airRequestSeq by remember { mutableIntStateOf(0) }
+    var airPendingMode by remember { mutableStateOf<AirMode?>(null) }
 
     /**
      * 本次会话是否刚成功下发过「开启空调」。
@@ -410,11 +529,37 @@ private fun AppContent(
         }
     }
 
+    /**
+     * 静默刷新：只更新快照与通知，不动 [loading]、不弹提示。
+     *
+     * 供自动同步循环使用。与手动 [refresh] 共用 [snapshotReadInFlight] 互斥，
+     * 避免「用户点刷新」和「定时器到点」同时打同一个接口。
+     */
+    suspend fun silentRefresh() {
+        val v = vehicle ?: return
+        if (snapshotReadInFlight) return
+        snapshotReadInFlight = true
+        try {
+            val prev = snapshot
+            val next = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+            snapshot = next
+            if (notifier != null) {
+                AlertDetector.diff(prev, next).forEach { notifier.notify(it) }
+            }
+        } catch (e: Exception) {
+            // 静默失败：网络抖动不该弹提示打断用户，但登录失效要处理
+            if (isAuthFailure(e)) dropSession(authReason(e))
+        } finally {
+            snapshotReadInFlight = false
+        }
+    }
+
     fun refresh() {
         val v = vehicle ?: return
         scope.launch {
             loading = true
             message = null
+            snapshotReadInFlight = true
             try {
                 val prev = snapshot
                 val next = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
@@ -427,6 +572,7 @@ private fun AppContent(
                 if (isAuthFailure(e)) dropSession(authReason(e))
                 else message = "读取车况失败：${friendlyError(e)}"
             } finally {
+                snapshotReadInFlight = false
                 loading = false
             }
         }
@@ -565,6 +711,105 @@ private fun AppContent(
         if (snapshot?.airOn == true) airCommandedOn = false
     }
 
+    // 车端回报的温度追上本地值后，「用户改过」的标记就该复位，
+    // 重新回到「显示跟车端」。否则本地值会一直压着车端，
+    // 用户之后在车机上改温度时 App 不再跟随。
+    // 车端回报出与本地意图一致的值 → 写入已落地，撤掉本地覆盖，
+    // 重新回到「显示跟车端」。这样用户在车机上再改温度时 App 会跟随。
+    LaunchedEffect(snapshot?.airTemperature) {
+        val reported = snapshot?.airTemperature
+        if (reported != null && reported == airPendingTemperature) {
+            airPendingTemperature = null
+        }
+    }
+
+
+    // ---- 车况自动同步（电量/充电/空调等统一入口） ----
+    //
+    // 这里把原先「只有控制页 + 空调开才 15 秒轮询」的逻辑扩展成统一的车况同步，
+    // 间隔由 [pollIntervalMs] 决定（15s / 30s / 5min / 15min）。
+    //
+    // ⚠️ 必须包在 repeatOnLifecycle(STARTED) 里。
+    // LaunchedEffect 在 Activity 进入后台后**不会**被取消——composition 还活着，
+    // 只写 while(true) 会熄屏后继续打服务端。用户明确要求「后台不用刷」，
+    // 因此用生命周期门控：退到后台即挂起循环，回到前台立刻重新同步一次。
+    //
+    // 依赖 nav.route / airOn / charging / online：任一变化都会重启循环，
+    // 用新间隔继续。这比在循环内部判断更简单，也不会出现「间隔已经该变、
+    // 却还要等完当前这一轮」的滞后。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(
+        lifecycleOwner,
+        nav.route,
+        snapshot?.airOn,
+        snapshot?.charging,
+        snapshot?.online,
+    ) {
+        val v = vehicle ?: return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val interval = pollIntervalMs(
+                    controlPageVisible = nav.route == Route.Control,
+                    airOn = snapshot?.airOn == true,
+                    charging = snapshot?.charging == true,
+                    offline = snapshot?.online == false,
+                )
+                kotlinx.coroutines.delay(interval)
+                // 静默刷新：不显示 loading、不弹 toast，避免每轮打断用户。
+                // 但**要**跑 AlertDetector——否则自动同步永远不会触发状态变化通知，
+                // 「充电完成」「胎压告警」这类提示就只能靠用户手动刷新才出现。
+                silentRefresh()
+            }
+        }
+    }
+
+    // ---- 空调双向同步：手机 → 车端 ----
+    //
+    // 防抖：连续点加减只在停手 600ms 后发**最后那个值**。
+    // 不防抖的话连点 5 下会向车端排队下发 5 条指令，既慢又可能触发限流。
+    //
+    // 只在下发时发送当前模式+温度这一整组参数：协议里 airControlType="1"
+    // 就是「开」，参数是整组替换语义，单独发温度也需要带上 airType。
+    LaunchedEffect(airRequestSeq) {
+        // 0 是初始值，代表用户还没改过任何参数
+        if (airRequestSeq == 0) return@LaunchedEffect
+        val pendingTemp = airPendingTemperature ?: return@LaunchedEffect
+        val v = vehicle ?: return@LaunchedEffect
+        // 关机状态下不发：空调关着时改参数没有意义，等用户点开启
+        if (snapshot?.airOn != true) return@LaunchedEffect
+        kotlinx.coroutines.delay(AIR_DEBOUNCE_MS)
+        val mode = airPendingMode ?: AirMode.entries.getOrElse(airModeIndex) { AirMode.COOL }
+        busy = true
+        try {
+            val outcome = withContext(Dispatchers.IO) {
+                repo.turnOnAir(v.vin, mode, pendingTemp)
+            }
+            when (outcome) {
+                is CommandOutcome.Success -> {
+                    // 成功即刷新一次，让车端值尽快跟上；失败分支不动本地值，
+                    // 由用户看到错误提示后自行决定是否重试
+                    snapshot = runCatching {
+                        withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+                    }.getOrDefault(snapshot)
+                }
+                is CommandOutcome.Failed ->
+                    message = "调整失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
+                is CommandOutcome.Pending ->
+                    message = "已受理，回执超时（结果未知，请勿重复操作）"
+                is CommandOutcome.Uncertain ->
+                    message = "结果不确定（${outcome.message}），请稍后刷新确认"
+            }
+        } catch (e: Exception) {
+            message = "调整失败：${friendlyError(e)}"
+        } finally {
+            // 模式无法从车端确认（车况无此字段），下发结束即视为完成，
+            // 否则「已下发」标签会永久停留。温度不在此清：
+            // 它要等车端回报出同样的值才清，避免闪回旧值。
+            airPendingMode = null
+            busy = false
+        }
+    }
+
     // 系统返回：二级页拦截边缘内滑回 Tab 根页；非二级页交给系统退出应用。
     BackHandler(enabled = nav.isSecondary) { nav = nav.back() }
 
@@ -648,8 +893,26 @@ private fun AppContent(
                             onAction = { runAction(it) },
                             airMode = AirMode.entries.getOrElse(airModeIndex) { AirMode.COOL },
                             airTemperature = airTemperature,
-                            onAirModeChange = { airModeIndex = AirMode.entries.indexOf(it) },
-                            onAirTemperatureChange = { airTemperature = it },
+                            onAirModeChange = {
+                                airModeIndex = AirMode.entries.indexOf(it)
+                                airModeChosen = true
+                                // 模式切换同样要下发：协议 airType 与温度是同一次
+                                // 请求里的两个参数，只改本地不会让车端换模式。
+                                airPendingMode = it
+                                // 模式与温度是同一次请求里的两个参数，必须凑齐：
+                                // 温度取「待确认值 → 车端值 → 本地值」第一个可用的，
+                                // 否则 LaunchedEffect 因温度为空直接返回，模式发不出去
+                                airPendingTemperature = airPendingTemperature
+                                    ?: snapshot?.airTemperature
+                                    ?: airTemperature
+                                airRequestSeq++
+                            },
+                            onAirTemperatureChange = {
+                                airTemperature = it
+                                // 记下意图值并递增序号 → 触发防抖下发
+                                airPendingTemperature = it
+                                airRequestSeq++
+                            },
                             chargeDraft = chargeDraft,
                             // 「改过没」由草稿与车端计划比出来，不额外存一个 flag：
                             // 多一个状态就要在每个改动点维护，容易忘记复位。
@@ -666,6 +929,9 @@ private fun AppContent(
                             onSaveChargeSchedule = { saveChargeSchedule() },
                             dataAgeMinutes = snapshot!!.minutesSinceUpdate(System.currentTimeMillis()),
                             justCommandedAirOn = airCommandedOn,
+                            airModeChosen = airModeChosen,
+                            airPendingTemperature = airPendingTemperature,
+                            airPendingMode = airPendingMode,
                             onTurnOnAir = { mode, temp ->
                                 val v = vehicle ?: return@ControlPage
                                 scope.launch {
@@ -798,12 +1064,18 @@ private fun AppContent(
               }
 
               // 浮动提示：叠加在内容上方，不占据布局空间
+              //
+              // ⚠️ 必须带 statusBarsPadding：这个 Box 是 fillMaxSize() 的，
+              // 没躲状态栏；Toast 用 TopCenter 对齐就会贴到屏幕顶端，
+              // 被状态栏（时间/电量那一行）盖住——2026-12-10 实测：
+              // 空调下发失败的提示弹出来但用户看不见，等于没提示。
               Toast(
                   text = message,
                   kind = message?.let { inferToastKind(it) } ?: ToastKind.Info,
                   hazeState = contentState,
                   modifier = Modifier
                       .align(Alignment.TopCenter)
+                      .statusBarsPadding()
                       .padding(top = QQ3Spacing.md),
               )
             }
