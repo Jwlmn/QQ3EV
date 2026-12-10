@@ -30,10 +30,18 @@ private const val STALE_MINUTES = 30L
 /**
  * 空调控制区块（内嵌在控制页，不再有独立二级页）。
  *
- * 布局顺序按「先看状态，再改参数」：
- * 1. 顶部一行：状态点 + 文字 + 电源图标按钮（当前最主要的信息与动作）
- * 2. 模式：制冷 / 制热
- * 3. 温度：数字步进器
+ * 布局按「先看状态，再改参数」排成两行：
+ * 1. 状态行：状态点 + 文字 + 电源图标按钮（当前最主要的信息与动作）
+ * 2. 参数行：左侧模式（制冷 / 制热），右侧温度步进器
+ *
+ * 为什么参数合并到一行：控制页要在一屏内放下「车锁 / 车窗 / 空调 / 电量」。
+ * 原来模式占一整行、温度占一整行，加上卡内 16dp 间距，空调卡高达 210dp；
+ * 并排后降到约 150dp，且「模式」与「温度」本就是同一次下发里的两个参数，
+ * 并排反而比上下更符合它们的并列关系。
+ *
+ * 模式的补充说明（压缩机 / PTC）不再跟在选项下面：并排后每个选项只剩
+ * 约 70dp 宽，塞不下那句 14 字说明。改为放进状态行副标题——关闭时显示
+ * 当前所选模式的说明，运行时显示「模式 · 温度」，信息不丢，也不占额外高度。
  *
  * 为什么不再有「运行时长」：用户明确要求去掉，默认常开、由用户自己关。
  * 协议上 `times` 字段仍然存在，但实测未验证其语义（是否真的会到点自动关），
@@ -110,8 +118,10 @@ fun AirControlBlock(
                 Text(
                     when {
                         airOn -> "${mode.label} · ${temperature}℃"
+                        // 关闭态把所选模式的执行机构说明放这里，替掉原来
+                        // 选项下方那行小字（并排后没有空间，见文件头注释）
                         pendingConfirm -> "${mode.label} · ${temperature}℃ · 请以车端为准"
-                        else -> "设置参数后点右侧开关开启"
+                        else -> "${mode.label} · ${mode.hint}"
                     },
                     fontSize = 11.sp,
                     color = QQ3Colors.InkSecondary,
@@ -126,6 +136,7 @@ fun AirControlBlock(
                     )
                 }
             }
+            Spacer(Modifier.size(QQ3Spacing.sm))
             AirPowerButton(
                 on = airOn,
                 enabled = interactive,
@@ -133,20 +144,28 @@ fun AirControlBlock(
             )
         }
 
-        // ---- 模式 ----
-        AirModeSelector(
-            modes = AirMode.entries.map { it.label to it.hint },
-            selectedIndex = AirMode.entries.indexOf(mode),
-            onSelect = { index -> onModeChange(AirMode.entries[index]) },
-            enabled = interactive,
-        )
-
-        // ---- 温度 ----
-        TemperatureStepper(
-            value = temperature,
-            range = temperatureRange,
-            onValueChange = onTemperatureChange,
-            enabled = interactive,
-        )
+        // ---- 参数行：模式 + 温度 ----
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+        ) {
+            AirModeSelector(
+                modes = AirMode.entries.map { it.label to it.hint },
+                selectedIndex = AirMode.entries.indexOf(mode),
+                onSelect = { index -> onModeChange(AirMode.entries[index]) },
+                enabled = interactive,
+                modifier = Modifier.weight(1f),
+                compact = true,
+            )
+            TemperatureStepper(
+                value = temperature,
+                range = temperatureRange,
+                onValueChange = onTemperatureChange,
+                enabled = interactive,
+                modifier = Modifier.weight(1.15f),
+                compact = true,
+            )
+        }
     }
 }

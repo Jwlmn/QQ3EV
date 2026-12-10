@@ -106,53 +106,68 @@ private fun drawLock(d: DrawScope, c: Color, s: Stroke, open: Boolean) {
     }
 }
 
+/**
+ * 关窗：方形车窗框 + 中竖梃。
+ *
+ * 三个车窗图标统一用**等边方形窗框**（14×14，圆角 2.5）：
+ * 原来窗框是 16×14 / 16×13 / 16×11 的横向矩形，三个放在一排时
+ * 宽高比各不相同，视觉上像三种不同的东西；统一成方形后同组感更强，
+ * 也把「车窗」这个方形物体本身画准了。
+ *
+ * 三者靠**窗框下方的附加符号**区分，不靠窗框比例：
+ * 关窗无附加符号（窗是完整的），留缝是三条短横，开窗是向下箭头。
+ * 带符号的两个窗框上移到 y=1.5，给符号让出下方空间；关窗无符号，
+ * 窗框在 y=5 垂直居中。三者窗框尺寸一致，只是位置不同。
+ */
 private fun drawWindow(d: DrawScope, c: Color, s: Stroke) {
     with(d) {
         drawRoundRect(
             color = c,
-            topLeft = Offset(px(4f), px(5f)),
-            size = Size(px(16f), px(14f)),
+            topLeft = Offset(px(5f), px(5f)),
+            size = Size(px(14f), px(14f)),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(2.5f)),
             style = s,
         )
+        // 中竖梃：分左右两块玻璃，和「一扇窗」的日常印象一致
         drawLine(c, Offset(px(12f), px(5f)), Offset(px(12f), px(19f)), s.width, StrokeCap.Round)
     }
 }
 
-/** 留缝：窗户 + 下方缝隙虚线 */
+/** 留缝：方形车窗 + 下方三条短横表示缝隙 */
 private fun drawVent(d: DrawScope, c: Color, s: Stroke) {
     with(d) {
         drawRoundRect(
             color = c,
-            topLeft = Offset(px(4f), px(4f)),
-            size = Size(px(16f), px(11f)),
+            topLeft = Offset(px(5f), px(1.5f)),
+            size = Size(px(14f), px(14f)),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(2.5f)),
             style = s,
         )
-        // 三条短横表示缝隙
+        // 三条短横表示缝隙：压在窗框下沿外侧，不侵入窗内
         for (i in 0..2) {
-            val y = px(18f) + i * px(2.2f)
-            drawLine(c, Offset(px(8f), y), Offset(px(16f), y), s.width * 0.8f, StrokeCap.Round)
+            val y = px(18f) + i * px(2f)
+            drawLine(c, Offset(px(7f), y), Offset(px(17f), y), s.width * 0.8f, StrokeCap.Round)
         }
     }
 }
 
-/** 全开：窗户 + 向下箭头 */
+/** 全开：方形车窗 + 向下箭头 */
 private fun drawWindowOpen(d: DrawScope, c: Color, s: Stroke) {
     with(d) {
         drawRoundRect(
             color = c,
-            topLeft = Offset(px(4f), px(3f)),
-            size = Size(px(16f), px(10f)),
+            topLeft = Offset(px(5f), px(1.5f)),
+            size = Size(px(14f), px(14f)),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(2.5f)),
             style = s,
         )
+        // 箭头指向窗外下方：表达「玻璃降下去」而不是「窗户被移动」
         val path = Path().apply {
-            moveTo(px(12f), px(15f))
-            lineTo(px(12f), px(21f))
-            moveTo(px(9f), px(18f))
-            lineTo(px(12f), px(21f))
-            lineTo(px(15f), px(18f))
+            moveTo(px(12f), px(17.5f))
+            lineTo(px(12f), px(22f))
+            moveTo(px(9.5f), px(19.5f))
+            lineTo(px(12f), px(22f))
+            lineTo(px(14.5f), px(19.5f))
         }
         drawPath(path, c, style = s)
     }

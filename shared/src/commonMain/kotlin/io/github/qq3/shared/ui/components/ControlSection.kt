@@ -6,11 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -33,11 +34,16 @@ import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
 /**
- * 车门与车窗控制区：两组平铺，各自一行。
+ * 车门与车窗控制区：**一张卡**内两行，左侧小标签标明作用对象。
  *
- * 分组依据是**作用对象**而非操作频率：车锁 2 个动作作用于全车门锁，
- * 车窗 3 个动作作用于四门车窗，混在一排会让「哪个按钮管哪件事」变模糊。
- * 空调不再出现在这里——它有自己的完整区块（见 AirControlBlock）。
+ * 为什么把两组收进同一张卡（而不是各自一行平铺）：
+ * 控制页要求一屏内看全「车锁 / 车窗 / 空调 / 电量」，原来两组各自带一个
+ * 区块标题 + 大内边距，仅这两组就吃掉 240dp，电量管理被挤到导航栏后面。
+ * 收进一张卡后省下约 60dp，同时「同属车身控制」这件事由卡片边界表达，
+ * 比两个标题更省地方也更强。
+ *
+ * 分组依据仍是**作用对象**而非操作频率：车锁 2 个动作作用于全车门锁，
+ * 车窗 3 个动作作用于四门车窗，靠左侧标签区分，不混在一排。
  *
  * 只包含 QQ3 实车验证过的动作。闪灯鸣笛、天窗、启动车辆等不可用功能
  * 一律不出现——避免造出大量禁用按钮。
@@ -56,13 +62,9 @@ fun ControlSection(
         if (action.requiresConfirm) pending = action else onAction(action)
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    SurfaceCard(modifier = modifier) {
         // ---- 车锁 ----
-        SectionTitle("车锁")
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-        ) {
+        ControlGroup(label = "车锁") {
             val locked = snapshot.doorLocked == true
             ControlButton(
                 icon = IconKind.Lock,
@@ -83,14 +85,10 @@ fun ControlSection(
             )
         }
 
-        Spacer(Modifier.height(QQ3Spacing.md))
+        Spacer(Modifier.height(QQ3Spacing.sm))
 
         // ---- 车窗 ----
-        SectionTitle("车窗")
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-        ) {
+        ControlGroup(label = "车窗") {
             ControlButton(
                 icon = IconKind.Window,
                 label = "关窗",
@@ -149,9 +147,45 @@ fun ControlSection(
 }
 
 /**
+ * 卡内一行控制：左侧固定宽度的标签 + 右侧平铺按钮。
+ *
+ * 标签宽度取 30dp（两个汉字 11sp ≈ 22dp，留 8dp 呼吸），固定宽度让上下两行
+ * 的按钮左边缘对齐——否则「车锁」比「车窗」窄，两行按钮会错位。
+ */
+@Composable
+private fun ControlGroup(
+    label: String,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.5.sp,
+            color = QQ3Colors.InkSecondary,
+            modifier = Modifier.width(30.dp),
+        )
+        Spacer(Modifier.width(QQ3Spacing.xs))
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+            content = content,
+        )
+    }
+}
+
+/**
  * 单个控制按钮：自绘图标 + 文字。
  *
  * [active] 表达"当前已处于该状态"（如车窗已全关），让用户不读文字也能判断。
+ *
+ * 底色用 [QQ3Colors.SurfaceMuted] 而不是纯白：按钮现在嵌在白色卡片里，
+ * 白底白卡只能靠描边分层，一眼看不出哪里可点；浅灰底让「可点区域」自己显形。
+ * 只有选中态才加描边——未选中也描边会让卡内出现大量细线，反而更乱。
  */
 @Composable
 fun ControlButton(
@@ -165,9 +199,8 @@ fun ControlButton(
 ) {
     val shape = RoundedCornerShape(QQ3Shapes.Button)
     val bg = when {
-        !enabled -> QQ3Colors.SurfaceMuted
         active -> QQ3Colors.AccentSoft
-        else -> QQ3Colors.Surface
+        else -> QQ3Colors.SurfaceMuted
     }
     val fg = when {
         !enabled -> QQ3Colors.InkSecondary.copy(alpha = 0.45f)
@@ -180,19 +213,19 @@ fun ControlButton(
         modifier = modifier
             .clip(shape)
             .background(bg)
-            // 描边代替投影：白底黑字下投影会让浅色界面发脏，1dp 边线足够分层。
-            // 选中态额外用主色描边——只靠浅蓝底在手机上分辨不出来（实测踩过）。
-            .hairlineBorder(
-                shape,
-                color = if (active) QQ3Colors.Accent else QQ3Colors.Hairline,
+            // 选中态用主色描边：只靠浅蓝底在手机上分辨不出来（实测踩过）。
+            .then(
+                if (active) Modifier.hairlineBorder(shape, QQ3Colors.Accent) else Modifier
             )
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = QQ3Spacing.md),
+            // 上下 10dp + 图标 24dp + 间隔 4dp + 文字 ≈ 61dp 高，
+            // 仍远高于 48dp 的无障碍触摸下限，同时把两组按钮从 176dp 压到 122dp。
+            .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            QQ3Icon(icon, fg, size = 26.dp)
-            Spacer(Modifier.height(6.dp))
+            QQ3Icon(icon, fg, size = 24.dp)
+            Spacer(Modifier.height(4.dp))
             Text(
                 label,
                 fontSize = 12.sp,

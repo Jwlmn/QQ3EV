@@ -18,7 +18,6 @@ import io.github.qq3.shared.ui.components.AirControlBlock
 import io.github.qq3.shared.ui.components.ControlSection
 import io.github.qq3.shared.ui.components.EntryRow
 import io.github.qq3.shared.ui.components.IconKind
-import io.github.qq3.shared.ui.components.SectionTitle
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
@@ -26,11 +25,23 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 private val TEMP_RANGE = 16..30
 
 /**
- * 远程控制页：车锁 / 车窗 / 空调三段，全部在同一屏完成。
+ * 远程控制页：车锁+车窗 / 空调 / 电量入口，三组**一屏内看全**。
  *
  * 曾经空调是独立二级页（`Route.Air`），需要「点空调 → 选参数 → 再点开启」
  * 三步。改为一屏后：参数与开关同屏可见，改温度不必离开控制页，
  * 也少了一次导航与一个返回层级。
+ *
+ * 一屏布局的做法（2026-12-10 调整）：四组内容原来按「标题 + 内容」平铺，
+ * 实测内容 756dp 而可用高度只有 693dp，「电量管理」被底部导航切掉半张卡。
+ * 现在按「减标题、减留白、并排」三件事压缩：
+ * 1. 车锁与车窗合进同一张卡（两组同属车身控制，卡片边界替代两个标题）
+ * 2. 空调的模式与温度并排成一行（同一次下发的两个参数，本就可以并列）
+ * 3. 电量不再单独给标题——它只有一个入口行，标题与内容重复
+ * 合计省出约 170dp，本机内容约 520dp / 可用 693dp，余量约 170dp：
+ * 系统字号放大到 1.3 倍、或屏高少 100dp 的小屏机，仍能一屏看全。
+ *
+ * 仍保留 `verticalScroll` 兜底：小屏机或超大字号下内容会超出，
+ * 那时应该能滚，而不是被硬裁——裁掉的是真实可用的控制项。
  *
  * 空调参数（模式/温度）由调用方持有并传入：切 Tab 时 ControlPage 会离开
  * 组合树，`rememberSaveable` 在那种场景下不保证存活（实测切走再回来会跳回
@@ -61,8 +72,9 @@ fun ControlPage(
             .background(QQ3Colors.Canvas)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = QQ3Spacing.md),
-        // 区块之间拉开到 lg：留白把"组"分开，比细线或大标题都轻
-        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.lg),
+        // 区块之间用 md：合卡后每块自带 16dp 内边距，区块间再给 lg 会让
+        // 卡与卡之间的缝看起来比卡内留白还宽，视觉上像被切成了三段。
+        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
         // Tab 根页不设大标题——底部导航已标明所在页，标题占空间无信息量
 
@@ -74,36 +86,34 @@ fun ControlPage(
         )
 
         // ---- 空调：独立区块 ----
-        Column {
-            SectionTitle("空调")
-            AirControlBlock(
-                airOn = airOn,
-                mode = airMode,
-                temperature = airTemperature,
-                temperatureRange = TEMP_RANGE,
-                busy = busy,
-                enabled = true,
-                onModeChange = onAirModeChange,
-                onTemperatureChange = onAirTemperatureChange,
-                onToggle = {
-                    // 开 → 用当前参数下发；关 → 走 AIR_OFF 白名单动作
-                    if (airOn) onAction(ControlAction.AIR_OFF)
-                    else onTurnOnAir(airMode, airTemperature)
-                },
-                dataAgeMinutes = dataAgeMinutes,
-                justCommandedOn = justCommandedAirOn,
-            )
-        }
+        AirControlBlock(
+            airOn = airOn,
+            mode = airMode,
+            temperature = airTemperature,
+            temperatureRange = TEMP_RANGE,
+            busy = busy,
+            enabled = true,
+            onModeChange = onAirModeChange,
+            onTemperatureChange = onAirTemperatureChange,
+            onToggle = {
+                // 开 → 用当前参数下发；关 → 走 AIR_OFF 白名单动作
+                if (airOn) onAction(ControlAction.AIR_OFF)
+                else onTurnOnAir(airMode, airTemperature)
+            },
+            dataAgeMinutes = dataAgeMinutes,
+            justCommandedOn = justCommandedAirOn,
+        )
 
-        SectionTitle("电量")
+        // 电量只有一个入口行，标题「电量」与行内标题「电量管理」重复，
+        // 因此这里不再加区块标题（原来它单独占 26dp）。
         EntryRow(
             icon = IconKind.Plug,
             title = "电量管理",
             summary = batterySummary,
             onClick = onOpenBattery,
         )
-        Spacer(Modifier.height(QQ3Spacing.xs))
 
-        Spacer(Modifier.height(QQ3Spacing.xl))
+        // 尾部只留 sm：留白是为了让最后一张卡不贴住底部导航，不是为了撑满。
+        Spacer(Modifier.height(QQ3Spacing.sm))
     }
 }

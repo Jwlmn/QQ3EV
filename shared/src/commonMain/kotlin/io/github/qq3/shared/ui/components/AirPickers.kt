@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -52,7 +53,20 @@ fun TemperatureStepper(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /**
+     * 紧凑模式：数字 28sp、按钮 36dp、去掉区间小字。
+     *
+     * 用于控制页把「模式 + 温度」并排成一行（见 [AirControlBlock]）。
+     * 尺寸是权衡后的下限：按钮 36dp 仍在拇指可靠点击范围内，
+     * 数字 28sp 在 1.3 倍系统字号下也不会被挤成两行。
+     */
+    compact: Boolean = false,
 ) {
+    val accent = if (enabled) QQ3Colors.Accent else QQ3Colors.InkSecondary
+    val numberSize = if (compact) 28.sp else 40.sp
+    val unitSize = if (compact) 13.sp else 18.sp
+    val buttonSize = if (compact) 36.dp else 44.dp
+
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -62,43 +76,49 @@ fun TemperatureStepper(
             symbol = "−",
             enabled = enabled && value > range.first,
             onClick = { onValueChange((value - 1).coerceIn(range.first, range.last)) },
+            size = buttonSize,
         )
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = QQ3Spacing.lg),
+            modifier = Modifier.padding(horizontal = if (compact) QQ3Spacing.sm else QQ3Spacing.lg),
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     value.toString(),
-                    fontSize = 40.sp,
+                    fontSize = numberSize,
                     fontWeight = FontWeight.Bold,
-                    color = if (enabled) QQ3Colors.Accent else QQ3Colors.InkSecondary,
+                    color = accent,
                 )
                 Text(
                     "℃",
-                    fontSize = 18.sp,
-                    color = if (enabled) QQ3Colors.Accent else QQ3Colors.InkSecondary,
-                    modifier = Modifier.padding(bottom = 6.dp, start = 2.dp),
+                    fontSize = unitSize,
+                    color = accent,
+                    modifier = Modifier.padding(bottom = if (compact) 2.dp else 6.dp, start = 2.dp),
                 )
             }
-            Text(
-                "${range.first} – ${range.last}℃",
-                fontSize = 10.sp,
-                color = QQ3Colors.InkSecondary,
-            )
+            // 区间小字在紧凑模式下去掉：一行已经有三处信息（模式/数字/按钮），
+            // 16–30℃ 属于「第一次用需要、之后不看」的说明，省掉这 14dp。
+            if (!compact) {
+                Text(
+                    "${range.first} – ${range.last}℃",
+                    fontSize = 10.sp,
+                    color = QQ3Colors.InkSecondary,
+                )
+            }
         }
 
         StepperButton(
             symbol = "+",
             enabled = enabled && value < range.last,
             onClick = { onValueChange((value + 1).coerceIn(range.first, range.last)) },
+            size = buttonSize,
         )
     }
 }
 
 /**
- * 加减按钮：圆形，44dp 触摸目标。
+ * 加减按钮：圆形，默认 44dp 触摸目标（紧凑模式下 36dp）。
  *
  * 用两个 Box 拼出「−」而不是文本字符：等宽字体缺字时 U+2212 可能
  * 渲染成方框，自绘更稳。
@@ -108,13 +128,15 @@ private fun StepperButton(
     symbol: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    size: Dp = 44.dp,
 ) {
     val bg = if (enabled) QQ3Colors.AccentSoft else QQ3Colors.SurfaceMuted
     val fg = if (enabled) QQ3Colors.AccentStrong else QQ3Colors.InkSecondary.copy(alpha = 0.4f)
+    val glyph = if (size < 44.dp) 13.dp else 16.dp
 
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(size)
             .clip(CircleShape)
             .background(bg)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
@@ -123,14 +145,14 @@ private fun StepperButton(
         // 横杠是两者共有；「+」再叠一条竖杠
         Box(
             Modifier
-                .size(width = 16.dp, height = 2.dp)
+                .size(width = glyph, height = 2.dp)
                 .clip(RoundedCornerShape(1.dp))
                 .background(fg),
         )
         if (symbol == "+") {
             Box(
                 Modifier
-                    .size(width = 2.dp, height = 16.dp)
+                    .size(width = 2.dp, height = glyph)
                     .clip(RoundedCornerShape(1.dp))
                     .background(fg),
             )
@@ -155,6 +177,14 @@ fun AirModeSelector(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /**
+     * 紧凑模式：只留模式名，去掉下方执行机构说明。
+     *
+     * 用于控制页把「模式 + 温度」并排成一行（见 [AirControlBlock]）。
+     * 此时每个选项只有约 65dp 宽，那句 14 字说明会折成三行；
+     * 说明本身不丢，改由状态行副标题呈现当前所选模式的说明。
+     */
+    compact: Boolean = false,
 ) {
     Row(
         modifier.fillMaxWidth(),
@@ -175,7 +205,7 @@ fun AirModeSelector(
                         role = Role.RadioButton,
                         onClick = { onSelect(index) },
                     )
-                    .padding(vertical = QQ3Spacing.sm),
+                    .padding(vertical = if (compact) 9.dp else QQ3Spacing.sm),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -183,15 +213,18 @@ fun AirModeSelector(
                     fontSize = 14.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) Color.White else QQ3Colors.InkSecondary,
+                    maxLines = 1,
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    hint,
-                    fontSize = 9.sp,
-                    // 选中态底是实心蓝，副标题必须跟着变白，否则蓝底深灰字看不清
-                    color = if (selected) Color.White.copy(alpha = 0.85f) else QQ3Colors.InkSecondary,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+                if (!compact) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        hint,
+                        fontSize = 9.sp,
+                        // 选中态底是实心蓝，副标题必须跟着变白，否则蓝底深灰字看不清
+                        color = if (selected) Color.White.copy(alpha = 0.85f) else QQ3Colors.InkSecondary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
             }
         }
     }
