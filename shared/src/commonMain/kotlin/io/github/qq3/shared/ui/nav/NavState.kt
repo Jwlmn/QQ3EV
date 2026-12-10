@@ -51,9 +51,6 @@ sealed interface Route {
      * 返回时回到 [Trip] 列表页（见 NavState.back 的两级回退）。
      */
     data class TripTrack(val id: String) : Route
-
-    /** 空调设置（二级页，从控制页进入） */
-    data object Air : Route
 }
 
 /**

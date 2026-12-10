@@ -29,6 +29,7 @@ enum class IconKind {
     Snowflake, Wind, Hood, Plug, Tyre, Thermometer,
     Fire, Refresh, ChevronDown, ChevronUp, Car, Location,
     ChevronRight, Back, User, Settings, Gauge, Info,
+    Power,
 }
 
 @Composable
@@ -64,6 +65,7 @@ fun QQ3Icon(
             IconKind.Settings -> drawSettings(this, tint, stroke)
             IconKind.Gauge -> drawGauge(this, tint, stroke)
             IconKind.Info -> drawInfo(this, tint, stroke)
+            IconKind.Power -> drawPower(this, tint, stroke)
         }
     }
 }
@@ -425,5 +427,36 @@ private fun drawInfo(d: DrawScope, c: Color, s: Stroke) {
         drawCircle(c, radius = px(9f), center = Offset(px(12f), px(12f)), style = s)
         drawCircle(c, radius = px(0.9f), center = Offset(px(12f), px(7.5f)))
         drawLine(c, Offset(px(12f), px(11f)), Offset(px(12f), px(16.5f)), s.width, StrokeCap.Round)
+    }
+}
+
+/**
+ * 电源：开口朝上的圆环 + 竖杠。
+ *
+ * ⚠️ Compose 的 drawArc 角度约定：0° = 3 点钟方向，**顺时针**为正。
+ * 所以 90°=正下、180°=正左、270°=正上。
+ *
+ * 缺口必须落在**正上方**（270°），竖杠才能嵌进去：
+ * 弧线从 310° 顺时针扫 280° 到 230°，缺口即 230°→310°，
+ * 中心正好是 270°（正上），左右各留 40°。
+ *
+ * 曾经写成 startAngle=230 / sweep=280，缺口落在左侧（中心 180°），
+ * 竖杠却画在正上方，视觉上是一段开口朝左的 C 被一条竖线横穿——
+ * 不像电源符号，像半个箭头。
+ */
+private fun drawPower(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawArc(
+            color = c,
+            startAngle = 310f,
+            sweepAngle = 280f,
+            useCenter = false,
+            topLeft = Offset(px(3f), px(4.5f)),
+            size = Size(px(18f), px(18f)),
+            style = s,
+        )
+        // 竖杠：从圆环缺口上方一直落到圆心（圆心 y=13.5），
+        // 长度约占整幅高度的 44%，与常见电源图标比例一致。
+        drawLine(c, Offset(px(12f), px(2.5f)), Offset(px(12f), px(13f)), s.width, StrokeCap.Round)
     }
 }

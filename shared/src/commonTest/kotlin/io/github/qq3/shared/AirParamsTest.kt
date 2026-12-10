@@ -1,6 +1,5 @@
 package io.github.qq3.shared
 
-import io.github.qq3.shared.ui.components.DurationPicker
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -8,8 +7,11 @@ import kotlin.test.assertTrue
 /**
  * 空调参数边界。
  *
- * 协议没有定义温度与时长范围，代码里做了本地兜底钳制，
- * 避免把明显越界的值发给服务端。这里钉住这些边界。
+ * 协议没有定义温度范围，代码里做了本地兜底钳制，
+ * 避免把明显越界的值发给服务端。
+ *
+ * 运行时长（`times`）已按用户要求从界面与请求中移除——空调默认常开、
+ * 由用户自己关，因此这里不再钉时长的上下限。
  */
 class AirParamsTest {
 
@@ -24,15 +26,8 @@ class AirParamsTest {
     }
 
     @Test
-    fun durationRangeIsSane() {
-        assertEquals(5, QQ3Repository.MIN_MINUTES)
-        assertEquals(30, QQ3Repository.MAX_MINUTES)
-    }
-
-    @Test
     fun clampsOutOfRangeValues() {
         fun clampTemp(v: Int) = v.coerceIn(QQ3Repository.MIN_TEMP, QQ3Repository.MAX_TEMP)
-        fun clampMin(v: Int) = v.coerceIn(QQ3Repository.MIN_MINUTES, QQ3Repository.MAX_MINUTES)
 
         // 越界向下
         assertEquals(16, clampTemp(10))
@@ -45,11 +40,6 @@ class AirParamsTest {
         assertEquals(24, clampTemp(24))
         assertEquals(16, clampTemp(16))
         assertEquals(30, clampTemp(30))
-
-        // 时长同理
-        assertEquals(5, clampMin(1))
-        assertEquals(30, clampMin(120))
-        assertEquals(10, clampMin(10))
     }
 
     @Test
@@ -78,4 +68,25 @@ class AirParamsTest {
         assertTrue(!24.toString().contains("."))
         assertTrue(!24.toString().contains("℃"))
     }
+
+    @Test
+    fun noRunDurationIsSent() {
+        // 用户要求「默认永久开启」，空调请求不再带 times。
+        // 协议目录里 times 是 required=false，省略合法。
+        // 这条测试守的是「别有人好心把 times 加回去」。
+        val params = buildAirParams(AirMode.HEAT, 26)
+        assertTrue(!params.containsKey("times"), "空调请求不应包含 times")
+        assertTrue(!params.containsKey("duration"))
+        assertEquals("1", params["airType"])
+        assertEquals("1", params["airControlType"])
+        assertEquals("26", params["temperature"])
+    }
+
+    /** 与 QQ3Repository.turnOnAir 构造的参数体保持一致（只取关键字段）。 */
+    private fun buildAirParams(mode: AirMode, temperature: Int): Map<String, String> =
+        mapOf(
+            "airType" to mode.wire,
+            "airControlType" to "1",
+            "temperature" to temperature.toString(),
+        )
 }

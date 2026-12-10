@@ -141,20 +141,41 @@ class SnapshotFreshnessTest {
     @Test
     fun computesMinutesSinceUpdate() {
         val s = snapshot("2026-12-09 08:46:46")
-        // 同一时刻 → 0 分钟
-        val same = epochSeconds(2026, 12, 9, 8, 46, 46) * 1000
-        assertEquals(0, s.minutesSinceUpdate(same))
+        // 服务端下发的是本地墙上时间；显式传偏移，让这条测试与运行机器的时区无关。
+        val offset = 8 * 3600 // UTC+8
+        // 同一时刻 → 0 分钟（把本地墙上时间换算成真实 epoch）
+        val same = (epochSeconds(2026, 12, 9, 8, 46, 46) - offset) * 1000
+        assertEquals(0, s.minutesSinceUpdate(same, offset))
         // 107 分钟后
         val later = same + 107 * 60_000L
-        assertEquals(107, s.minutesSinceUpdate(later))
+        assertEquals(107, s.minutesSinceUpdate(later, offset))
+    }
+
+    @Test
+    fun timezoneOffsetIsAppliedToServerWallClock() {
+        // 回归测试（2026-12-10）：修复前 epochSeconds 把服务端本地时间当 UTC，
+        // 在 UTC+8 下 now - ts 恒为负 → 被 clamp 成 0 → 时效提示永远不显示。
+        // 这里钉住「同一墙上时间 + 正确偏移 = 0 分钟」，以及真实间隔能被算出来。
+        val s = snapshot("2026-12-10 07:52:54")
+        val offset = 8 * 3600
+        val serverEpochMillis = (epochSeconds(2026, 12, 10, 7, 52, 54) - offset) * 1000
+
+        // 53 分钟后的「现在」
+        val now = serverEpochMillis + 53 * 60_000L
+        assertEquals(53, s.minutesSinceUpdate(now, offset))
+
+        // 同样的 now，如果误按 UTC 解释服务端时间，结果会是负数被 clamp 成 0。
+        // 用「偏移=0」模拟那个错误假设，确认它确实算出 0（即旧行为）。
+        assertEquals(0, s.minutesSinceUpdate(now, 0))
     }
 
     @Test
     fun futureTimestampClampsToZero() {
         val s = snapshot("2026-12-09 08:46:46")
-        val earlier = epochSeconds(2026, 12, 9, 8, 0, 0) * 1000
+        val offset = 8 * 3600
+        val earlier = (epochSeconds(2026, 12, 9, 8, 0, 0) - offset) * 1000
         // 本机时间早于服务端 → 不应出现负数
-        assertEquals(0, s.minutesSinceUpdate(earlier))
+        assertEquals(0, s.minutesSinceUpdate(earlier, offset))
     }
 
     @Test
@@ -237,36 +258,45 @@ class LastSeenTest {
         mapOf("time" to time, "electricitySurplus" to "72")
     )
 
+    /** 测试固定用 UTC+8，避免结果随运行机器的时区漂移。 */
+    private val OFFSET = 8 * 3600
+
+    /**
+     * 把「本地墙上时间」换算成真实 epoch 毫秒。
+     *
+     * 服务端 `time` 是本地墙上时间，[epochSeconds] 按 UTC 解释它，
+     * 所以要减掉时区偏移才是同一时刻的真实 epoch。
+     */
     private fun baseMillis(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int) =
-        epochSeconds(y, mo, d, h, mi, s) * 1000
+        (epochSeconds(y, mo, d, h, mi, s) - OFFSET) * 1000L
 
     @Test
     fun underOneMinuteIsNotAmbiguous() {
         // 离线场景下不能说「刚刚」——会与「离线」冲突，需给出具体分钟
         val s = snap("2026-12-09 11:30:00")
         val now = baseMillis(2026, 12, 9, 11, 30, 20)  // 20 秒后
-        assertEquals("不到 1 分钟前", s.lastSeenRelative(now))
+        assertEquals("不到 1 分钟前", s.lastSeenRelative(now, OFFSET))
     }
 
     @Test
     fun minutesAgo() {
         val s = snap("2026-12-09 11:00:00")
         val now = baseMillis(2026, 12, 9, 11, 25, 0)
-        assertEquals("25 分钟前", s.lastSeenRelative(now))
+        assertEquals("25 分钟前", s.lastSeenRelative(now, OFFSET))
     }
 
     @Test
     fun hoursAgo() {
         val s = snap("2026-12-09 08:46:00")
         val now = baseMillis(2026, 12, 9, 11, 0, 0)
-        assertEquals("2 小时前", s.lastSeenRelative(now))
+        assertEquals("2 小时前", s.lastSeenRelative(now, OFFSET))
     }
 
     @Test
     fun daysAgo() {
         val s = snap("2026-12-07 10:00:00")
         val now = baseMillis(2026, 12, 9, 11, 0, 0)
-        assertEquals("2 天前", s.lastSeenRelative(now))
+        assertEquals("2 天前", s.lastSeenRelative(now, OFFSET))
     }
 
     @Test
@@ -288,7 +318,7 @@ class LastSeenTest {
     fun futureTimeClampsToZero() {
         val s = snap("2026-12-09 12:00:00")
         val now = baseMillis(2026, 12, 9, 11, 0, 0)  // 本机时间早于服务端
-        assertEquals("不到 1 分钟前", s.lastSeenRelative(now))
+        assertEquals("不到 1 分钟前", s.lastSeenRelative(now, OFFSET))
     }
 }
 

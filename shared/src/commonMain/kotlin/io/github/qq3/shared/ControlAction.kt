@@ -13,11 +13,11 @@ enum class ControlAction(
     /** 高风险动作需二次确认（会真实影响车辆安全状态） */
     val requiresConfirm: Boolean,
 ) {
-    LOCK("lock", "锁车", false),
+    LOCK("lock", "上锁", false),
     UNLOCK("unlock", "解锁", true),
     WINDOW_CLOSE("window_close", "关窗", false),
     WINDOW_VENT("window_vent", "车窗留缝", false),
-    WINDOW_OPEN("window_open", "全开车窗", true),
+    WINDOW_OPEN("window_open", "开窗", true),
     AIR_ON("air_on", "开空调 25℃", false),
     AIR_OFF("air_off", "关空调", false),
     ;

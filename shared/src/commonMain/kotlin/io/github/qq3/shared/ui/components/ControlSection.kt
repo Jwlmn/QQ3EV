@@ -34,10 +34,14 @@ import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
 /**
- * 控制区：主控（高频）+ 次控（低频）。
+ * 车门与车窗控制区：两组平铺，各自一行。
  *
- * 只包含 QQ3 实车验证过的 7 个动作。闪灯鸣笛、天窗、启动车辆
- * 等不可用功能一律不出现——避免造出大量禁用按钮。
+ * 分组依据是**作用对象**而非操作频率：车锁 2 个动作作用于全车门锁，
+ * 车窗 3 个动作作用于四门车窗，混在一排会让「哪个按钮管哪件事」变模糊。
+ * 空调不再出现在这里——它有自己的完整区块（见 AirControlBlock）。
+ *
+ * 只包含 QQ3 实车验证过的动作。闪灯鸣笛、天窗、启动车辆等不可用功能
+ * 一律不出现——避免造出大量禁用按钮。
  */
 @Composable
 fun ControlSection(
@@ -45,8 +49,6 @@ fun ControlSection(
     busy: Boolean,
     enabled: Boolean,
     onAction: (ControlAction) -> Unit,
-    /** 点击空调按钮时进入设置页（温度/时长可选） */
-    onOpenAir: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var pending by remember { mutableStateOf<ControlAction?>(null) }
@@ -56,15 +58,16 @@ fun ControlSection(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // ---- 主控 ----
+        // ---- 车锁 ----
+        SectionTitle("车锁")
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
         ) {
             val locked = snapshot.doorLocked == true
             ControlButton(
-                icon = if (locked) IconKind.Lock else IconKind.Unlock,
-                label = if (locked) "已锁车" else "锁车",
+                icon = IconKind.Lock,
+                label = "上锁",
                 active = locked,
                 enabled = enabled && !busy,
                 onClick = { trigger(ControlAction.LOCK) },
@@ -79,29 +82,19 @@ fun ControlSection(
                 modifier = Modifier.weight(1f),
                 danger = true,
             )
-            val airOn = snapshot.airOn == true
-            ControlButton(
-                // 空调开=雪花（制冷态），关=气流（可用态）。温度计留给电池温度展示。
-                icon = if (airOn) IconKind.Snowflake else IconKind.Wind,
-                label = if (airOn) "空调开" else "空调",
-                active = airOn,
-                enabled = enabled && !busy,
-                // 进入设置页，由用户指定温度与时长
-                onClick = onOpenAir,
-                modifier = Modifier.weight(1f),
-            )
         }
 
         Spacer(Modifier.height(QQ3Spacing.md))
 
-        // ---- 次控：车窗三态 ----
+        // ---- 车窗 ----
+        SectionTitle("车窗")
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
         ) {
             ControlButton(
                 icon = IconKind.Window,
-                label = "关车窗",
+                label = "关窗",
                 active = snapshot.windowsClosed == true,
                 enabled = enabled && !busy,
                 onClick = { trigger(ControlAction.WINDOW_CLOSE) },
@@ -117,7 +110,7 @@ fun ControlSection(
             )
             ControlButton(
                 icon = IconKind.WindowOpen,
-                label = "全开",
+                label = "开窗",
                 active = false,
                 enabled = enabled && !busy,
                 onClick = { trigger(ControlAction.WINDOW_OPEN) },
@@ -137,7 +130,7 @@ fun ControlSection(
         }
     }
 
-    // 二次确认：解锁、全开车窗
+    // 二次确认：解锁、开窗
     pending?.let { action ->
         AlertDialog(
             onDismissRequest = { pending = null },
@@ -159,7 +152,7 @@ fun ControlSection(
 /**
  * 单个控制按钮：自绘图标 + 文字。
  *
- * [active] 表达"当前已处于该状态"（如空调已开），让用户不读文字也能判断。
+ * [active] 表达"当前已处于该状态"（如车窗已全关），让用户不读文字也能判断。
  */
 @Composable
 fun ControlButton(

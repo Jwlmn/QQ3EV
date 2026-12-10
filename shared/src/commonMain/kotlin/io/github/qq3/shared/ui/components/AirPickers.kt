@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,99 +29,201 @@ import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
 /**
- * 温度选择器：一排可点的温度值。
+ * 温度步进器：中间大号数字，两侧「−」「+」圆形按钮。
  *
- * 用离散按钮而非滑块——空调温度本就是整数档位，
- * 按钮更容易点准，也能一眼看到范围。
+ * 设计取舍（用户明确要求）：
+ * - **数字本身不可输入**，只能点两侧加减。协议对温度只定义了「字符串」，
+ *   没有登记合法取值范围与非法值行为；让用户手打「LO」「abc」「99」
+ *   再在本地纠正，是把一个无法验证的输入面直接暴露给车端。
+ * - 区间取 16–30℃，与 [io.github.qq3.shared.QQ3Repository] 的本地钳制一致。
+ * - 到达上下限时对应按钮变灰，而不是继续点击后静默无反应——
+ *   用户要能看出「已经到头了」，而不是以为点击没生效。
+ *
+ * ⚠️ 已知待办：实车空调面板在 16℃ 以下/30℃ 以上还有 LO / HI 两个档位。
+ * 协议 `air` 端点上存在 `rapidCold` / `rapidHeat` 两个字符串字段，
+ * 但**取值编码与「是否为 LO/HI 的云端表达」均未验证**（无 enum、
+ * 无 observed_values、live_verified=false），因此这里先不接入。
+ * 等实车取样确认编码后，在 [onLo]/[onHi] 位置补上即可。
  */
 @Composable
-fun TemperaturePicker(
+fun TemperatureStepper(
     value: Int,
     range: IntRange,
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                value.toString(),
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold,
-                color = QQ3Colors.QQBlue,
-            )
-            Text(
-                "℃",
-                fontSize = 16.sp,
-                color = QQ3Colors.QQBlue,
-                modifier = Modifier.padding(bottom = 5.dp, start = 2.dp),
-            )
-            Spacer(Modifier.weight(1f))
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        StepperButton(
+            symbol = "−",
+            enabled = enabled && value > range.first,
+            onClick = { onValueChange((value - 1).coerceIn(range.first, range.last)) },
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = QQ3Spacing.lg),
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    value.toString(),
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (enabled) QQ3Colors.QQBlue else QQ3Colors.InkSecondary,
+                )
+                Text(
+                    "℃",
+                    fontSize = 18.sp,
+                    color = if (enabled) QQ3Colors.QQBlue else QQ3Colors.InkSecondary,
+                    modifier = Modifier.padding(bottom = 6.dp, start = 2.dp),
+                )
+            }
             Text(
                 "${range.first} – ${range.last}℃",
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 color = QQ3Colors.InkSecondary,
             )
         }
 
-        Spacer(Modifier.height(QQ3Spacing.sm))
+        StepperButton(
+            symbol = "+",
+            enabled = enabled && value < range.last,
+            onClick = { onValueChange((value + 1).coerceIn(range.first, range.last)) },
+        )
+    }
+}
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            range.forEach { t ->
-                val selected = t == value
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(QQ3Shapes.Small))
-                        .background(if (selected) QQ3Colors.QQBlue else QQ3Colors.CreamSoft)
-                        .clickable { onValueChange(t) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        t.toString(),
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) Color.White else QQ3Colors.InkSecondary,
-                    )
-                }
-            }
+/**
+ * 加减按钮：圆形，44dp 触摸目标。
+ *
+ * 用两个 Box 拼出「−」而不是文本字符：等宽字体缺字时 U+2212 可能
+ * 渲染成方框，自绘更稳。
+ */
+@Composable
+private fun StepperButton(
+    symbol: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (enabled) QQ3Colors.QQBlueSoft else QQ3Colors.CreamSoft
+    val fg = if (enabled) QQ3Colors.QQBlueDark else QQ3Colors.InkSecondary.copy(alpha = 0.4f)
+
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 横杠是两者共有；「+」再叠一条竖杠
+        Box(
+            Modifier
+                .size(width = 16.dp, height = 2.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(fg),
+        )
+        if (symbol == "+") {
+            Box(
+                Modifier
+                    .size(width = 2.dp, height = 16.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(fg),
+            )
         }
     }
 }
 
-/** 时长选择器：横向按钮组 */
+/**
+ * 空调模式选择：制冷 / 制热 两枚并排。
+ *
+ * 与温度步进器分开成两块，是因为模式切换会改变车辆实际执行机构
+ * （压缩机 vs PTC），比调 1℃ 的语义重得多，视觉上不该混在同一个控件里。
+ *
+ * ⚠️ 选中态必须用**实心 QQ 蓝 + 白字**，不能用 QQBlueSoft 那种浅色底：
+ * QQBlueSoft(#EAF2FE) 与未选中的 CreamSoft(#F7EFE6) 亮度只差 0.44%，
+ * 两者都是近白色，在手机上根本看不出哪个被选中（实测用户反馈「点了没反应」）。
+ */
 @Composable
-fun DurationPicker(
-    value: Int,
-    options: List<Int>,
-    onValueChange: (Int) -> Unit,
+fun AirModeSelector(
+    modes: List<Pair<String, String>>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
     ) {
-        options.forEach { m ->
-            val selected = m == value
-            Box(
+        modes.forEachIndexed { index, (label, hint) ->
+            val selected = index == selectedIndex
+            Column(
                 Modifier
                     .weight(1f)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(QQ3Shapes.Small))
+                    .clip(RoundedCornerShape(QQ3Shapes.Button))
                     .background(if (selected) QQ3Colors.QQBlue else QQ3Colors.CreamSoft)
-                    .clickable { onValueChange(m) },
-                contentAlignment = Alignment.Center,
+                    // 用 selectable 而非 clickable：把「已选中」暴露给无障碍服务，
+                    // 也让背景色之外多一层可验证的语义（纯配色对读屏用户无效）。
+                    .selectable(
+                        selected = selected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(index) },
+                    )
+                    .padding(vertical = QQ3Spacing.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    "$m 分",
-                    fontSize = 13.sp,
+                    label,
+                    fontSize = 14.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) Color.White else QQ3Colors.InkSecondary,
                 )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    hint,
+                    fontSize = 9.sp,
+                    // 选中态底是实心蓝，副标题必须跟着变白，否则蓝底深灰字看不清
+                    color = if (selected) Color.White.copy(alpha = 0.85f) else QQ3Colors.InkSecondary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
             }
         }
+    }
+}
+
+/** 空调开关图标按钮：圆角方块，开启态填 QQ 蓝。 */
+@Composable
+fun AirPowerButton(
+    on: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg = when {
+        !enabled -> QQ3Colors.CreamSoft
+        on -> QQ3Colors.QQBlue
+        else -> QQ3Colors.CreamSoft
+    }
+    val fg = when {
+        !enabled -> QQ3Colors.InkSecondary.copy(alpha = 0.45f)
+        on -> Color.White
+        else -> QQ3Colors.Ink
+    }
+
+    Box(
+        modifier = modifier
+            .size(52.dp)
+            .clip(RoundedCornerShape(QQ3Shapes.Button))
+            .background(bg)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        QQ3Icon(IconKind.Power, fg, size = 26.dp)
     }
 }

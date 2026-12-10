@@ -454,7 +454,7 @@ class QQ3Repository(
     }
 
     /**
-     * 开启空调（可指定模式、温度与时长）。
+     * 开启空调（可指定模式与温度）。
      *
      * 协议字段（`/asc/v1/vc/airControl`）：
      * - `airType`：模式。观测值 "0"/"1"，按奇瑞电车通用约定推测
@@ -462,10 +462,16 @@ class QQ3Repository(
      *   上游只实测过 "0"。验证后如有出入需调换映射。
      * - `airControlType="1"` 开 / `"0"` 关（实测值）
      * - `temperature` 摄氏度字符串
-     * - `times` 运行分钟数字符串
      *
-     * ⚠️ 协议未定义温度与时长范围，这里做本地兜底校验：
-     * 温度限制在 [MIN_TEMP, MAX_TEMP]，时长限制在 [MIN_MINUTES, MAX_MINUTES]，
+     * **不发送 `times`（运行时长）**：按用户要求改为「开启后常开、由用户自己关」。
+     * 协议目录里 `times` 是 `required: false`，省略是合法的；SDK 的
+     * `validateControl` 虽然对 `action="air"` 要求 times 为正整数，但那条
+     * 校验只在 `submitUnverified` 路径上跑，本方法走 `qqControlRaw`，不受其约束。
+     *
+     * ⚠️ 若服务端对缺省 times 返回参数错误（表现为下发失败且回执带原因），
+     * 说明车端要求显式时长，此时应补回 `times` 而不是改成猜一个「足够大」的值。
+     *
+     * ⚠️ 温度范围协议未定义，这里做本地兜底钳制 [MIN_TEMP, MAX_TEMP]，
      * 避免把明显越界的值发给服务端。
      *
      * 注意：协议里**没有风量字段**，因此不提供风量设置。
@@ -474,19 +480,17 @@ class QQ3Repository(
         vin: String,
         mode: AirMode,
         temperature: Int,
-        minutes: Int,
         waitMillis: Long = 30_000,
     ): CommandOutcome {
         val t = temperature.coerceIn(MIN_TEMP, MAX_TEMP)
-        val m = minutes.coerceIn(MIN_MINUTES, MAX_MINUTES)
+        val params = JSONObject()
+            .put("airType", mode.wire)
+            .put("airControlType", "1")
+            .put("temperature", t.toString())
         return submitRaw(
             vin = vin,
             path = "/asc/v1/vc/airControl",
-            params = JSONObject()
-                .put("airType", mode.wire)
-                .put("airControlType", "1")
-                .put("temperature", t.toString())
-                .put("times", m.toString()),
+            params = params,
             action = "air_on",
             waitMillis = waitMillis,
         )
@@ -533,12 +537,6 @@ class QQ3Repository(
 
         /** 温度上限：多数车型空调最高 30℃ */
         const val MAX_TEMP = 30
-
-        /** 时长下限（分钟） */
-        const val MIN_MINUTES = 5
-
-        /** 时长上限（分钟）：保守取 30，避免过长无人看管 */
-        const val MAX_MINUTES = 30
 
         /** 递归转换 org.json 结构为纯 Kotlin 集合，见上方说明。 */
         internal fun toPlain(value: Any?): Any? = when (value) {

@@ -24,9 +24,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.cheryvehiclesdk.CheryException
 import io.github.cheryvehiclesdk.QQLoginException
+import io.github.qq3.shared.AirMode
 import io.github.qq3.shared.CaptchaImage
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction
@@ -57,7 +60,6 @@ import io.github.qq3.shared.AlertDetector
 import io.github.qq3.shared.Notifier
 import io.github.qq3.shared.ChargeSaveResult
 import androidx.activity.compose.BackHandler
-import io.github.qq3.shared.ui.pages.AirPage
 import io.github.qq3.shared.ui.pages.BatteryPage
 import io.github.qq3.shared.ui.pages.ControlPage
 import io.github.qq3.shared.ui.pages.HomePage
@@ -236,6 +238,25 @@ private fun AppContent(
     // 导航状态：当前 Tab + 当前二级页
     var nav by remember { mutableStateOf(NavState()) }
 
+    // 空调参数提到这里而不是留在 ControlPage 内：
+    // 切 Tab 时 ControlPage 会离开组合树，`rememberSaveable` 在该场景下
+    // 不保证存活（实测切走再回来会跳回默认值）。放在 App 层可跨 Tab 保持。
+    // 默认 24℃ 是舒适区中点；默认制冷，因 airType="0" 是上游实测验证过的值。
+    var airTemperature by rememberSaveable { mutableIntStateOf(24) }
+    var airModeIndex by rememberSaveable { mutableIntStateOf(0) }
+
+    /**
+     * 本次会话是否刚成功下发过「开启空调」。
+     *
+     * 为什么要单独记：空调状态只能靠车辆上报刷新，而车辆离线/刚下电时
+     * 快照会停在指令之前。实测（2026-12-10）用户开了空调、车端确实在吹暖风，
+     * App 却因为读的是 36 分钟前的快照而显示「已关闭」。
+     * 这个标记让界面能说「已下发，状态待车辆上报」，而不是断言「已关闭」。
+     *
+     * 只要车况反映出开启就清掉；关闭空调时也清掉。
+     */
+    var airCommandedOn by remember { mutableStateOf(false) }
+
     // 登录态
     // step 只区分「还没发短信」和「短信已发可登录」两态；图片验证码
     // 全程活在弹窗里，弹窗关闭即作废，不需要进状态机。
@@ -406,6 +427,9 @@ private fun AppContent(
                     }
                 )
                 if (outcome is CommandOutcome.Success) {
+                    // 关闭空调后「刚开启」的待确认标记就该失效，
+                    // 否则关掉之后还会显示「已下发开启，状态待上报」。
+                    if (action == ControlAction.AIR_OFF) airCommandedOn = false
                     snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
                 }
             } catch (e: Exception) {
@@ -486,6 +510,12 @@ private fun AppContent(
         if (loggedIn && vehicle == null && snapshot == null) loadVehicle()
     }
 
+    // 车况一旦反映出空调已开，「待确认」标记就完成使命，清掉避免长期挂在那。
+    // 依赖 snapshot 而非轮询：刷新链路本来就会更新 snapshot。
+    LaunchedEffect(snapshot?.airOn) {
+        if (snapshot?.airOn == true) airCommandedOn = false
+    }
+
     // 系统返回：二级页拦截边缘内滑回 Tab 根页；非二级页交给系统退出应用。
     BackHandler(enabled = nav.isSecondary) { nav = nav.back() }
 
@@ -532,7 +562,40 @@ private fun AppContent(
                             onAction = { runAction(it) },
                             onOpenBattery = { nav = nav.push(Route.Battery) },
                             batterySummary = batterySummary(),
-                            onOpenAir = { nav = nav.push(Route.Air) },
+                            airMode = AirMode.entries.getOrElse(airModeIndex) { AirMode.COOL },
+                            airTemperature = airTemperature,
+                            onAirModeChange = { airModeIndex = AirMode.entries.indexOf(it) },
+                            onAirTemperatureChange = { airTemperature = it },
+                            dataAgeMinutes = snapshot!!.minutesSinceUpdate(System.currentTimeMillis()),
+                            justCommandedAirOn = airCommandedOn,
+                            onTurnOnAir = { mode, temp ->
+                                val v = vehicle ?: return@ControlPage
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        val outcome = withContext(Dispatchers.IO) {
+                                            repo.turnOnAir(v.vin, mode, temp)
+                                        }
+                                        message = when (outcome) {
+                                            is CommandOutcome.Success -> "空调已开启：${mode.label} ${temp}℃"
+                                            is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
+                                            is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
+                                            is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"
+                                        }
+                                        // 受理即标记：Pending 时结果未知，同样不该断言「已关闭」
+                                        if (outcome is CommandOutcome.Success || outcome is CommandOutcome.Pending) {
+                                            airCommandedOn = true
+                                        }
+                                        if (outcome is CommandOutcome.Success) {
+                                            snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
+                                        }
+                                    } catch (e: Exception) {
+                                        message = "开启失败：${friendlyError(e)}"
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
                         )
 
                         Route.Profile -> ProfilePage(
@@ -600,38 +663,6 @@ private fun AppContent(
                                     }
                                 }
                             },
-                        )
-
-                        Route.Air -> AirPage(
-                            airOn = snapshot!!.airOn == true,
-                            busy = busy,
-                            showBack = false,
-                            onBack = { nav = nav.back() },
-                            onTurnOn = { mode, temp, mins ->
-                                val v = vehicle ?: return@AirPage
-                                scope.launch {
-                                    busy = true
-                                    try {
-                                        val outcome = withContext(Dispatchers.IO) {
-                                            repo.turnOnAir(v.vin, mode, temp, mins)
-                                        }
-                                        message = when (outcome) {
-                                            is CommandOutcome.Success -> "空调已开启：${mode.label} ${temp}℃ · ${mins} 分钟"
-                                            is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
-                                            is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
-                                            is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"
-                                        }
-                                        if (outcome is CommandOutcome.Success) {
-                                            snapshot = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
-                                        }
-                                    } catch (e: Exception) {
-                                        message = "开启失败：${friendlyError(e)}"
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            },
-                            onTurnOff = { runAction(ControlAction.AIR_OFF) },
                         )
 
                         Route.Trip -> TripPage(

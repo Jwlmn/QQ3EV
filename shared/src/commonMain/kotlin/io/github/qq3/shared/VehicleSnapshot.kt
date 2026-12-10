@@ -149,15 +149,34 @@ data class VehicleSnapshot(
         }
     }
 
-    /** 车况新鲜度：返回分钟数；无法解析时返回 null。 */
-    fun minutesSinceUpdate(nowMillis: Long): Long? {
+    /**
+     * 车况新鲜度：返回分钟数；无法解析时返回 null。
+     *
+     * ⚠️ 时区陷阱（2026-12-10 修复）：`dataTime` 是**服务端本地时间**
+     * （实测 "2026-12-10 07:52:54" 与设备本地时钟同一基准），而
+     * [epochSeconds] 做的是纯日历算术、结果按 UTC 解释。若直接把两者相减，
+     * 在 UTC+8 下 `nowMillis - ts` 会恒为「-8 小时 + 真实间隔」，
+     * 绝大多数情况是负数，被下面 clamp 成 0 —— 表现为**时效提示永远显示
+     * 「不到 1 分钟前」或干脆不显示**。
+     *
+     * 修法：把服务端墙上时间也换算成同一个 epoch 基准，即减去本地时区偏移。
+     * 偏移量由平台提供（见 [localUtcOffsetSeconds]），commonMain 不假设时区。
+     *
+     * [utcOffsetSeconds] 显式可传，便于测试在不依赖真实时区的情况下验证算术。
+     */
+    fun minutesSinceUpdate(
+        nowMillis: Long,
+        utcOffsetSeconds: Int = localUtcOffsetSeconds(nowMillis),
+    ): Long? {
         val raw = dataTime ?: return null
         // 格式固定为 "yyyy-MM-dd HH:mm:ss"（实测）
         val parts = raw.split(" ", "-", ":")
         if (parts.size < 6) return null
         val nums = parts.mapNotNull { it.toIntOrNull() }
         if (nums.size < 6) return null
-        val ts = epochSeconds(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]) * 1000
+        // 服务端给的是本地墙上时间，减掉偏移才是真正的 epoch
+        val ts = (epochSeconds(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]) -
+            utcOffsetSeconds) * 1000
         val diff = nowMillis - ts
         return if (diff < 0) 0 else diff / 60_000
     }
@@ -170,8 +189,11 @@ data class VehicleSnapshot(
      *
      * 返回 null 表示时间未知（字段缺失或格式异常）。
      */
-    fun lastSeenRelative(nowMillis: Long): String? {
-        val minutes = minutesSinceUpdate(nowMillis) ?: return null
+    fun lastSeenRelative(
+        nowMillis: Long,
+        utcOffsetSeconds: Int = localUtcOffsetSeconds(nowMillis),
+    ): String? {
+        val minutes = minutesSinceUpdate(nowMillis, utcOffsetSeconds) ?: return null
         return when {
             // 离线场景下「刚刚」会与「离线」语义冲突（车辆刚断网时 dataTime 仍是刚才），
             // 因此 1 分钟内也给出具体分钟数，而不是模糊的「刚刚」。
