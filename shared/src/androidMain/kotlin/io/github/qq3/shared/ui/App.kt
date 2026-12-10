@@ -768,11 +768,13 @@ private fun AppContent(
                 // 底部导航：作为 Column 的**同级子项**排在内容下方，占自己的高度。
                 //
                 // 这样内容区在它上方就结束了，不存在「盖住内容」或「透出内容」的问题。
-                // 二级页隐藏（避免误触与层级混乱）。
+                //
+                // 显隐用 showsBottomNav 而不是 !isSecondary：行程轨迹页要求
+                // 「显示导航」但「返回仍回列表」，两者诉求相反，必须分开判断。
                 //
                 // 采样源传 backdropState（环境底）而非 contentState：
                 // 内容已经止于栏体上方，栏体背后只剩环境渐变，采样内容区会是空的。
-                if (!nav.isSecondary) {
+                if (nav.showsBottomNav) {
                     BottomNav(
                         current = nav.tab,
                         onSelect = { nav = nav.selectTab(it) },

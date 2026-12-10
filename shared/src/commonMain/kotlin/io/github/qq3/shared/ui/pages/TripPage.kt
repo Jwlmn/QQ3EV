@@ -34,7 +34,6 @@ import io.github.qq3.shared.formatDuration
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.QQ3Icon
-import io.github.qq3.shared.ui.components.SectionTitle
 import io.github.qq3.shared.ui.components.glassCardSurface
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
@@ -100,7 +99,9 @@ fun TripPage(
         }
 
         // ---- 行程列表 ----
-        SectionTitle("行程记录")
+        // 不再加「行程记录」二级标题：本页只有记录列表这一个内容块，
+        // 顶栏标题「行驶记录」已说明页面身份，日期分组本身又承担了分组作用，
+        // 再挂一行标题纯属重复，还多占 26dp。
         if (trips.isEmpty() && !loading) {
             Text(
                 "暂无行程记录",

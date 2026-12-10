@@ -3,6 +3,7 @@ package io.github.qq3.shared.ui.pages
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,8 +35,8 @@ import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.QQ3Icon
-import io.github.qq3.shared.ui.components.SectionTitle
-import io.github.qq3.shared.ui.components.glassCardSurface
+import io.github.qq3.shared.ui.components.PageTitle
+import io.github.qq3.shared.ui.components.SectionCard
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -61,54 +62,69 @@ fun ProfilePage(
             .padding(horizontal = QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
-        Spacer(Modifier.height(QQ3Spacing.md))
+        // PageTitle 自带 16dp 上留白，这里不再另加 Spacer——
+        // 否则本页标题会比控制页、状态页低 16dp，三页并排切看会明显不齐。
+        PageTitle("我的")
 
-        Text("我的", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = QQ3Colors.Ink)
-
-        SectionTitle("当前车辆")
-        InfoCard {
-            InfoRow("名称", vehicle?.name)
-            InfoRow("车型", vehicle?.model)
-            InfoRow("VIN", vehicle?.maskedVin)
-            InfoRow(
-                "在线状态",
-                when (snapshot?.online) {
-                    true -> "在线"
-                    false -> "离线"
-                    null -> null
-                },
-            )
+        SectionCard(title = "当前车辆") {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                InfoRow("名称", vehicle?.name)
+                InfoRow("车型", vehicle?.model)
+                InfoRow("VIN", vehicle?.maskedVin)
+                InfoRow(
+                    "在线状态",
+                    when (snapshot?.online) {
+                        true -> "在线"
+                        false -> "离线"
+                        null -> null
+                    },
+                )
+            }
         }
 
-        SectionTitle("本地缓存")
-        InfoCard {
-            InfoRow("行程记录", cacheStats?.let { "${it.tripCount} 条" })
-            InfoRow("地点缓存", cacheStats?.let { "${it.placeCount} 个" })
-            InfoRow(
-                "时间范围",
-                cacheStats?.let { stats ->
-                    val from = stats.earliestDay
-                    val to = stats.latestDay
-                    if (from != null && to != null) "$from ~ $to" else "暂无数据"
-                },
+        // 「缓存统计」与「清除缓存」合成一张卡：两者是同一件事的两面
+        // （先看占了多少，再决定清不清），拆成两张卡时标题「本地缓存」
+        // 悬在中间，归属含糊。
+        SectionCard(title = "本地缓存") {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                InfoRow("行程记录", cacheStats?.let { "${it.tripCount} 条" })
+                InfoRow("地点缓存", cacheStats?.let { "${it.placeCount} 个" })
+                InfoRow(
+                    "时间范围",
+                    cacheStats?.let { stats ->
+                        val from = stats.earliestDay
+                        val to = stats.latestDay
+                        if (from != null && to != null) "$from ~ $to" else "暂无数据"
+                    },
+                )
+                // 分隔线：上面是只读统计，下面是可点操作，
+                // 一条发丝线比多一层内边距更能表达「换了性质」。
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = QQ3Spacing.xs)
+                        .height(1.dp)
+                        .background(QQ3Colors.SurfaceMuted),
+                )
+                ActionRow(
+                    icon = IconKind.Refresh,
+                    title = "清除缓存",
+                    subtitle = "删除本机保存的行程与地点记录，不影响账号",
+                    onClick = { confirmClearCache = true },
+                    danger = true,
+                )
+            }
+        }
+
+        SectionCard(title = "账号") {
+            ActionRow(
+                icon = IconKind.User,
+                title = "退出登录",
+                subtitle = "清除本地会话，需重新验证",
+                onClick = { confirmLogout = true },
+                danger = true,
             )
         }
-        ActionCard(
-            icon = IconKind.Refresh,
-            title = "清除缓存",
-            subtitle = "删除本机保存的行程与地点记录，不影响账号",
-            onClick = { confirmClearCache = true },
-            danger = true,
-        )
-
-        SectionTitle("账号")
-        ActionCard(
-            icon = IconKind.User,
-            title = "退出登录",
-            subtitle = "清除本地会话，需重新验证",
-            onClick = { confirmLogout = true },
-            danger = true,
-        )
 
         Spacer(Modifier.height(QQ3Spacing.xl))
     }
@@ -154,17 +170,6 @@ fun ProfilePage(
 }
 
 @Composable
-private fun InfoCard(content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
-            .padding(QQ3Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-    ) { content() }
-}
-
-@Composable
 private fun InfoRow(label: String, value: String?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 13.sp, color = QQ3Colors.InkSecondary)
@@ -178,8 +183,18 @@ private fun InfoRow(label: String, value: String?) {
     }
 }
 
+/**
+ * 卡内的操作行：图标 + 标题 + 副标题 + 右箭头，整行可点。
+ *
+ * 为什么不带卡片容器：它现在总是嵌在 [SectionCard] 里（标题在卡内顶部），
+ * 自己再画一层卡片会变成卡套卡。原来独立的 `ActionCard` 承担了「容器 + 内容」
+ * 两件事，标题进卡后这两件事必须拆开。
+ *
+ * 点击区域覆盖整行（含 [QQ3Spacing.md] 内边距），高度约 56dp，
+ * 高于 48dp 的无障碍下限；不用整张卡可点是因为卡里还有不可点的数据行。
+ */
 @Composable
-private fun ActionCard(
+private fun ActionRow(
     icon: IconKind,
     title: String,
     subtitle: String,
@@ -189,9 +204,9 @@ private fun ActionCard(
     Row(
         Modifier
             .fillMaxWidth()
-            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
+            .clip(RoundedCornerShape(QQ3Shapes.Small))
             .clickable(onClick = onClick)
-            .padding(QQ3Spacing.md),
+            .padding(vertical = QQ3Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         QQ3Icon(

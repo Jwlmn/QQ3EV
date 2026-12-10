@@ -64,9 +64,26 @@ data class NavState(
     val tab: Tab = Tab.HOME,
     val route: Route = Route.Home,
 ) {
-    /** 是否处于二级页（需要显示返回按钮、隐藏底部导航） */
+    /**
+     * 是否处于二级页（需要拦截系统返回、回到上级页面）。
+     *
+     * ⚠️ 这个属性**只**管返回语义，不要用它决定底部导航显隐——见 [showsBottomNav]。
+     */
     val isSecondary: Boolean
         get() = route !in TAB_ROOTS
+
+    /**
+     * 是否显示底部导航。
+     *
+     * 与 [isSecondary] 分开，是因为两者在「行程轨迹」页上诉求相反：
+     * - 导航要显示（用户希望从轨迹页也能切 Tab）
+     * - 返回仍要回列表（不能把三级页当根页，否则系统返回会退出应用）
+     *
+     * 若直接把它加进 [TAB_ROOTS]，`isSecondary` 会连带变 false，
+     * 返回手势就失效了——这是拆成两个属性的唯一原因。
+     */
+    val showsBottomNav: Boolean
+        get() = !isSecondary || route is Route.TripTrack
 
     /** 点击底部 Tab：切 Tab 并回到该 Tab 的根页面 */
     fun selectTab(target: Tab): NavState = NavState(

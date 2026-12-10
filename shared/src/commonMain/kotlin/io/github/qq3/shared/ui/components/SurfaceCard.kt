@@ -6,14 +6,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.glass.hazeGlass
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -95,6 +100,71 @@ fun SurfaceCard(
             .padding(contentPadding),
         content = content,
     )
+}
+
+/**
+ * 带标题的内容卡片：标题画在卡内顶部，卡片边界即分组边界。
+ *
+ * 为什么把二级标题收进卡里（替代卡外的 [SectionTitle]）：
+ * 1. **归属明确**——卡外标题与卡片是两种独立物件，读者要靠位置猜标题管到哪；
+ *    一页有两张相邻卡片时（如「本地缓存」下的统计卡 + 清除卡）尤其含糊。
+ *    标题进卡后，卡片边界直接说明了归属。
+ * 2. **少一层悬浮元素**——页面上只剩「卡片」一种物件，视线不必在标题与卡之间来回。
+ * 3. **省高度**——每个区块省掉卡外约 24dp（标题行 + 底部留白）。
+ *
+ * 标题样式与 [SectionTitle] 刻意不同：卡外标题是 11sp 灰色 overline，只做安静注脚；
+ * 卡内标题用 12sp + SemiBold + [QQ3Colors.Ink]，因为卡内还有「名称 / 车型」这类
+ * 灰色 regular 的行标签，若标题也灰，两者就分不出谁是标题。
+ *
+ * 不加分隔线：延续项目「靠留白分组」的做法，标题与内容间隔 [titleGap] 即可。
+ *
+ * [bleedContent] 用于地图这类**需要贴住卡片边缘**的内容：开启后标题仍带内边距，
+ * 内容区左右与底部不留白，图片可以铺满到圆角处。关闭时（默认）内容与标题同样留白。
+ *
+ * 不适用场景：一个标题下有多张卡时（如行程页按日期分组的列表）——那种情况
+ * 标题无法归属到单张卡，应继续用卡外的 [SectionTitle]。
+ */
+@OptIn(dev.chrisbanes.haze.ExperimentalHazeApi::class)
+@Composable
+fun SectionCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(QQ3Shapes.Card),
+    contentPadding: Dp = QQ3Spacing.md,
+    /** 标题与内容的间隔。默认 12dp：比卡内行距（8dp）大，比卡片内边距（16dp）小。 */
+    titleGap: Dp = 12.dp,
+    /** 内容贴边：左右与底部不留白，适合地图/图片；标题仍有内边距。 */
+    bleedContent: Boolean = false,
+    glass: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .let { if (glass) it.glassCardSurface(shape) else it.clip(shape).background(QQ3Colors.Surface) }
+            .hairlineBorder(shape)
+            // 标题单独加内边距，而不是给整卡加：贴边内容需要逃出这个内边距。
+            .padding(
+                top = contentPadding,
+                start = contentPadding,
+                end = contentPadding,
+            ),
+    ) {
+        Text(
+            text = title,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = QQ3Colors.Ink,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(titleGap))
+        if (bleedContent) {
+            // 贴边内容：底部不留白，让图片铺到卡片圆角
+            content()
+        } else {
+            Column(Modifier.padding(bottom = contentPadding)) { content() }
+        }
+    }
 }
 
 /**

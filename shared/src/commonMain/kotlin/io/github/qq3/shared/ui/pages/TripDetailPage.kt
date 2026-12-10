@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,10 +30,8 @@ import io.github.qq3.shared.formatDuration
 import io.github.qq3.shared.hhmm
 import io.github.qq3.shared.platform.TripTrackMap
 import io.github.qq3.shared.ui.components.PageTopBar
-import io.github.qq3.shared.ui.components.SectionTitle
-import io.github.qq3.shared.ui.components.glassCardSurface
+import io.github.qq3.shared.ui.components.SectionCard
 import io.github.qq3.shared.ui.theme.QQ3Colors
-import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
 /** 轨迹点序列化为 renderTrack 期望的 [{lon,lat},...] JSON 数组字符串。 */
@@ -81,59 +78,50 @@ fun TripDetailPage(
         )
 
         // ---- 起终点 ----
-        SectionTitle("行程")
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
-                .padding(QQ3Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
-        ) {
-            PlaceLine(
-                color = QQ3Colors.Success,
-                label = "起点",
-                name = startName,
-                time = trip.startTime?.let(::hhmm),
-            )
-            PlaceLine(
-                color = QQ3Colors.Danger,
-                label = "终点",
-                name = endName,
-                time = trip.endTime?.let(::hhmm),
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(QQ3Colors.SurfaceMuted),
-            )
-            Row(Modifier.fillMaxWidth()) {
-                Metric(
-                    value = formatDistance(trip.mileageKm),
-                    label = "行驶距离",
-                    modifier = Modifier.weight(1f),
+        SectionCard(title = "行程") {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md)) {
+                PlaceLine(
+                    color = QQ3Colors.Success,
+                    label = "起点",
+                    name = startName,
+                    time = trip.startTime?.let(::hhmm),
                 )
-                Metric(
-                    value = formatDuration(trip.durationMinutes),
-                    label = "行驶时长",
-                    modifier = Modifier.weight(1f),
+                PlaceLine(
+                    color = QQ3Colors.Danger,
+                    label = "终点",
+                    name = endName,
+                    time = trip.endTime?.let(::hhmm),
                 )
-                Metric(
-                    value = "${trip.track.points.size}",
-                    label = "轨迹点",
-                    modifier = Modifier.weight(1f),
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(QQ3Colors.SurfaceMuted),
                 )
+                Row(Modifier.fillMaxWidth()) {
+                    Metric(
+                        value = formatDistance(trip.mileageKm),
+                        label = "行驶距离",
+                        modifier = Modifier.weight(1f),
+                    )
+                    Metric(
+                        value = formatDuration(trip.durationMinutes),
+                        label = "行驶时长",
+                        modifier = Modifier.weight(1f),
+                    )
+                    Metric(
+                        value = "${trip.track.points.size}",
+                        label = "轨迹点",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
         // ---- 轨迹地图 ----
         if (trip.hasTrack && amapKey.isNotBlank()) {
-            SectionTitle("行驶轨迹")
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card)),
-            ) {
+            // bleedContent：地图要贴住卡片左右与底边，只有标题留内边距
+            SectionCard(title = "行驶轨迹", bleedContent = true) {
                 TripTrackMap(
                     amapKey = amapKey,
                     securityJsCode = amapSecurityJsCode,

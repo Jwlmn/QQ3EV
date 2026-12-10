@@ -30,7 +30,7 @@ import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.CarTyreView
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.QQ3Icon
-import io.github.qq3.shared.ui.components.SectionTitle
+import io.github.qq3.shared.ui.components.SectionCard
 import io.github.qq3.shared.ui.components.glassCardSurface
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
@@ -144,12 +144,8 @@ fun HomePage(
             """{"lon":${snapshot.longitude},"lat":${snapshot.latitude}}"""
         } else null
         if (pointJson != null && amapKey.isNotBlank()) {
-            SectionTitle("当前位置")
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card)),
-            ) {
+            // bleedContent：地图贴住卡片左右边缘，标题与下方定位时间各自带内边距
+            SectionCard(title = "当前位置", bleedContent = true) {
                 VehicleLocationMap(
                     amapKey = amapKey,
                     securityJsCode = amapSecurityJsCode,
@@ -169,13 +165,19 @@ fun HomePage(
                     },
                 )
                 // 定位时间 = 车辆最后上报时间（车不动坐标就不动）
+                // 收进卡内：它描述的是这张地图的数据来源，放在卡外会被误读成页面级信息
                 snapshot.lastSeenAbsolute()?.let {
                     Text(
                         "定位时间 $it · ${if (snapshot.online == true) "实时" else "最后上报"}",
                         fontSize = 10.sp,
                         color = QQ3Colors.InkSecondary,
                         modifier = Modifier.fillMaxWidth().padding(
-                            horizontal = QQ3Spacing.md, vertical = QQ3Spacing.sm,
+                            start = QQ3Spacing.md,
+                            end = QQ3Spacing.md,
+                            top = QQ3Spacing.sm,
+                            // 底部多给 4dp：贴边内容没有卡片内边距兜底，
+                            // 太少会让最后一行字贴着圆角
+                            bottom = QQ3Spacing.md,
                         ),
                     )
                 }

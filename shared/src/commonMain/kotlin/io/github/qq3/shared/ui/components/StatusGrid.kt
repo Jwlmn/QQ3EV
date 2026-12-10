@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.VehicleSnapshot
@@ -31,11 +32,15 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
  * 每个格子表达「图标 + 状态点 + 标签」。
  * 状态点三态：正常(绿) / 需注意(橙) / 未知(灰)——
  * 未知绝不显示成"正常"，这是本项目一贯的原则。
+ *
+ * [title] 由本组件自己画在卡内顶部，而不是让调用方在外面包一层 [SectionCard]：
+ * 本组件已自带玻璃卡片，外面再包会变成卡套卡。传 null 则只画网格。
  */
 @Composable
 fun StatusGrid(
     snapshot: VehicleSnapshot,
     modifier: Modifier = Modifier,
+    title: String? = null,
 ) {
     val items = buildList {
         add(StatusItem(IconKind.Car, "车门", triState(
@@ -62,7 +67,16 @@ fun StatusGrid(
             .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
             .padding(QQ3Spacing.md),
     ) {
-        // 不重复标题：调用方（状态页）已有「开关状态」分区标题
+        title?.let {
+            Text(
+                text = it,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = QQ3Colors.Ink,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(12.dp))
+        }
         items.chunked(3).forEach { row ->
             Row(
                 Modifier.fillMaxWidth(),

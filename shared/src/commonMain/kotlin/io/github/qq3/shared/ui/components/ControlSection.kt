@@ -238,10 +238,14 @@ fun ControlButton(
 }
 
 /**
- * 区块标题：小型 overline 风格。
+ * 区块标题：小型 overline 风格，画在**卡片之外**。
  *
  * 刻意比正文轻——区块的归属感由留白与卡片分组承担，
  * 标题只做安静的注脚，不与内容抢视觉。
+ *
+ * ⚠️ 优先用 [SectionCard]（标题画在卡内）。只有一种情况该用本组件：
+ * **一个标题下有多张卡**，标题无法归属到单张卡时（如行程页按日期分组的列表）。
+ * 单卡场景用卡外标题会让「标题管到哪」变得含糊，也白白多占一行高度。
  */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
