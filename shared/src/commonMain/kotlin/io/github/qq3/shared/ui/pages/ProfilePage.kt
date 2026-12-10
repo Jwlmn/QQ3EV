@@ -125,8 +125,7 @@ fun ProfilePage(
                 danger = true,
             )
         }
-
-        Spacer(Modifier.height(QQ3Spacing.xl))
+        // 尾部不留白，理由同 ControlPage。
     }
 
     if (confirmClearCache) {

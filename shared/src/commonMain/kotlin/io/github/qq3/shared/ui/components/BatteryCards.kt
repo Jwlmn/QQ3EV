@@ -43,24 +43,17 @@ import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
 /**
- * 电量与充电预约：**一张卡**内的两个区块。
+ * 电量卡：大号电量 + 电量条 + 2×2 明细网格。**只负责「现在」**。
  *
- * ## 为什么合并
+ * ## 为什么拆成两张卡（曾经是一张「电量与充电」）
  *
- * 电量与预约原本是「电量管理」二级页上的两张相邻卡片，搬进控制页后仍各占一卡，
- * 结果是同一件事（这台车还能充多久 / 什么时候充）被卡片边界切成两段，还要多付
- * 一次卡间距与一组内边距。合并后：电量是「现在」，预约是「接下来」，
- * 读完电量视线自然下移一行就是预约，语义更连贯，也省下约 170dp。
+ * 合并的初衷是「电量是现在、预约是接下来」，两者一起读更连贯。但控制页把
+ * 空调卡压成方卡之后，纵向空间不再是瓶颈，横向空白反而更明显：预约区只提供
+ * 一个开关加两行时间，却占满整行，看起来像被拉长的空盒子。
  *
- * ## 为什么预约区收成一行摘要
- *
- * 两排 3 行滚轮（开始 / 结束）是整页最占高度的控件：连标签约 150dp。
- * 但对「看」来说它只提供两个数字。所以默认只显示一行
- * 「每天 00:00 → 08:00 · 共 8 小时」，点这行才展开滚轮去改。
- * 展开是**同一张卡内**的原地展开，不是弹窗也不是跳页——改完直接在这张卡里保存。
- *
- * 总开关常显：它是这个卡最常用的动作，不该藏在展开层里。开关改动同样进入草稿，
- * 一旦与车端不一致就出现「保存计划」按钮（见 [dirty]），不会出现「改了没处保存」。
+ * 拆开后预约充电独立成卡、与空调方卡并排——同一行里「空调」与「预约充电」
+ * 都是**长期生效的设置**，「电量」是**当下读数**，按这个维度分组比按原先的
+ * 「同一件事的两面」更说得通，也少占一整行高度。
  *
  * ## 电量字段口径
  *
@@ -68,18 +61,26 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
  * （`/asd/v1/rt/data` 未登记这两个键，`remainingCharge` 在实车样本里是 65535
  * 无效哨兵），解析层已把它们过滤成 null，这里「拿不到就不显示」，
  * 而不是显示一个假的 0。
- *
- * ## 预约区语义（来自 SDK 文档，勿凭直觉改）
- *
- * - 保存会**整条替换**服务端计划，不是增量修改。
- * - 结束时间早于开始时间时视为次日。
- * - 相同时间有全天/零时长歧义，因此本地直接拒绝。
- *
- * ⚠️ [draft] 由调用方持有：控制页切 Tab 会离开组合树，状态留在本层会丢。
  */
 @Composable
-fun BatteryChargeCard(
+fun BatteryCard(
     snapshot: VehicleSnapshot,
+    modifier: Modifier = Modifier,
+) {
+    SectionCard(title = "电量", modifier = modifier) {
+        BatteryBlock(snapshot)
+    }
+}
+
+/**
+ * 预约充电卡：总开关 + 开始 / 结束时间 + 时长反馈 + 「保存计划」。
+ *
+ * ⚠️ [draft] 由调用方持有：控制页切 Tab 会离开组合树，状态留在本层会丢。
+ * ⚠️ [draft] 为 null 表示服务端计划还没读到——此时整张卡显示一行说明，
+ * 而不是渲染一份捏造的表单：用户可能照着它保存，把车端设置覆盖掉。
+ */
+@Composable
+fun ChargeScheduleCard(
     draft: ChargeSchedule?,
     busy: Boolean,
     /** 草稿与车端计划是否已不同；为 true 时出现「保存计划」。 */
@@ -88,13 +89,34 @@ fun BatteryChargeCard(
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SectionCard(title = "电量与充电", modifier = modifier) {
-        BatteryBlock(snapshot)
-
-        // draft 为 null 表示服务端计划还没读到：渲染一份捏造的表单更危险——
-        // 用户可能照着它保存，把车端设置覆盖掉。
-        if (draft != null) {
-            Divider()
+    SectionCard(
+        title = "预约充电",
+        modifier = modifier,
+        // 总开关提到标题行：它是这张卡最常用的动作，原先单独占一行
+        // （还要配一句「每天自动充电」副标题）既费高度又没说新东西。
+        // 位置已经表达了「开关管这张卡」，副标题因此一并删掉。
+        trailing = if (draft == null) null else {
+            {
+                Switch(
+                    checked = draft.masterEnabled,
+                    onCheckedChange = { onDraftChange(draft.copy(masterEnabled = it)) },
+                    enabled = !busy,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = QQ3Colors.Accent,
+                    ),
+                )
+            }
+        },
+    ) {
+        if (draft == null) {
+            // 读不到计划时说清楚「没读到」，避免用户以为预约被关掉了
+            Text(
+                "暂未读取到车端计划",
+                fontSize = 12.sp,
+                color = QQ3Colors.InkSecondary,
+            )
+        } else {
             ChargeScheduleBlock(
                 draft = draft,
                 busy = busy,
@@ -104,24 +126,6 @@ fun BatteryChargeCard(
             )
         }
     }
-}
-
-/**
- * 卡内分隔：1dp 发丝线 + 上下各 12dp。
- *
- * 用线而不是再加一张卡：合并成一张卡的收益正是去掉卡边界，
- * 这里只需要一个「同一张卡里换了话题」的轻提示。
- */
-@Composable
-private fun Divider() {
-    Spacer(Modifier.height(QQ3Spacing.md))
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(QQ3Colors.Hairline),
-    )
-    Spacer(Modifier.height(QQ3Spacing.md))
 }
 
 /**
@@ -172,36 +176,8 @@ private fun ChargeScheduleBlock(
     val duration = chargeDurationMinutes(draft.startTime, draft.endTime)
     val valid = duration != null
 
-    // ---- 标题 + 总开关 ----
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                "预约充电",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = QQ3Colors.Ink,
-            )
-            Text(
-                if (draft.masterEnabled) "每天到点自动开始充电" else "已关闭，不会自动充电",
-                fontSize = 11.sp,
-                color = if (draft.masterEnabled) QQ3Colors.InkSecondary else QQ3Colors.Warning,
-            )
-        }
-        Switch(
-            checked = draft.masterEnabled,
-            onCheckedChange = { onDraftChange(draft.copy(masterEnabled = it)) },
-            enabled = !busy,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = QQ3Colors.Accent,
-            ),
-        )
-    }
-
-    Spacer(Modifier.height(QQ3Spacing.md))
+    // 总开关已移到卡片标题行（见 ChargeScheduleCard 的 trailing），
+    // 这里直接从时间参数开始，不再占用一整行。
 
     // ---- 开始 / 结束 ----
     TimeRow(
@@ -332,17 +308,22 @@ private fun TimeRow(
     ) {
         // 标签固定 30dp：两个汉字 11sp ≈ 22dp，与 ControlSection 的 ControlGroup
         // 一致，让「开始 / 结束」两行的框左边缘对齐。
+        //
+        // ⚠️ 这 30dp 是**最紧的一列**能容下的上限：预约卡改成与空调方卡并排后，
+        // 一行只剩约 150dp，「标签 30 + 时间框 130」正好贴边。因此时间框内部
+        // 改成弹性宽度（见下方），保证窄屏或大字号时优先压缩数字区，
+        // 而不是让整行溢出卡片。
         Text(
             label,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             color = QQ3Colors.InkSecondary,
-            modifier = Modifier.width(30.dp),
         )
         Spacer(Modifier.width(QQ3Spacing.xs))
 
         Row(
             Modifier
+                .weight(1f)
                 .clip(RoundedCornerShape(QQ3Shapes.Small))
                 .background(QQ3Colors.SurfaceMuted)
                 .padding(2.dp),
@@ -359,15 +340,21 @@ private fun TimeRow(
                 // 折行会让「00:0 / 0」这种断字比溢出更糟。
                 maxLines = 1,
                 softWrap = false,
-                fontSize = 18.sp,
+                // 15sp 而不是原来的 18sp：预约卡与空调方卡并排后，这一行只剩
+                // 约 143dp，「标签 + 两个按钮 + 五个字符」放不下 18sp。
+                // 实测 18sp + weight 时数字被裁成「00:0」（2026-12-10 真机截图）。
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = QQ3Colors.Ink,
-                // 固定宽度让「08:00」与「11:30」占同样宽，按钮不会左右跳。
-                // 72dp 是实测下限：18sp + 五位字符约 62dp，留 10dp 呼吸；
-                // 再窄就会折成两行（58dp 时「00:0」与「0」被拆开，踩过）。
+                // 让「08:00」与「11:30」占同样宽，按钮不会左右跳。
+                //
+                // 这里用 weight 而不是固定 72dp：预约卡与空调方卡并排后，
+                // 单行可用宽度降到约 150dp，固定值必然溢出。weight 让数字区
+                // 随卡片伸缩——宽屏上仍接近原来的 72dp 观感，
+                // 窄屏/大字号时先压数字区，保证「− 08:00 +」始终在同一行。
                 modifier = Modifier
-                    .width(72.dp)
-                    .padding(horizontal = QQ3Spacing.xs),
+                    .weight(1f)
+                    .padding(horizontal = 2.dp),
                 textAlign = TextAlign.Center,
             )
             MiniStepButton(
@@ -379,7 +366,7 @@ private fun TimeRow(
     }
 }
 
-/** 小加减按钮：28dp 方块，够大能点、够小不抢视线。 */
+/** 小加减按钮：26dp 方块，够大能点、够小不抢视线。 */
 @Composable
 private fun MiniStepButton(
     symbol: String,
@@ -388,7 +375,7 @@ private fun MiniStepButton(
 ) {
     Box(
         Modifier
-            .size(28.dp)
+            .size(26.dp)
             .clip(RoundedCornerShape(QQ3Shapes.Small))
             .background(if (enabled) QQ3Colors.Surface else Color.Transparent)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
@@ -425,8 +412,15 @@ private fun BatteryBlock(snapshot: VehicleSnapshot) {
                 modifier = Modifier.padding(bottom = 4.dp, start = 2.dp),
             )
             Spacer(Modifier.weight(1f))
-            // 充电状态用胶囊标签：这是本卡最需要「一眼看到」的动态信息
-            ChargingChip(snapshot.charging)
+            // 充电状态用胶囊标签：这是本卡最需要「一眼看到」的动态信息。
+            // 充电功率与剩余时间也塞进这个标签（而不是另起一行），
+            // 因为它们只在充电时才有值，正好与标签的出现时机重合。
+            ChargingChip(
+                charging = snapshot.charging,
+                powerText = snapshot.chargePowerKw?.let { formatPower(it) },
+                remainText = (snapshot.fastChargeRemainMinutes ?: snapshot.chargeRemainMinutes)
+                    ?.let { formatRemain(it) },
+            )
         }
 
         Spacer(Modifier.height(6.dp))
@@ -452,25 +446,8 @@ private fun BatteryBlock(snapshot: VehicleSnapshot) {
             )
         }
 
-        // 充电功率与剩余时间：有有效值才显示这一行。
-        //
-        // 三个字段都已在解析层处理过「不该显示」的情形：
-        // 功率要求 chargingFlag 为充电中（行驶中动能回收也会让 instRegenPower 为正），
-        // 剩余时间在未插枪时是 65535 哨兵，因此这里「有值即显示」即可。
-        if (snapshot.chargePowerKw != null || snapshot.chargeRemainMinutes != null ||
-            snapshot.fastChargeRemainMinutes != null
-        ) {
-            Spacer(Modifier.height(QQ3Spacing.xs))
-            Row(Modifier.fillMaxWidth()) {
-                BatteryCell(
-                    "充电功率",
-                    snapshot.chargePowerKw?.let { formatPower(it) },
-                    Modifier.weight(1f),
-                )
-                val remain = snapshot.fastChargeRemainMinutes ?: snapshot.chargeRemainMinutes
-                BatteryCell("剩余充满", remain?.let { formatRemain(it) }, Modifier.weight(1f))
-            }
-        }
+        // 充电功率与剩余时间不再单独占一行：它们改由电量百分比右侧的
+        // 充电标签承载（见 [ChargingChip]）。理由见下方 ChargingChip 注释。
     }
 }
 
@@ -514,12 +491,47 @@ private fun BatteryBar(percent: Int?, color: Color) {
     }
 }
 
+/**
+ * 充电状态标签，可附带「功率 · 剩余时间」。
+ *
+ * ## 为什么功率与剩余时间并进标签，而不是单独一行
+ *
+ * 它们只在**充电中**才有值，所以原先的做法是一行「充电功率 / 剩余充满」，
+ * 充电时才凭空长出来——控制页因此多出约 91px。实测（2026-12-10 真机）
+ * 本页在「未充电」时余量只剩约 39px，这一行一出现就刚好触发滚动，
+ * 整页会跟着上移十几 dp，用户正在看的按钮位置发生位移。
+ *
+ * 并入标签后有几处收益：
+ * - 高度恒定，充电与否都不影响布局（不再有「一充电就抖一下」）
+ * - 三个信息本就是同一条因果链：**在充电** → 功率多少 → 还要多久
+ * - 标签只在需要时才有内容，未充电时仍然只有一个「未充电」
+ *
+ * 标签内用 `·` 分隔并整体 `maxLines = 1`：极端字号下宁可标签变宽，
+ * 也不换行撑高这一行（换行会再次引入高度变化）。
+ */
 @Composable
-private fun ChargingChip(charging: Boolean?) {
-    val (text, tint) = when (charging) {
-        true -> "充电中" to QQ3Colors.Success
-        false -> "未充电" to QQ3Colors.InkSecondary
-        null -> "未知" to QQ3Colors.Neutral
+private fun ChargingChip(
+    charging: Boolean?,
+    powerText: String? = null,
+    remainText: String? = null,
+) {
+    val base = when (charging) {
+        true -> "充电中"
+        false -> "未充电"
+        null -> "未知"
+    }
+    // 只有真的在充电时才追加功率/剩余：未插枪时这两个值本就为 null，
+    // 但即便有残留值也不该在「未充电」标签里出现，避免自相矛盾。
+    val detail = if (charging == true) {
+        listOfNotNull(powerText, remainText).joinToString(" · ")
+    } else {
+        ""
+    }
+    val text = if (detail.isEmpty()) base else "$base · $detail"
+    val tint = when (charging) {
+        true -> QQ3Colors.Success
+        false -> QQ3Colors.InkSecondary
+        null -> QQ3Colors.Neutral
     }
     Box(
         Modifier
@@ -535,7 +547,14 @@ private fun ChargingChip(charging: Boolean?) {
                     .background(tint),
             )
             Spacer(Modifier.size(4.dp))
-            Text(text, fontSize = 11.sp, color = tint, fontWeight = FontWeight.Medium)
+            Text(
+                text,
+                fontSize = 11.sp,
+                color = tint,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }

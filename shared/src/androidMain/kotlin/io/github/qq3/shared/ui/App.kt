@@ -47,7 +47,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.cheryvehiclesdk.CheryException
 import io.github.cheryvehiclesdk.QQLoginException
-import io.github.qq3.shared.AirMode
 import io.github.qq3.shared.CaptchaImage
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction
@@ -415,7 +414,7 @@ private fun AppContent(
      * 预约充电的编辑草稿。
      *
      * 不能放在 ControlPage 内部：切 Tab 时 ControlPage 会离开组合树，
-     * `rememberSaveable` 在那种场景下不保证存活（airMode 踩过同一个坑），
+     * `rememberSaveable` 在那种场景下不保证存活（空调温度踩过同一个坑），
      * 用户改完时段切走再回来，草稿会跳回服务端旧值。
      *
      * 初值来自服务端计划；读到 null 时保持 null——此时不渲染表单，
@@ -519,22 +518,11 @@ private fun AppContent(
      */
     var consecutivePollFailures by remember { mutableIntStateOf(0) }
 
-    // 空调参数提到这里而不是留在 ControlPage 内：
+    // 空调温度提到这里而不是留在 ControlPage 内：
     // 切 Tab 时 ControlPage 会离开组合树，`rememberSaveable` 在该场景下
     // 不保证存活（实测切走再回来会跳回默认值）。放在 App 层可跨 Tab 保持。
-    // 默认 24℃ 是舒适区中点；模式默认制冷（airType="0" 是上游实测验证过的值），
-    // 但界面不会把它标成「已选中」——车况读不到模式，见 airModeChosen。
+    // 默认 24℃ 是舒适区中点。
     var airTemperature by rememberSaveable { mutableIntStateOf(24) }
-    var airModeIndex by rememberSaveable { mutableIntStateOf(0) }
-
-    /**
-     * 用户是否主动选过模式。
-     *
-     * 车况 62 个字段里没有任何制冷/制热标志（2026-12-10 全量核查），
-     * 所以「高亮某一项」只能表达「我选了要下发的」，不能表达「车在用这个」。
-     * 用户没选过就都不高亮——否则会出现车在制热、界面高亮制冷的假信息。
-     */
-    var airModeChosen by rememberSaveable { mutableStateOf(false) }
 
     /**
      * 手机侧刚下发、但车端还没回报确认的空调参数。
@@ -548,14 +536,13 @@ private fun AppContent(
      */
     var airPendingTemperature by remember { mutableStateOf<Int?>(null) }
     /**
-     * 最近一次「用户改了参数」的请求序号。
+     * 最近一次「用户改了温度」的请求序号，用来触发防抖下发。
      *
-     * 为什么不用 airPendingMode 直接当触发器：模式改完要清掉标记，
+     * 为什么不用 airPendingTemperature 直接当触发器：下发完要清掉这个标记，
      * 而清标记本身又会重新触发下发 Effect，导致同一条指令发两次。
      * 用一个只增不减的序号当 key，清标记就不会再触发。
      */
     var airRequestSeq by remember { mutableIntStateOf(0) }
-    var airPendingMode by remember { mutableStateOf<AirMode?>(null) }
 
     /**
      * 本次会话是否刚成功下发过「开启空调」。
@@ -1046,13 +1033,12 @@ private fun AppContent(
         // 关机状态下不发：空调关着时改参数没有意义，等用户点开启
         if (snapshot?.airOn != true) return@LaunchedEffect
         kotlinx.coroutines.delay(AIR_DEBOUNCE_MS)
-        val mode = airPendingMode ?: AirMode.entries.getOrElse(airModeIndex) { AirMode.COOL }
-        // 用户刚调了温度/模式：进 5 秒档，等车端把新值回报上来
+        // 用户刚调了温度：进 5 秒档，等车端把新值回报上来
         markUserAction()
         busy = true
         try {
             val outcome = withContext(Dispatchers.IO) {
-                repo.turnOnAir(v.vin, mode, pendingTemp)
+                repo.turnOnAir(v.vin, pendingTemp)
             }
             when (outcome) {
                 is CommandOutcome.Success -> {
@@ -1070,10 +1056,8 @@ private fun AppContent(
         } catch (e: Exception) {
             message = "调整失败：${friendlyError(e)}"
         } finally {
-            // 模式无法从车端确认（车况无此字段），下发结束即视为完成，
-            // 否则「已下发」标签会永久停留。温度不在此清：
-            // 它要等车端回报出同样的值才清，避免闪回旧值。
-            airPendingMode = null
+            // 待确认温度不在此清：它要等车端回报出同样的值才清，
+            // 否则下发完立刻回到车端旧值，看起来像「按了又弹回去」。
             busy = false
         }
     }
@@ -1159,22 +1143,7 @@ private fun AppContent(
                             snapshot = snapshot!!,
                             busy = busy,
                             onAction = { runAction(it) },
-                            airMode = AirMode.entries.getOrElse(airModeIndex) { AirMode.COOL },
                             airTemperature = airTemperature,
-                            onAirModeChange = {
-                                airModeIndex = AirMode.entries.indexOf(it)
-                                airModeChosen = true
-                                // 模式切换同样要下发：协议 airType 与温度是同一次
-                                // 请求里的两个参数，只改本地不会让车端换模式。
-                                airPendingMode = it
-                                // 模式与温度是同一次请求里的两个参数，必须凑齐：
-                                // 温度取「待确认值 → 车端值 → 本地值」第一个可用的，
-                                // 否则 LaunchedEffect 因温度为空直接返回，模式发不出去
-                                airPendingTemperature = airPendingTemperature
-                                    ?: snapshot?.airTemperature
-                                    ?: airTemperature
-                                airRequestSeq++
-                            },
                             onAirTemperatureChange = {
                                 airTemperature = it
                                 // 记下意图值并递增序号 → 触发防抖下发
@@ -1197,19 +1166,17 @@ private fun AppContent(
                             onSaveChargeSchedule = { saveChargeSchedule() },
                             dataAgeMinutes = snapshot!!.minutesSinceUpdate(System.currentTimeMillis()),
                             justCommandedAirOn = airCommandedOn,
-                            airModeChosen = airModeChosen,
                             airPendingTemperature = airPendingTemperature,
-                            airPendingMode = airPendingMode,
-                            onTurnOnAir = { mode, temp ->
+                            onTurnOnAir = { temp ->
                                 val v = vehicle ?: return@ControlPage
                                 scope.launch {
                                     busy = true
                                     try {
                                         val outcome = withContext(Dispatchers.IO) {
-                                            repo.turnOnAir(v.vin, mode, temp)
+                                            repo.turnOnAir(v.vin, temp)
                                         }
                                         message = when (outcome) {
-                                            is CommandOutcome.Success -> "空调已开启：${mode.label} ${temp}℃"
+                                            is CommandOutcome.Success -> "空调已开启：$temp℃"
                                             is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
                                             is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
                                             is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"

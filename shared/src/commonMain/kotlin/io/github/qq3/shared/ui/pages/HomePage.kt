@@ -195,7 +195,6 @@ fun HomePage(
                 textAlign = TextAlign.Center,
             )
         }
-
-        Spacer(Modifier.height(QQ3Spacing.xl))
+        // 尾部不留白，理由同 ControlPage：内容止于导航栏上方，导航栏自带分隔线。
     }
 }

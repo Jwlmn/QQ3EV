@@ -136,6 +136,14 @@ fun SectionCard(
     /** 内容贴边：左右与底部不留白，适合地图/图片；标题仍有内边距。 */
     bleedContent: Boolean = false,
     glass: Boolean = true,
+    /**
+     * 标题行右侧的附加控件（如开关）。
+     *
+     * 存在的理由：有些卡片的主体就是一个开关（预约充电），把开关放在标题
+     * 同一行比「标题一行 + 开关一行」省掉整整 30dp 高度，且「开关管的就是
+     * 这张卡」这件事由位置直接说明，不需要再写一行副标题解释。
+     */
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -150,13 +158,31 @@ fun SectionCard(
                 end = contentPadding,
             ),
     ) {
-        Text(
-            text = title,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = QQ3Colors.Ink,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (trailing == null) {
+            Text(
+                text = title,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = QQ3Colors.Ink,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            // 有附加控件时标题让位给控件：标题占剩余宽度，控件贴右。
+            // 用 Row 而不是 Box，避免开关与长标题在极端字号下重叠。
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = QQ3Colors.Ink,
+                    modifier = Modifier.weight(1f),
+                )
+                trailing()
+            }
+        }
         Spacer(Modifier.height(titleGap))
         if (bleedContent) {
             // 贴边内容：底部不留白，让图片铺到卡片圆角

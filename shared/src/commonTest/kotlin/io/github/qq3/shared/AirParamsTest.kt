@@ -44,20 +44,13 @@ class AirParamsTest {
     }
 
     @Test
-    fun airModeWireValues() {
-        // airType 观测值 "0"/"1"；语义按奇瑞电车约定推测（0=制冷/1=制热），
-        // 上游只实测过 "0"。这里钉住映射，防误改。
-        assertEquals("0", AirMode.COOL.wire)
-        assertEquals("1", AirMode.HEAT.wire)
+    fun airTypeIsFixedToVerifiedValue() {
+        // QQ3EV 车端不支持设置是否开启 AC、也不区分制冷/制热（2026-12-10 实车确认），
+        // 界面上的模式选择已删除。airType 仍随请求发送，但固定成唯一实测过的 "0"。
+        // 这条测试守的是「别有人把某个未经证实的值写进去」。
+        assertEquals("0", QQ3Repository.AIR_TYPE)
         // air_off 由 ControlAction.AIR_OFF 走 qqControl 白名单（airControlType="0"），
         // 不带 airType 变更——关闭与模式无关
-    }
-
-    @Test
-    fun airModeDefaultsToVerifiedValue() {
-        // 默认模式必须是上游实测验证过的制冷（airType="0"），
-        // 制热语义未验证，不能做默认值
-        assertEquals(AirMode.COOL, AirMode.entries.first())
     }
 
     @Test
@@ -75,18 +68,18 @@ class AirParamsTest {
         // 用户要求「默认永久开启」，空调请求不再带 times。
         // 协议目录里 times 是 required=false，省略合法。
         // 这条测试守的是「别有人好心把 times 加回去」。
-        val params = buildAirParams(AirMode.HEAT, 26)
+        val params = buildAirParams(26)
         assertTrue(!params.containsKey("times"), "空调请求不应包含 times")
         assertTrue(!params.containsKey("duration"))
-        assertEquals("1", params["airType"])
+        assertEquals("0", params["airType"])
         assertEquals("1", params["airControlType"])
         assertEquals("26", params["temperature"])
     }
 
     /** 与 QQ3Repository.turnOnAir 构造的参数体保持一致（只取关键字段）。 */
-    private fun buildAirParams(mode: AirMode, temperature: Int): Map<String, String> =
+    private fun buildAirParams(temperature: Int): Map<String, String> =
         mapOf(
-            "airType" to mode.wire,
+            "airType" to QQ3Repository.AIR_TYPE,
             "airControlType" to "1",
             "temperature" to temperature.toString(),
         )
@@ -137,7 +130,8 @@ class AirStateParsingTest {
     @Test
     fun snapshotCarriesNoAirMode() {
         // 车况 62 个字段里没有任何制冷/制热标志。
-        // 这条测试守的是：别有人以为能从中解析出模式。
+        // 界面上的模式选择已删除（车端不支持），这条测试守的是：别有人以为
+        // 能从车况里解析出模式、再把「制冷/制热」装作双向同步回界面。
         val raw = mapOf(
             "airState" to "0",
             "lAreaTemp" to "28.0",
@@ -147,7 +141,7 @@ class AirStateParsingTest {
         )
         val s = VehicleSnapshot.fromRaw(raw)
         assertEquals(true, s.airOn)
-        // 模式不在快照里——这正是界面不能写「制热 · 28℃」的原因
+        // 模式不在快照里——所以界面上只剩温度，不再断言任何模式
         assertEquals(28, s.airTemperature)
     }
 }

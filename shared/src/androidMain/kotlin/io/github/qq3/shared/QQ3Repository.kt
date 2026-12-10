@@ -451,14 +451,16 @@ class QQ3Repository(
     }
 
     /**
-     * 开启空调（可指定模式与温度）。
+     * 开启空调（指定设定温度）。
      *
      * 协议字段（`/asc/v1/vc/airControl`）：
-     * - `airType`：模式。观测值 "0"/"1"，按奇瑞电车通用约定推测
-     *   0=制冷（AC 压缩机）、1=制热（PTC）。**语义未实车验证**，
-     *   上游只实测过 "0"。验证后如有出入需调换映射。
      * - `airControlType="1"` 开 / `"0"` 关（实测值）
      * - `temperature` 摄氏度字符串
+     * - `airType`：**固定发 [AIR_TYPE]**，不再由调用方指定。
+     *   2026-12-10 实车确认 QQ3EV 车端不支持设置是否开启 AC，也不区分
+     *   制冷 / 制热；界面上的模式选择已随之删除。该字段仍是请求体的一部分
+     *   （抓包观测到上游一直在发），因此保留发送、固定成唯一实测过的值，
+     *   避免因省略字段触发未验证的服务端行为。
      *
      * **不发送 `times`（运行时长）**：按用户要求改为「开启后常开、由用户自己关」。
      * 协议目录里 `times` 是 `required: false`，省略是合法的；SDK 的
@@ -475,13 +477,12 @@ class QQ3Repository(
      */
     fun turnOnAir(
         vin: String,
-        mode: AirMode,
         temperature: Int,
         waitMillis: Long = 30_000,
     ): CommandOutcome {
         val t = temperature.coerceIn(MIN_TEMP, MAX_TEMP)
         val params = JSONObject()
-            .put("airType", mode.wire)
+            .put("airType", AIR_TYPE)
             .put("airControlType", "1")
             .put("temperature", t.toString())
         return submitRaw(
@@ -534,6 +535,15 @@ class QQ3Repository(
 
         /** 温度上限：多数车型空调最高 30℃ */
         const val MAX_TEMP = 30
+
+        /**
+         * 空调请求里 `airType` 的固定值。
+         *
+         * 这是抓包观测到上游一直在发的那个值（唯一实测值）。QQ3EV 车端
+         * 不支持设置是否开启 AC、也不区分制冷/制热，所以界面不再提供选择，
+         * 该字段仅作为协议固定参数原样发送。
+         */
+        const val AIR_TYPE = "0"
 
         /** 递归转换 org.json 结构为纯 Kotlin 集合，见上方说明。 */
         internal fun toPlain(value: Any?): Any? = when (value) {

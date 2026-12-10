@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -20,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -160,81 +158,6 @@ private fun StepperButton(
     }
 }
 
-/**
- * 空调模式选择：制冷 / 制热 两枚并排。
- *
- * 与温度步进器分开成两块，是因为模式切换会改变车辆实际执行机构
- * （压缩机 vs PTC），比调 1℃ 的语义重得多，视觉上不该混在同一个控件里。
- *
- * ⚠️ 选中态必须用**实心 Accent + 白字**，不能用浅色底：
- * 早期用 QQBlueSoft 做选中底，与未选中的浅米色亮度只差 0.44%，
- * 两者都是近白色，在手机上根本看不出哪个被选中（实测用户反馈「点了没反应」）。
- *
- * ⚠️ [selectedIndex] 允许为 **-1**，表示「当前没有选项被选中」。
- * 这不是异常态，而是 QQ3 的真实情况：车况 62 个字段里没有任何制冷/制热标志，
- * 车端模式无从得知。此时若强行高亮某一项（例如因为 airType="0" 是默认值），
- * 就会出现「车在制热、界面高亮制冷」的假信息。宁可都不选。
- */
-@Composable
-fun AirModeSelector(
-    modes: List<Pair<String, String>>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    /**
-     * 紧凑模式：只留模式名，去掉下方执行机构说明。
-     *
-     * 用于控制页把「模式 + 温度」并排成一行（见 [AirControlBlock]）。
-     * 此时每个选项只有约 65dp 宽，那句 14 字说明会折成三行；
-     * 说明本身不丢，改由状态行副标题呈现当前所选模式的说明。
-     */
-    compact: Boolean = false,
-) {
-    Row(
-        modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-    ) {
-        modes.forEachIndexed { index, (label, hint) ->
-            val selected = index == selectedIndex
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(QQ3Shapes.Button))
-                    .background(if (selected) QQ3Colors.Accent else QQ3Colors.SurfaceMuted)
-                    // 用 selectable 而非 clickable：把「已选中」暴露给无障碍服务，
-                    // 也让背景色之外多一层可验证的语义（纯配色对读屏用户无效）。
-                    .selectable(
-                        selected = selected,
-                        enabled = enabled,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(index) },
-                    )
-                    .padding(vertical = if (compact) 9.dp else QQ3Spacing.sm),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    label,
-                    fontSize = 14.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) Color.White else QQ3Colors.InkSecondary,
-                    maxLines = 1,
-                )
-                if (!compact) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        hint,
-                        fontSize = 9.sp,
-                        // 选中态底是实心蓝，副标题必须跟着变白，否则蓝底深灰字看不清
-                        color = if (selected) Color.White.copy(alpha = 0.85f) else QQ3Colors.InkSecondary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** 空调开关图标按钮：圆角方块，开启态填 QQ 蓝。 */
 @Composable
 fun AirPowerButton(
@@ -242,6 +165,14 @@ fun AirPowerButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * 按钮边长，同时决定图标大小。
+     *
+     * 默认 44dp 是触摸目标的下限（低于这个尺寸拇指命中率明显下降）。
+     * 空调卡做成方形后纵向空间变紧，调用方可以传更小的值，
+     * 但**不该低于 40dp**。
+     */
+    size: Dp = 44.dp,
 ) {
     val bg = when {
         !enabled -> QQ3Colors.SurfaceMuted
@@ -256,12 +187,12 @@ fun AirPowerButton(
 
     Box(
         modifier = modifier
-            .size(52.dp)
+            .size(size)
             .clip(RoundedCornerShape(QQ3Shapes.Button))
             .background(bg)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        QQ3Icon(IconKind.Power, fg, size = 26.dp)
+        QQ3Icon(IconKind.Power, fg, size = size * 0.5f)
     }
 }
