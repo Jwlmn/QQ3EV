@@ -73,12 +73,12 @@ fun TemperatureStepper(
                     value.toString(),
                     fontSize = 40.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (enabled) QQ3Colors.QQBlue else QQ3Colors.InkSecondary,
+                    color = if (enabled) QQ3Colors.Accent else QQ3Colors.InkSecondary,
                 )
                 Text(
                     "℃",
                     fontSize = 18.sp,
-                    color = if (enabled) QQ3Colors.QQBlue else QQ3Colors.InkSecondary,
+                    color = if (enabled) QQ3Colors.Accent else QQ3Colors.InkSecondary,
                     modifier = Modifier.padding(bottom = 6.dp, start = 2.dp),
                 )
             }
@@ -109,8 +109,8 @@ private fun StepperButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = if (enabled) QQ3Colors.QQBlueSoft else QQ3Colors.CreamSoft
-    val fg = if (enabled) QQ3Colors.QQBlueDark else QQ3Colors.InkSecondary.copy(alpha = 0.4f)
+    val bg = if (enabled) QQ3Colors.AccentSoft else QQ3Colors.SurfaceMuted
+    val fg = if (enabled) QQ3Colors.AccentStrong else QQ3Colors.InkSecondary.copy(alpha = 0.4f)
 
     Box(
         modifier = Modifier
@@ -166,7 +166,7 @@ fun AirModeSelector(
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(QQ3Shapes.Button))
-                    .background(if (selected) QQ3Colors.QQBlue else QQ3Colors.CreamSoft)
+                    .background(if (selected) QQ3Colors.Accent else QQ3Colors.SurfaceMuted)
                     // 用 selectable 而非 clickable：把「已选中」暴露给无障碍服务，
                     // 也让背景色之外多一层可验证的语义（纯配色对读屏用户无效）。
                     .selectable(
@@ -206,9 +206,9 @@ fun AirPowerButton(
     modifier: Modifier = Modifier,
 ) {
     val bg = when {
-        !enabled -> QQ3Colors.CreamSoft
-        on -> QQ3Colors.QQBlue
-        else -> QQ3Colors.CreamSoft
+        !enabled -> QQ3Colors.SurfaceMuted
+        on -> QQ3Colors.Accent
+        else -> QQ3Colors.SurfaceMuted
     }
     val fg = when {
         !enabled -> QQ3Colors.InkSecondary.copy(alpha = 0.45f)

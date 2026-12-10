@@ -52,7 +52,7 @@ fun SkeletonBox(
         modifier
             .height(height)
             .clip(RoundedCornerShape(corner))
-            .background(QQ3Colors.CreamSoft.copy(alpha = alpha)),
+            .background(QQ3Colors.SurfaceMuted.copy(alpha = alpha)),
     )
 }
 

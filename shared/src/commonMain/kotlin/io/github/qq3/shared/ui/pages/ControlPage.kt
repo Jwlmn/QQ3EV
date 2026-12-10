@@ -15,6 +15,7 @@ import io.github.qq3.shared.AirMode
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.AirControlBlock
+import io.github.qq3.shared.ui.components.BottomNavHeight
 import io.github.qq3.shared.ui.components.ControlSection
 import io.github.qq3.shared.ui.components.EntryRow
 import io.github.qq3.shared.ui.components.IconKind
@@ -58,7 +59,7 @@ fun ControlPage(
     Column(
         Modifier
             .fillMaxSize()
-            .background(QQ3Colors.Cream)
+            .background(QQ3Colors.Canvas)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = QQ3Spacing.md),
         // 区块之间拉开到 lg：留白把"组"分开，比细线或大标题都轻
@@ -104,6 +105,8 @@ fun ControlPage(
         )
         Spacer(Modifier.height(QQ3Spacing.xs))
 
-        Spacer(Modifier.height(QQ3Spacing.xl))
+        // 尾部留白 = 导航栏高度 + 常规间距：让最后一屏内容能滚到玻璃导航栏下方，
+        // 而不是被它盖住（内容区本身没有加底部内边距，见 App.kt）。
+        Spacer(Modifier.height(BottomNavHeight + QQ3Spacing.md))
     }
 }

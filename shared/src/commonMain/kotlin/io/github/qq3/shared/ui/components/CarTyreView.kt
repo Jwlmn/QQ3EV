@@ -92,10 +92,10 @@ fun CarTyreView(
                     Modifier
                         .size(72.dp)
                         .clip(CircleShape)
-                        .background(QQ3Colors.QQBlueSoft),
+                        .background(QQ3Colors.AccentSoft),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Q", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = QQ3Colors.QQBlue)
+                    Text("Q", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = QQ3Colors.Accent)
                 }
             }
         }
@@ -160,7 +160,7 @@ private fun TyreChip(
     Row(
         modifier
             .clip(RoundedCornerShape(QQ3Shapes.Small))
-            .background(if (highlighted) QQ3Colors.QQBlueSoft else QQ3Colors.CreamSoft)
+            .background(if (highlighted) QQ3Colors.AccentSoft else QQ3Colors.SurfaceMuted)
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -196,7 +196,7 @@ private fun TopViewTyreDiagram(
 
         // 车身
         drawRoundRect(
-            color = QQ3Colors.CreamSoft,
+            color = QQ3Colors.SurfaceMuted,
             topLeft = Offset(w * 0.28f, h * 0.04f),
             size = Size(w * 0.44f, h * 0.92f),
             cornerRadius = CornerRadius(w * 0.16f),
@@ -211,7 +211,7 @@ private fun TopViewTyreDiagram(
 
         // 车头指示（挡风玻璃方向）
         drawRoundRect(
-            color = QQ3Colors.QQBlue.copy(alpha = 0.10f),
+            color = QQ3Colors.Accent.copy(alpha = 0.10f),
             topLeft = Offset(w * 0.34f, h * 0.10f),
             size = Size(w * 0.32f, h * 0.20f),
             cornerRadius = CornerRadius(w * 0.10f),
@@ -236,7 +236,7 @@ private fun TopViewTyreDiagram(
             // 选中时加光环
             if (selected == i) {
                 drawCircle(
-                    color = QQ3Colors.QQBlue.copy(alpha = 0.22f),
+                    color = QQ3Colors.Accent.copy(alpha = 0.22f),
                     radius = wheelH * 0.78f,
                     center = Offset(pos.x + wheelW / 2, pos.y + wheelH / 2),
                 )

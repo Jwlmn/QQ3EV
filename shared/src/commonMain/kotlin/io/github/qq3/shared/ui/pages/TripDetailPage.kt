@@ -32,6 +32,7 @@ import io.github.qq3.shared.hhmm
 import io.github.qq3.shared.platform.TripTrackMap
 import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.SectionTitle
+import io.github.qq3.shared.ui.components.glassCardSurface
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -62,7 +63,7 @@ fun TripDetailPage(
     Column(
         Modifier
             .fillMaxSize()
-            .background(QQ3Colors.Cream)
+            .background(QQ3Colors.Canvas)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
@@ -84,8 +85,7 @@ fun TripDetailPage(
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(QQ3Shapes.Card))
-                .background(QQ3Colors.Card)
+                .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
                 .padding(QQ3Spacing.md),
             verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
         ) {
@@ -105,7 +105,7 @@ fun TripDetailPage(
                 Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(QQ3Colors.CreamSoft),
+                    .background(QQ3Colors.SurfaceMuted),
             )
             Row(Modifier.fillMaxWidth()) {
                 Metric(
@@ -132,8 +132,7 @@ fun TripDetailPage(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(QQ3Shapes.Card))
-                    .background(QQ3Colors.Card),
+                    .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card)),
             ) {
                 TripTrackMap(
                     amapKey = amapKey,

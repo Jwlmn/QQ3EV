@@ -94,7 +94,7 @@ private fun WheelPicker(
                 .fillMaxWidth()
                 .height(ITEM_HEIGHT)
                 .clip(RoundedCornerShape(QQ3Shapes.Small))
-                .background(QQ3Colors.QQBlueSoft),
+                .background(QQ3Colors.AccentSoft),
         )
 
         // 可见行：用「中心对齐 + 显式纵向偏移」定位，不依赖 Column 的溢出排列行为。
@@ -122,7 +122,7 @@ private fun WheelPicker(
                         label,
                         fontSize = if (isCenter) 20.sp else 15.sp,
                         fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isCenter) QQ3Colors.QQBlueDark else QQ3Colors.InkSecondary,
+                        color = if (isCenter) QQ3Colors.AccentStrong else QQ3Colors.InkSecondary,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -186,7 +186,7 @@ fun TimeWheel(
         Row(
             Modifier
                 .clip(RoundedCornerShape(QQ3Shapes.Card))
-                .background(QQ3Colors.Card)
+                .background(QQ3Colors.Surface)
                 .padding(vertical = QQ3Spacing.sm, horizontal = QQ3Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -238,7 +238,7 @@ fun WeekdaySelector(
                     .weight(1f)
                     .height(32.dp)
                     .clip(RoundedCornerShape(QQ3Shapes.Small))
-                    .background(if (on) QQ3Colors.QQBlue else QQ3Colors.CreamSoft)
+                    .background(if (on) QQ3Colors.Accent else QQ3Colors.SurfaceMuted)
                     .clickable { onToggle(day.wire) },
                 contentAlignment = Alignment.Center,
             ) {

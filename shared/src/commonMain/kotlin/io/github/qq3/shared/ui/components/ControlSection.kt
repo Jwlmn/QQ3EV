@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -124,7 +123,7 @@ fun ControlSection(
             Text(
                 "正在下发指令…",
                 fontSize = 11.sp,
-                color = QQ3Colors.QQBlue,
+                color = QQ3Colors.Accent,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -164,28 +163,28 @@ fun ControlButton(
     modifier: Modifier = Modifier,
     danger: Boolean = false,
 ) {
+    val shape = RoundedCornerShape(QQ3Shapes.Button)
     val bg = when {
-        !enabled -> QQ3Colors.CreamSoft
-        active -> QQ3Colors.QQBlueSoft
-        else -> QQ3Colors.Card
+        !enabled -> QQ3Colors.SurfaceMuted
+        active -> QQ3Colors.AccentSoft
+        else -> QQ3Colors.Surface
     }
     val fg = when {
         !enabled -> QQ3Colors.InkSecondary.copy(alpha = 0.45f)
-        active -> QQ3Colors.QQBlueDark
+        active -> QQ3Colors.AccentStrong
         danger -> QQ3Colors.Danger
         else -> QQ3Colors.Ink
     }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(QQ3Shapes.Button))
+            .clip(shape)
             .background(bg)
-            // 极淡的投影让卡片从奶油底上"浮"起来一点，不再是平面贴纸
-            .shadow(
-                elevation = 2.dp,
-                shape = RoundedCornerShape(QQ3Shapes.Button),
-                ambientColor = QQ3Colors.Ink.copy(alpha = 0.06f),
-                spotColor = QQ3Colors.Ink.copy(alpha = 0.08f),
+            // 描边代替投影：白底黑字下投影会让浅色界面发脏，1dp 边线足够分层。
+            // 选中态额外用主色描边——只靠浅蓝底在手机上分辨不出来（实测踩过）。
+            .hairlineBorder(
+                shape,
+                color = if (active) QQ3Colors.Accent else QQ3Colors.Hairline,
             )
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = QQ3Spacing.md),

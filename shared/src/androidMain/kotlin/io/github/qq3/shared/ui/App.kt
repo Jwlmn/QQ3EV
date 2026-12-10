@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -18,7 +21,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +77,11 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Theme
+import io.github.qq3.shared.ui.components.BottomNavHeight
+import io.github.qq3.shared.ui.components.PageBackdrop
+import io.github.qq3.shared.ui.theme.LocalCardHazeState
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -519,11 +526,37 @@ private fun AppContent(
     // 系统返回：二级页拦截边缘内滑回 Tab 根页；非二级页交给系统退出应用。
     BackHandler(enabled = nav.isSecondary) { nav = nav.back() }
 
-    Scaffold { padding ->
+    // 边到边（edge-to-edge）模式：不用 Scaffold。
+    //
+    // Scaffold 会自动把状态栏/导航栏高度加到 content padding 上，那会让
+    // 底部玻璃被顶到手势条上方、铺不满屏幕。这里改为自己做 insets 分发：
+    // - 状态栏：只给内容加顶部留白（见下方 statusBarsPadding）
+    // - 导航栏：背景铺满到最下沿，图标与文字由 BottomNav 自己让出高度
+    Box(Modifier.fillMaxSize()) {
         if (loggedIn && vehicle != null && snapshot != null) {
             // ---------- 已登录：Tab + 二级页 ----------
-            Box(Modifier.fillMaxSize().padding(padding).background(QQ3Colors.Cream)) {
-              Column(Modifier.fillMaxSize()) {
+            //
+            // 玻璃需要两个**互相独立**的采样源，不能共用一个：
+            // - backdropState：只捕获最底层的环境渐变（PageBackdrop），供内容卡片折射
+            // - contentState ：捕获整个内容区（含卡片），供底部导航与 Toast 折射
+            //
+            // 若卡片直接采样 contentState，卡片自己也在被捕获的图层里，
+            // 会形成「采样自己」的递归，表现为边缘闪烁与伪影。
+            val backdropState = rememberHazeState()
+            val contentState = rememberHazeState()
+            // 内容卡片通过 CompositionLocal 读取环境底采样源：
+            // 避免把 HazeState 一层层塞进 7 个页面的签名。
+            CompositionLocalProvider(LocalCardHazeState provides backdropState) {
+            Box(Modifier.fillMaxSize().background(QQ3Colors.Canvas)) {
+              // 环境底：给玻璃提供可折射的内容
+              PageBackdrop(hazeState = backdropState)
+
+              Column(
+                  Modifier
+                      .fillMaxSize()
+                      // 只躲状态栏；底部留给玻璃导航栏，内容可以滚到它下面
+                      .statusBarsPadding(),
+              ) {
                 Box(Modifier.weight(1f)) {
                     // 进入行程页时按需加载一次。
                     //
@@ -722,28 +755,32 @@ private fun AppContent(
 
                     }
                 }
+              }
 
-                // 底部导航：二级页隐藏，避免误触与层级混乱
-                if (!nav.isSecondary) {
-                    BottomNav(
-                        current = nav.tab,
-                        onSelect = { nav = nav.selectTab(it) },
-                    )
-                }
+              // 底部导航：覆盖式玻璃浮层，二级页隐藏（避免误触与层级混乱）
+              if (!nav.isSecondary) {
+                  BottomNav(
+                      current = nav.tab,
+                      onSelect = { nav = nav.selectTab(it) },
+                      hazeState = contentState,
+                      modifier = Modifier.align(Alignment.BottomCenter),
+                  )
               }
 
               // 浮动提示：叠加在内容上方，不占据布局空间
               Toast(
                   text = message,
                   kind = message?.let { inferToastKind(it) } ?: ToastKind.Info,
+                  hazeState = contentState,
                   modifier = Modifier
                       .align(Alignment.TopCenter)
                       .padding(top = QQ3Spacing.md),
               )
             }
+            }
         } else if (loggedIn && loading) {
             // ---------- 骨架屏：与真实布局同构，减少加载完成时的跳动 ----------
-            Box(Modifier.fillMaxSize().padding(padding).background(QQ3Colors.Cream)) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding().background(QQ3Colors.Canvas)) {
                 HomeSkeleton()
             }
         } else if (loggedIn && loadError != null) {
@@ -752,7 +789,7 @@ private fun AppContent(
             LoadErrorView(
                 reason = loadError!!,
                 preferRelogin = loadErrorNeedsLogin,
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                 onRetry = { loadVehicle() },
                 onLogout = {
                     repo.clearSession()
@@ -764,7 +801,7 @@ private fun AppContent(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .safeDrawingPadding()
                     .padding(24.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -904,9 +941,9 @@ private fun LoginSection(
                 shape = RoundedCornerShape(QQ3Shapes.Button),
                 colors = ButtonDefaults.buttonColors(
                     // 未发送：QQ 蓝，可点
-                    containerColor = QQ3Colors.QQBlue,
+                    containerColor = QQ3Colors.Accent,
                     contentColor = androidx.compose.ui.graphics.Color.White,
-                    disabledContainerColor = QQ3Colors.CreamSoft,
+                    disabledContainerColor = QQ3Colors.SurfaceMuted,
                     disabledContentColor = QQ3Colors.InkSecondary,
                 ),
                 modifier = Modifier.height(56.dp),
@@ -969,7 +1006,7 @@ private fun CaptchaDialog(
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onRefresh, enabled = !loading) {
-                        Text(if (loading && imageData != null) "取图中…" else "换一张", fontSize = 13.sp, color = QQ3Colors.QQBlue)
+                        Text(if (loading && imageData != null) "取图中…" else "换一张", fontSize = 13.sp, color = QQ3Colors.Accent)
                     }
                 }
                 QQ3TextField(
@@ -1011,12 +1048,12 @@ private fun QQ3TextField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         shape = RoundedCornerShape(QQ3Shapes.Button),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = QQ3Colors.QQBlue,
+            focusedBorderColor = QQ3Colors.Accent,
             unfocusedBorderColor = QQ3Colors.Neutral.copy(alpha = 0.4f),
-            focusedContainerColor = QQ3Colors.Card,
-            unfocusedContainerColor = QQ3Colors.Card,
-            cursorColor = QQ3Colors.QQBlue,
-            focusedLabelColor = QQ3Colors.QQBlue,
+            focusedContainerColor = QQ3Colors.Surface,
+            unfocusedContainerColor = QQ3Colors.Surface,
+            cursorColor = QQ3Colors.Accent,
+            focusedLabelColor = QQ3Colors.Accent,
             unfocusedLabelColor = QQ3Colors.InkSecondary,
         ),
         modifier = modifier.fillMaxWidth(),
@@ -1035,9 +1072,9 @@ private fun QQ3PrimaryButton(
         enabled = enabled,
         shape = RoundedCornerShape(QQ3Shapes.Button),
         colors = ButtonDefaults.buttonColors(
-            containerColor = QQ3Colors.QQBlue,
+            containerColor = QQ3Colors.Accent,
             contentColor = androidx.compose.ui.graphics.Color.White,
-            disabledContainerColor = QQ3Colors.CreamSoft,
+            disabledContainerColor = QQ3Colors.SurfaceMuted,
             disabledContentColor = QQ3Colors.InkSecondary,
         ),
         modifier = Modifier.fillMaxWidth().height(50.dp),
@@ -1067,7 +1104,7 @@ private fun LoadErrorView(
 ) {
     Box(
         modifier
-            .background(QQ3Colors.Cream)
+            .background(QQ3Colors.Canvas)
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1090,12 +1127,12 @@ private fun LoadErrorView(
             if (preferRelogin) {
                 QQ3PrimaryButton(text = "重新登录", enabled = true, onClick = onLogout)
                 TextButton(onClick = onRetry) {
-                    Text("重试", fontSize = 13.sp, color = QQ3Colors.QQBlue)
+                    Text("重试", fontSize = 13.sp, color = QQ3Colors.Accent)
                 }
             } else {
                 QQ3PrimaryButton(text = "重试", enabled = true, onClick = onRetry)
                 TextButton(onClick = onLogout) {
-                    Text("重新登录", fontSize = 13.sp, color = QQ3Colors.QQBlue)
+                    Text("重新登录", fontSize = 13.sp, color = QQ3Colors.Accent)
                 }
             }
         }

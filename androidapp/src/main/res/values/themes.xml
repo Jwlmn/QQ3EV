@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.QQ3" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#FFF7F8FA</item>
+        <!-- 边到边：系统栏透明，由 Compose 自己画背景（见 MainActivity.enableEdgeToEdge）。
+             颜色值需与 QQ3Colors.Canvas 保持一致，避免启动瞬间闪一下别的底色。
+
+             注意：不在这里写 android:windowLightNavigationBar——它要求 API 27，
+             而本项目 minSdk 是 26，lint 会报 NewApi。浅色导航栏图标由
+             enableEdgeToEdge 的 SystemBarStyle.light 在代码里设置，天然带版本兜底。 -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#FFF7F8FA</item>
     </style>
 </resources>

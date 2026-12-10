@@ -16,6 +16,10 @@ kotlin {
                 implementation(compose.material3)
                 // 提供 ByteArray.decodeToImageBitmap()，用于渲染验证码图片
                 implementation(compose.components.resources)
+                // 液态玻璃：haze 提供背景捕获与模糊管线，haze-glass 提供折射/镜面高光材质。
+                // 两者版本必须一致；版本组合的约束链见根 build.gradle.kts 的 Versions 注释。
+                implementation("dev.chrisbanes.haze:haze:2.0.0-alpha04")
+                implementation("dev.chrisbanes.haze:haze-glass:2.0.0-alpha04")
             }
         }
 
@@ -61,7 +65,7 @@ kotlin {
 
 android {
     namespace = "io.github.qq3.shared"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

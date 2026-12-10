@@ -59,8 +59,7 @@ fun StatusGrid(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(QQ3Shapes.Card))
-            .background(QQ3Colors.Card)
+            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
             .padding(QQ3Spacing.md),
     ) {
         // 不重复标题：调用方（状态页）已有「开关状态」分区标题
@@ -91,7 +90,7 @@ private fun StatusCell(item: StatusItem, modifier: Modifier) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(QQ3Shapes.Small))
-            .background(QQ3Colors.CreamSoft)
+            .background(QQ3Colors.SurfaceMuted)
             .padding(vertical = QQ3Spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

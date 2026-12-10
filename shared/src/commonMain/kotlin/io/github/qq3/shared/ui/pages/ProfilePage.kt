@@ -35,6 +35,8 @@ import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.QQ3Icon
 import io.github.qq3.shared.ui.components.SectionTitle
+import io.github.qq3.shared.ui.components.BottomNavHeight
+import io.github.qq3.shared.ui.components.glassCardSurface
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -55,7 +57,7 @@ fun ProfilePage(
     Column(
         Modifier
             .fillMaxSize()
-            .background(QQ3Colors.Cream)
+            .background(QQ3Colors.Canvas)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
@@ -109,7 +111,9 @@ fun ProfilePage(
             danger = true,
         )
 
-        Spacer(Modifier.height(QQ3Spacing.xl))
+        // 尾部留白 = 导航栏高度 + 常规间距：让最后一屏内容能滚到玻璃导航栏下方，
+        // 而不是被它盖住（内容区本身没有加底部内边距，见 App.kt）。
+        Spacer(Modifier.height(BottomNavHeight + QQ3Spacing.md))
     }
 
     if (confirmClearCache) {
@@ -157,8 +161,7 @@ private fun InfoCard(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(QQ3Shapes.Card))
-            .background(QQ3Colors.Card)
+            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
             .padding(QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
     ) { content() }
@@ -189,15 +192,14 @@ private fun ActionCard(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(QQ3Shapes.Card))
-            .background(QQ3Colors.Card)
+            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
             .clickable(onClick = onClick)
             .padding(QQ3Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         QQ3Icon(
             icon,
-            if (danger) QQ3Colors.Danger else QQ3Colors.QQBlue,
+            if (danger) QQ3Colors.Danger else QQ3Colors.Accent,
             size = 20.dp,
         )
         Spacer(Modifier.size(QQ3Spacing.sm))

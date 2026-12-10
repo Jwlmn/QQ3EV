@@ -14,7 +14,7 @@ kotlin {
 
 android {
     namespace = "io.github.qq3.android"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.qq3.android"
@@ -29,7 +29,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    // AGP 9 起 resValue 需要显式开启（用于注入高德 key）
+    buildFeatures {
+        compose = true
+        resValues = true
+    }
 
     // 从本地 secrets.properties（gitignored）读取高德 key，注入 resValue。
     // secrets.properties 不存在时用占位符，构建仍可通过（地图显示"加载失败"）。

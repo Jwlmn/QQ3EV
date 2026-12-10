@@ -55,8 +55,7 @@ fun HeroCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(QQ3Shapes.Card))
-            .background(QQ3Colors.Card)
+            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
             .padding(QQ3Spacing.md),
     ) {
         // ---- 车图区 ----
@@ -84,14 +83,14 @@ fun HeroCard(
                     Modifier
                         .size(88.dp)
                         .clip(CircleShape)
-                        .background(QQ3Colors.QQBlueSoft),
+                        .background(QQ3Colors.AccentSoft),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         "Q",
                         fontSize = 44.sp,
                         fontWeight = FontWeight.Bold,
-                        color = QQ3Colors.QQBlue,
+                        color = QQ3Colors.Accent,
                     )
                 }
             }
@@ -165,7 +164,7 @@ private fun Divider() {
         Modifier
             .width(1.dp)
             .height(36.dp)
-            .background(QQ3Colors.CreamSoft),
+            .background(QQ3Colors.SurfaceMuted),
     )
 }
 

@@ -41,6 +41,7 @@ import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.TimeWheel
 import io.github.qq3.shared.ui.components.WeekdaySelector
 import io.github.qq3.shared.ui.components.batteryColor
+import io.github.qq3.shared.ui.components.glassCardSurface
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -91,7 +92,7 @@ fun BatteryPage(
     Column(
         Modifier
             .fillMaxSize()
-            .background(QQ3Colors.Cream)
+            .background(QQ3Colors.Canvas)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
@@ -111,8 +112,7 @@ fun BatteryPage(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(QQ3Shapes.Card))
-                .background(QQ3Colors.Card)
+                .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
                 .padding(horizontal = QQ3Spacing.md, vertical = QQ3Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -131,7 +131,7 @@ fun BatteryPage(
                 enabled = !busy,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = QQ3Colors.QQBlue,
+                    checkedTrackColor = QQ3Colors.Accent,
                 ),
             )
         }
@@ -197,7 +197,7 @@ fun BatteryPage(
                 .fillMaxWidth()
                 .height(44.dp)
                 .clip(RoundedCornerShape(QQ3Shapes.Button))
-                .background(if (canSave) QQ3Colors.QQBlue else QQ3Colors.CreamSoft)
+                .background(if (canSave) QQ3Colors.Accent else QQ3Colors.SurfaceMuted)
                 .then(if (canSave) Modifier.clickable { confirmSave = true } else Modifier),
             contentAlignment = Alignment.Center,
         ) {
@@ -284,8 +284,7 @@ private fun BatterySection(snapshot: VehicleSnapshot) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(QQ3Shapes.Card))
-            .background(QQ3Colors.Card)
+            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
             .padding(QQ3Spacing.md),
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -374,7 +373,7 @@ private fun BatteryBar(percent: Int?, color: Color) {
             .fillMaxWidth()
             .height(6.dp)
             .clip(CircleShape)
-            .background(QQ3Colors.CreamSoft),
+            .background(QQ3Colors.SurfaceMuted),
     ) {
         if (percent != null) {
             val fraction = percent.coerceIn(0, 100) / 100f

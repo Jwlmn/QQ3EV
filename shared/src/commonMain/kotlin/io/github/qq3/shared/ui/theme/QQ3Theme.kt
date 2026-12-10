@@ -11,46 +11,67 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * QQ3 主题：奶油白 + QQ 蓝。
+ * QQ3 主题：白底黑字 + 近黑主色，蓝作点缀。
  *
- * 配色取自官方车漆「云粉米 / 翎羽白」的暖白基调，
- * 点缀色用 QQ 蓝呼应车身 C 柱的「Q」标识。
+ * 上一版是「奶油白 + QQ 蓝」，暖色调在长时间使用下偏黄、也让白卡缺少层次。
+ * 现在改为经典的浅灰画布 + 纯白卡片：卡片靠 1dp 发丝描边浮起来，
+ * 不再依赖投影，既更干净也更省 GPU。
+ *
+ * 语义分层（从底到顶）：
+ * [Canvas] 页面画布 → [Surface] 卡片/浮层 → [SurfaceMuted] 卡内嵌套面。
+ * 组件里请只引用语义名，不要直接写十六进制——换肤时只改这一处。
  */
 object QQ3Colors {
-    /** 车漆奶油白，作主背景 */
-    val Cream = Color(0xFFFDF8F3)
-    /** 卡片底：比背景再亮一点，形成层次 */
-    val Card = Color(0xFFFFFFFF)
-    /** 浅奶油：用于内嵌区域、输入框底 */
-    val CreamSoft = Color(0xFFF7EFE6)
+    // ---- 层次面 ----
+    /** 页面画布：浅灰。纯白卡片压在上面才分得出层次 */
+    val Canvas = Color(0xFFF7F8FA)
+    /** 卡片与浮层底：纯白 */
+    val Surface = Color(0xFFFFFFFF)
+    /** 卡内嵌套面：输入框底、进度槽、图标底片 */
+    val SurfaceMuted = Color(0xFFF2F4F7)
+    /** 发丝描边与分隔线：替代上一版的投影 */
+    val Hairline = Color(0xFFE4E7EC)
 
-    /** QQ 蓝：主色 */
-    val QQBlue = Color(0xFF3B82F6)
-    val QQBlueDark = Color(0xFF2563EB)
-    val QQBlueSoft = Color(0xFFEAF2FE)
+    // ---- 文字与中性 ----
+    /** 主文字 / 主按钮底：近黑而非纯黑，纯黑在浅灰底上过于刺眼 */
+    val Ink = Color(0xFF111318)
+    /** 次文字：仍满足 4.5:1 正文对比 */
+    val InkSecondary = Color(0xFF667085)
+    /** 中性灰：未知态圆点、箭头、图形轮廓 */
+    val Neutral = Color(0xFFD0D5DD)
 
-    /** 文字 */
-    val Ink = Color(0xFF2A2A33)
-    val InkSecondary = Color(0xFF8A8A99)
+    // ---- 点缀色 ----
+    /**
+     * 点缀蓝。白底黑字下蓝色只用于「选中 / 链接 / 进度」，
+     * 不再是主按钮色——主操作交给 [Ink]，视觉重心才落得下来。
+     */
+    val Accent = Color(0xFF2563EB)
+    val AccentStrong = Color(0xFF1D4ED8)
+    /** 选中态浅底。注意：仅作背景衬托，选中必须另有实心或描边表达 */
+    val AccentSoft = Color(0xFFEFF4FF)
 
-    /** 语义色 */
-    val Success = Color(0xFF34C759)
-    val Warning = Color(0xFFFF9F0A)
-    val Danger = Color(0xFFFF453A)
-    val Neutral = Color(0xFFC7C7CC)
+    // ---- 语义色 ----
+    val Success = Color(0xFF12B76A)
+    val Warning = Color(0xFFF79009)
+    val Danger = Color(0xFFF04438)
 
     /** 电量渐变的三个区间色 */
-    val BatteryHigh = Color(0xFF34C759)
-    val BatteryMid = Color(0xFFFF9F0A)
-    val BatteryLow = Color(0xFFFF453A)
+    val BatteryHigh = Color(0xFF12B76A)
+    val BatteryMid = Color(0xFFF79009)
+    val BatteryLow = Color(0xFFF04438)
 }
 
-/** 统一圆角：呼应车身圆润线条 */
+/**
+ * 统一圆角。
+ *
+ * 从 24/20/14 收敛到 16/12/10/8：上一版的大圆角偏「卡通」，
+ * 收敛后更接近系统级工具的克制感，也让发丝描边更容易贴合。
+ */
 object QQ3Shapes {
-    val Card = 24.dp
-    val Button = 20.dp
-    val Chip = 14.dp
-    val Small = 12.dp
+    val Card = 16.dp
+    val Button = 12.dp
+    val Chip = 10.dp
+    val Small = 8.dp
 }
 
 /** 间距刻度 */
@@ -63,21 +84,24 @@ object QQ3Spacing {
 }
 
 private val qq3ColorScheme = lightColorScheme(
-    primary = QQ3Colors.QQBlue,
+    primary = QQ3Colors.Ink,
     onPrimary = Color.White,
-    primaryContainer = QQ3Colors.QQBlueSoft,
-    onPrimaryContainer = QQ3Colors.QQBlueDark,
-    secondary = QQ3Colors.QQBlueDark,
+    primaryContainer = QQ3Colors.SurfaceMuted,
+    onPrimaryContainer = QQ3Colors.Ink,
+    secondary = QQ3Colors.Accent,
     onSecondary = Color.White,
-    background = QQ3Colors.Cream,
+    secondaryContainer = QQ3Colors.AccentSoft,
+    onSecondaryContainer = QQ3Colors.AccentStrong,
+    background = QQ3Colors.Canvas,
     onBackground = QQ3Colors.Ink,
-    surface = QQ3Colors.Card,
+    surface = QQ3Colors.Surface,
     onSurface = QQ3Colors.Ink,
-    surfaceVariant = QQ3Colors.CreamSoft,
+    surfaceVariant = QQ3Colors.SurfaceMuted,
     onSurfaceVariant = QQ3Colors.InkSecondary,
     error = QQ3Colors.Danger,
     onError = Color.White,
     outline = QQ3Colors.Neutral,
+    outlineVariant = QQ3Colors.Hairline,
 )
 
 private val qq3Typography = Typography(

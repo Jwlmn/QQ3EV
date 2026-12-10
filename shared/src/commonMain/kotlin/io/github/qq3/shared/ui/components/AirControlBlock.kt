@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,14 +72,9 @@ fun AirControlBlock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(QQ3Shapes.Card))
-            .background(QQ3Colors.Card)
-            .shadow(
-                elevation = 2.dp,
-                shape = RoundedCornerShape(QQ3Shapes.Card),
-                ambientColor = QQ3Colors.Ink.copy(alpha = 0.06f),
-                spotColor = QQ3Colors.Ink.copy(alpha = 0.08f),
-            )
+            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
+            // 描边代替投影，理由见 ControlButton
+            .hairlineBorder(RoundedCornerShape(QQ3Shapes.Card))
             .padding(QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
