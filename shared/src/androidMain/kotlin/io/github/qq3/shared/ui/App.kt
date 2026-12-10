@@ -1133,7 +1133,6 @@ private fun AppContent(
                             snapshot = snapshot!!,
                             carImageBytes = carImage,
                             loading = loading,
-                            nowMillis = System.currentTimeMillis(),
                             amapKey = amapKey,
                             amapSecurityJsCode = amapSecurityJsCode,
                             onRefresh = { refresh() },

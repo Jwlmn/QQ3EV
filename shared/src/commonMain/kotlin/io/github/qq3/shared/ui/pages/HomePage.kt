@@ -22,7 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.Vehicle
@@ -53,7 +53,6 @@ fun HomePage(
     snapshot: VehicleSnapshot,
     carImageBytes: ByteArray?,
     loading: Boolean,
-    nowMillis: Long,
     amapKey: String,
     amapSecurityJsCode: String,
     onRefresh: () -> Unit,
@@ -70,7 +69,9 @@ fun HomePage(
 
         // ---- 顶栏 ----
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column {
+            // 左侧文字列吃 weight(1f)：状态行里加了时间后可能很长，
+            // 让列自己承担剩余宽度，刷新按钮就永远压不到、也挪不了位。
+            Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         // name 是用户在官方 App 里给车取的名字，优先展示
@@ -78,6 +79,8 @@ fun HomePage(
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = QQ3Colors.Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.size(6.dp))
                     Box(
@@ -90,24 +93,32 @@ fun HomePage(
                             ),
                     )
                 }
-                // 离线时显示最后在线时刻——dataTime 停在最后一次上报时间，
-                // 正好等价于车辆最后在线的时间。在线时不显示（就是现在）。
+                // 数据时间**只在这一处**表达（2026-12-10 用户要求）：
+                // 原来地图卡下方还有一行「定位时间」、页面底部还有一行「数据 N 分钟前」，
+                // 三处取的都是 dataTime，重复且把页面撑出了滚动条。
+                //
+                // dataTime 是车辆最后一次上报的时刻：在线时它就是「现在这份读数的时间」，
+                // 离线时它停在最后一次上报，等价于「最后在线」。
                 // 直接给绝对时间，不做「N 分钟前」换算——用户明确要求。
+                val abs = snapshot.lastSeenAbsolute()
                 val statusLine = when (snapshot.online) {
-                    true -> "在线 · ${vehicle.maskedVin}"
-                    false -> {
-                        val abs = snapshot.lastSeenAbsolute()
-                        if (abs != null) "离线 · 最后在线 $abs" else "离线 · ${vehicle.maskedVin}"
-                    }
+                    true -> if (abs != null) "在线 · $abs · ${vehicle.maskedVin}"
+                    else "在线 · ${vehicle.maskedVin}"
+                    false -> if (abs != null) "离线 · 最后在线 $abs · ${vehicle.maskedVin}"
+                    else "离线 · ${vehicle.maskedVin}"
                     null -> vehicle.maskedVin
                 }
                 Text(
                     text = statusLine,
                     fontSize = 11.sp,
                     color = QQ3Colors.InkSecondary,
+                    // 实测最长的组合是「离线 · 最后在线 MM-dd HH:mm · ****4447」，
+                    // 窄屏上会顶到刷新按钮，这里宁可省略也不折行——
+                    // 折行会把顶栏撑高，下方地图卡就会被挤出屏幕。
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.weight(1f))
             TextButton(onClick = onRefresh, enabled = !loading) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     QQ3Icon(
@@ -144,7 +155,11 @@ fun HomePage(
             """{"lon":${snapshot.longitude},"lat":${snapshot.latitude}}"""
         } else null
         if (pointJson != null && amapKey.isNotBlank()) {
-            // bleedContent：地图贴住卡片左右边缘，标题与下方定位时间各自带内边距
+            // bleedContent：地图贴住卡片左右与下边缘，标题保留内边距。
+            //
+            // 定位时间原先放在地图下方，2026-12-10 已并入顶栏状态行——
+            // 两处取的是同一个 dataTime，没必要在页面里说两遍；
+            // 去掉后这张卡只剩地图，「看车在哪」这件事也更干净。
             SectionCard(title = "当前位置", bleedContent = true) {
                 VehicleLocationMap(
                     amapKey = amapKey,
@@ -164,37 +179,9 @@ fun HomePage(
                         }
                     },
                 )
-                // 定位时间 = 车辆最后上报时间（车不动坐标就不动）
-                // 收进卡内：它描述的是这张地图的数据来源，放在卡外会被误读成页面级信息
-                snapshot.lastSeenAbsolute()?.let {
-                    Text(
-                        "定位时间 $it · ${if (snapshot.online == true) "实时" else "最后上报"}",
-                        fontSize = 10.sp,
-                        color = QQ3Colors.InkSecondary,
-                        modifier = Modifier.fillMaxWidth().padding(
-                            start = QQ3Spacing.md,
-                            end = QQ3Spacing.md,
-                            top = QQ3Spacing.sm,
-                            // 底部多给 4dp：贴边内容没有卡片内边距兜底，
-                            // 太少会让最后一行字贴着圆角
-                            bottom = QQ3Spacing.md,
-                        ),
-                    )
-                }
             }
         }
 
-        // ---- 数据时效 ----
-        val age = if (nowMillis > 0) snapshot.minutesSinceUpdate(nowMillis) else null
-        if (age != null && age >= 30) {
-            Text(
-                text = "数据 $age 分钟前",
-                fontSize = 10.sp,
-                color = QQ3Colors.InkSecondary.copy(alpha = 0.7f),
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-            )
-        }
         // 尾部不留白，理由同 ControlPage：内容止于导航栏上方，导航栏自带分隔线。
     }
 }
