@@ -116,6 +116,9 @@ class QQ3Repository(
         val raw = client.queryNtspVehicle(vin, "/asd/v1/rt/data", JSONObject()) as? JSONObject
             ?: error("车况响应格式异常")
         val map = raw.keys().asSequence().associateWith { k -> raw.opt(k) }
+        // ⚠️ 临时诊断日志：充电字段单位/枚举未核实，先取一次真实值。
+        // 只打印白名单键与匹配到的键名+值，不含 VIN/token/位置。取样后删除。
+        diagLogChargeFields(map)
         return VehicleSnapshot.fromRaw(map)
     }
 
@@ -549,6 +552,37 @@ class QQ3Repository(
 
     /** 查询既有票据的最终回执；不会重发命令。 */
     fun queryResult(ticket: CommandTicket): CommandOutcome = resolve(ticket, 0)
+
+    // ---------------- 临时诊断（取样后删除） ----------------
+
+    /**
+     * 打印充电相关字段的原始值，用于确认单位与枚举。
+     *
+     * 为什么需要：`chargingGun`、`totalVoltage/totalCurrent`、`remainingCharge`
+     * 在 SDK 文档、六端实现与测试向量里都没有单位登记，只能拿实车充电中的
+     * 原始值反推。**只打印白名单键**，不打印 VIN、token、经纬度等敏感字段。
+     */
+    private fun diagLogChargeFields(map: Map<String, Any?>) {
+        val watched = listOf(
+            "chargingFlag", "chargingGun", "fastChargingGunState", "fastChargingState",
+            "appointmentChargingStatus", "electricityCall",
+            "remainingCharge", "remainingFastCharge",
+            "instRegenPower", "totalVoltage", "totalCurrent",
+            "batteryTemperature", "electricitySurplus", "time",
+        )
+        val parts = watched.joinToString(" | ") { k ->
+            val v = map[k]
+            "$k=${v?.toString() ?: "<缺失>"}"
+        }
+        android.util.Log.i("QQ3CHARGEDIAG", parts)
+        // 同时打印所有名字里带 charg/gun/volt/current/remain 的键，避免漏字段
+        val extra = map.keys
+            .filter { key -> listOf("charg", "gun", "volt", "current", "remain")
+                .any { key.lowercase().contains(it) } && key !in watched }
+            .sorted()
+            .joinToString(" | ") { k -> "$k=${map[k]}" }
+        if (extra.isNotEmpty()) android.util.Log.i("QQ3CHARGEDIAG", "其他: $extra")
+    }
 
     private fun resolve(ticket: CommandTicket, waitMillis: Long): CommandOutcome {
         val result: CommandResult = try {
