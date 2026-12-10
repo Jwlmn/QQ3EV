@@ -77,7 +77,6 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Theme
-import io.github.qq3.shared.ui.components.BottomNavHeight
 import io.github.qq3.shared.ui.components.PageBackdrop
 import io.github.qq3.shared.ui.theme.LocalCardHazeState
 import dev.chrisbanes.haze.rememberHazeState
@@ -554,10 +553,21 @@ private fun AppContent(
               Column(
                   Modifier
                       .fillMaxSize()
-                      // 只躲状态栏；底部留给玻璃导航栏，内容可以滚到它下面
+                      // 只躲状态栏；底部留给导航栏自己占位（见下方 BottomNav）
                       .statusBarsPadding(),
               ) {
-                Box(Modifier.weight(1f)) {
+                // 内容区：weight(1f) 把剩余高度全吃掉，**止于导航栏上方**。
+                //
+                // 这里刻意不用「内容铺满 + 导航栏覆盖」的做法：
+                // 那种做法虽然能让滚动内容从玻璃下方穿过（折射更好看），
+                // 但代价是最后一行内容会被导航栏盖住、或者透过玻璃若隐若现，
+                // 读数时干扰很大。车况数字的可读性优先于玻璃观感。
+                Box(
+                    Modifier
+                        .weight(1f)
+                        // 内容区仍挂 hazeSource：Toast 浮在内容上方，需要采样它。
+                        .hazeSource(contentState),
+                ) {
                     // 进入行程页时按需加载一次。
                     //
                     // 用 tripSettings 是否为空做守卫：Tab 来回切换不会重复拉取
@@ -755,16 +765,21 @@ private fun AppContent(
 
                     }
                 }
-              }
 
-              // 底部导航：覆盖式玻璃浮层，二级页隐藏（避免误触与层级混乱）
-              if (!nav.isSecondary) {
-                  BottomNav(
-                      current = nav.tab,
-                      onSelect = { nav = nav.selectTab(it) },
-                      hazeState = contentState,
-                      modifier = Modifier.align(Alignment.BottomCenter),
-                  )
+                // 底部导航：作为 Column 的**同级子项**排在内容下方，占自己的高度。
+                //
+                // 这样内容区在它上方就结束了，不存在「盖住内容」或「透出内容」的问题。
+                // 二级页隐藏（避免误触与层级混乱）。
+                //
+                // 采样源传 backdropState（环境底）而非 contentState：
+                // 内容已经止于栏体上方，栏体背后只剩环境渐变，采样内容区会是空的。
+                if (!nav.isSecondary) {
+                    BottomNav(
+                        current = nav.tab,
+                        onSelect = { nav = nav.selectTab(it) },
+                        hazeState = backdropState,
+                    )
+                }
               }
 
               // 浮动提示：叠加在内容上方，不占据布局空间

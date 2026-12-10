@@ -28,7 +28,6 @@ import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.QQ3Icon
 import io.github.qq3.shared.ui.components.SectionTitle
 import io.github.qq3.shared.ui.components.StatusGrid
-import io.github.qq3.shared.ui.components.BottomNavHeight
 import io.github.qq3.shared.ui.components.glassCardSurface
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
@@ -95,9 +94,7 @@ fun StatusPage(
             )
         }
 
-        // 尾部留白 = 导航栏高度 + 常规间距：让最后一屏内容能滚到玻璃导航栏下方，
-        // 而不是被它盖住（内容区本身没有加底部内边距，见 App.kt）。
-        Spacer(Modifier.height(BottomNavHeight + QQ3Spacing.md))
+        Spacer(Modifier.height(QQ3Spacing.xl))
     }
 }
 
