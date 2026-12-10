@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /** 快照超过这个分钟数就在空调区块里标注时效（与状态页阈值一致）。 */
 private const val STALE_MINUTES = 30L
@@ -119,7 +120,7 @@ fun AirControlBlock(
         ) {
             Text(
                 "空调",
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 fontWeight = FontWeight.SemiBold,
                 color = QQ3Colors.Ink,
                 modifier = Modifier.weight(1f),
@@ -155,7 +156,7 @@ fun AirControlBlock(
                     pendingConfirm -> "已下发，待上报"
                     else -> "已关闭"
                 },
-                fontSize = 13.sp,
+                fontSize = QQ3Type.Value,
                 fontWeight = FontWeight.Medium,
                 color = QQ3Colors.Ink,
                 maxLines = 1,
@@ -185,7 +186,7 @@ fun AirControlBlock(
         if (stale) {
             Text(
                 "状态来自 ${dataAgeMinutes} 分钟前",
-                fontSize = 10.sp,
+                fontSize = QQ3Type.Micro,
                 color = QQ3Colors.Warning,
                 maxLines = 1,
             )

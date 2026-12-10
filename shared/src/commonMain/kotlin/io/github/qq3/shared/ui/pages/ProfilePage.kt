@@ -40,6 +40,7 @@ import io.github.qq3.shared.ui.components.SectionCard
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /** 我的：账号与车辆信息、本地缓存管理、退出登录。 */
 @Composable
@@ -171,11 +172,11 @@ fun ProfilePage(
 @Composable
 private fun InfoRow(label: String, value: String?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = QQ3Colors.InkSecondary)
+        Text(label, fontSize = QQ3Type.Label, color = QQ3Colors.InkSecondary)
         Spacer(Modifier.weight(1f))
         Text(
             value ?: "—",
-            fontSize = 13.sp,
+            fontSize = QQ3Type.Value,
             fontWeight = FontWeight.Medium,
             color = if (value == null) QQ3Colors.InkSecondary else QQ3Colors.Ink,
         )
@@ -217,11 +218,11 @@ private fun ActionRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                fontSize = 14.sp,
+                fontSize = QQ3Type.Value,
                 fontWeight = FontWeight.Medium,
                 color = if (danger) QQ3Colors.Danger else QQ3Colors.Ink,
             )
-            Text(subtitle, fontSize = 11.sp, color = QQ3Colors.InkSecondary)
+            Text(subtitle, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary)
         }
         QQ3Icon(IconKind.ChevronRight, QQ3Colors.Neutral, size = 18.dp)
     }

@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ChargeSchedule
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.chargeDurationMinutes
@@ -41,6 +40,7 @@ import io.github.qq3.shared.slotToTime
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
  * 电量卡：大号电量 + 电量条 + 2×2 明细网格。**只负责「现在」**。
@@ -113,7 +113,7 @@ fun ChargeScheduleCard(
             // 读不到计划时说清楚「没读到」，避免用户以为预约被关掉了
             Text(
                 "暂未读取到车端计划",
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 color = QQ3Colors.InkSecondary,
             )
         } else {
@@ -231,7 +231,7 @@ private fun ChargeScheduleBlock(
                     }
                 }
             },
-            fontSize = 12.sp,
+            fontSize = QQ3Type.Label,
             // 异常态换告警色并说明原因，不等到点保存才拦——
             // 那时用户已经忘了自己改了什么。
             color = if (duration == null) QQ3Colors.Danger else QQ3Colors.InkSecondary,
@@ -251,7 +251,7 @@ private fun ChargeScheduleBlock(
                     canSave -> "保存"
                     else -> "无法保存"
                 },
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 fontWeight = FontWeight.SemiBold,
                 color = if (canSave) QQ3Colors.Accent else QQ3Colors.InkSecondary.copy(alpha = 0.5f),
                 maxLines = 1,
@@ -345,7 +345,7 @@ private fun TimeRow(
         // 而不是让整行溢出卡片。
         Text(
             label,
-            fontSize = 11.sp,
+            fontSize = QQ3Type.Meta,
             fontWeight = FontWeight.Medium,
             color = QQ3Colors.InkSecondary,
         )
@@ -373,7 +373,7 @@ private fun TimeRow(
                 // 15sp 而不是原来的 18sp：预约卡与空调方卡并排后，这一行只剩
                 // 约 143dp，「标签 + 两个按钮 + 五个字符」放不下 18sp。
                 // 实测 18sp + weight 时数字被裁成「00:0」（2026-12-10 真机截图）。
-                fontSize = 15.sp,
+                fontSize = QQ3Type.Value,
                 fontWeight = FontWeight.Bold,
                 color = QQ3Colors.Ink,
                 // 让「08:00」与「11:30」占同样宽，按钮不会左右跳。
@@ -413,7 +413,7 @@ private fun MiniStepButton(
     ) {
         Text(
             symbol,
-            fontSize = 16.sp,
+            fontSize = QQ3Type.Glyph,
             fontWeight = FontWeight.Medium,
             color = if (enabled) QQ3Colors.Accent else QQ3Colors.InkSecondary.copy(alpha = 0.4f),
         )
@@ -431,13 +431,15 @@ private fun BatteryBlock(snapshot: VehicleSnapshot) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = snapshot.batteryPercent?.toString() ?: "—",
-                fontSize = 32.sp,
+                fontSize = QQ3Type.Display,
                 fontWeight = FontWeight.Bold,
                 color = color,
             )
             Text(
                 text = if (snapshot.batteryPercent == null) "" else "%",
-                fontSize = 14.sp,
+                // 单位与大数字配套用 [QQ3Type.Value]：与空调温度框的「℃」同档，
+                // 两处都是「32 + 单位」的组合，字号必须一致。
+                fontSize = QQ3Type.Value,
                 color = color,
                 modifier = Modifier.padding(bottom = 4.dp, start = 2.dp),
             )
@@ -579,7 +581,7 @@ private fun ChargingChip(
             Spacer(Modifier.size(4.dp))
             Text(
                 text,
-                fontSize = 11.sp,
+                fontSize = QQ3Type.Meta,
                 color = tint,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -597,11 +599,11 @@ private fun ChargingChip(
 @Composable
 private fun BatteryCell(label: String, value: String?, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 12.sp, color = QQ3Colors.InkSecondary)
+        Text(label, fontSize = QQ3Type.Label, color = QQ3Colors.InkSecondary)
         Spacer(Modifier.size(6.dp))
         Text(
             value ?: "—",
-            fontSize = 13.sp,
+            fontSize = QQ3Type.Value,
             fontWeight = FontWeight.Medium,
             color = if (value == null) QQ3Colors.InkSecondary else QQ3Colors.Ink,
         )

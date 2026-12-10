@@ -87,6 +87,7 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Theme
 import io.github.qq3.shared.ui.components.PageBackdrop
 import io.github.qq3.shared.ui.theme.LocalCardHazeState
+import io.github.qq3.shared.ui.theme.QQ3Type
 import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.CancellationException
@@ -1357,12 +1358,12 @@ private fun AppContent(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("奇瑞 QQ3 EV", fontSize = 22.sp, color = QQ3Colors.Ink)
+                Text("奇瑞 QQ3 EV", fontSize = QQ3Type.PageTitle, color = QQ3Colors.Ink)
                 Spacer(Modifier.height(4.dp))
 
                 // 被顶下线/登录过期的原因常驻在这里，直到用户重新发起登录
                 loginNotice?.let {
-                    Text(it, fontSize = 13.sp, color = QQ3Colors.Danger)
+                    Text(it, fontSize = QQ3Type.Value, color = QQ3Colors.Danger)
                 }
 
                 LoginSection(
@@ -1401,7 +1402,7 @@ private fun AppContent(
                 )
 
                 message?.let {
-                    Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                    Text(it, fontSize = QQ3Type.Value, color = MaterialTheme.colorScheme.primary)
                 }
 
             }
@@ -1506,7 +1507,7 @@ private fun LoginSection(
                         smsSent -> "已发送 ✓"
                         else -> "获取验证码"
                     },
-                    fontSize = 14.sp,
+                    fontSize = QQ3Type.Value,
                 )
             }
         }
@@ -1521,7 +1522,7 @@ private fun LoginSection(
         if (smsSent) {
             Text(
                 "短信已发送，请输入手机收到的验证码",
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 color = QQ3Colors.Success,
             )
         }
@@ -1557,7 +1558,7 @@ private fun CaptchaDialog(
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onRefresh, enabled = !loading) {
-                        Text(if (loading && imageData != null) "取图中…" else "换一张", fontSize = 13.sp, color = QQ3Colors.Accent)
+                        Text(if (loading && imageData != null) "取图中…" else "换一张", fontSize = QQ3Type.Value, color = QQ3Colors.Accent)
                     }
                 }
                 QQ3TextField(
@@ -1566,7 +1567,7 @@ private fun CaptchaDialog(
                     label = "图片中的字符",
                 )
                 error?.let {
-                    Text(it, fontSize = 13.sp, color = QQ3Colors.Danger)
+                    Text(it, fontSize = QQ3Type.Value, color = QQ3Colors.Danger)
                 }
             }
         },
@@ -1594,7 +1595,7 @@ private fun QQ3TextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, fontSize = 12.sp) },
+        label = { Text(label, fontSize = QQ3Type.Label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         shape = RoundedCornerShape(QQ3Shapes.Button),
@@ -1630,7 +1631,7 @@ private fun QQ3PrimaryButton(
         ),
         modifier = Modifier.fillMaxWidth().height(50.dp),
     ) {
-        Text(text, fontSize = 15.sp)
+        Text(text, fontSize = QQ3Type.Value)
     }
 }
 
@@ -1666,24 +1667,24 @@ private fun LoadErrorView(
         ) {
             Text(
                 "暂时读不到车辆信息",
-                fontSize = 18.sp,
+                fontSize = QQ3Type.PageTitle,
                 color = QQ3Colors.Ink,
             )
             Text(
                 reason,
-                fontSize = 13.sp,
+                fontSize = QQ3Type.Value,
                 color = QQ3Colors.InkSecondary,
             )
             Spacer(Modifier.height(QQ3Spacing.sm))
             if (preferRelogin) {
                 QQ3PrimaryButton(text = "重新登录", enabled = true, onClick = onLogout)
                 TextButton(onClick = onRetry) {
-                    Text("重试", fontSize = 13.sp, color = QQ3Colors.Accent)
+                    Text("重试", fontSize = QQ3Type.Value, color = QQ3Colors.Accent)
                 }
             } else {
                 QQ3PrimaryButton(text = "重试", enabled = true, onClick = onRetry)
                 TextButton(onClick = onLogout) {
-                    Text("重新登录", fontSize = 13.sp, color = QQ3Colors.Accent)
+                    Text("重新登录", fontSize = QQ3Type.Value, color = QQ3Colors.Accent)
                 }
             }
         }

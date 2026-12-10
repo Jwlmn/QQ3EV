@@ -28,11 +28,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
 private const val UNKNOWN = "—"
@@ -88,7 +88,7 @@ fun HeroCard(
                 ) {
                     Text(
                         "Q",
-                        fontSize = 44.sp,
+                        fontSize = QQ3Type.Display,
                         fontWeight = FontWeight.Bold,
                         color = QQ3Colors.Accent,
                     )
@@ -149,7 +149,7 @@ fun HeroCard(
             Spacer(Modifier.height(QQ3Spacing.xs))
             Text(
                 text = "数据 $age 分钟前",
-                fontSize = 9.sp,
+                fontSize = QQ3Type.Micro,
                 color = QQ3Colors.InkSecondary.copy(alpha = 0.6f),
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
@@ -180,21 +180,21 @@ private fun MetricCell(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = value,
-                fontSize = if (emphasize) 28.sp else 20.sp,
+                fontSize = if (emphasize) QQ3Type.Metric else QQ3Type.PageTitle,
                 fontWeight = FontWeight.Bold,
                 color = valueColor,
             )
             if (unit.isNotEmpty()) {
                 Text(
                     text = unit,
-                    fontSize = 11.sp,
+                    fontSize = QQ3Type.Meta,
                     color = valueColor,
                     modifier = Modifier.padding(bottom = 3.dp, start = 1.dp),
                 )
             }
         }
         Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 11.sp, color = QQ3Colors.InkSecondary)
+        Text(label, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary)
     }
 }
 

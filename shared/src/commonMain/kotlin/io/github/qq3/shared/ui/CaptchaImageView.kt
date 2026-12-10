@@ -19,8 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.CaptchaImage
+import io.github.qq3.shared.ui.theme.QQ3Type
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
 /**
@@ -62,7 +62,7 @@ fun CaptchaImageView(
             // 单页登录的预告态：图还没取，先占住位置让用户看到完整流程
             Text(
                 placeholderHint,
-                fontSize = 13.sp,
+                fontSize = QQ3Type.Label,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
@@ -72,12 +72,12 @@ fun CaptchaImageView(
             ) {
                 Text(
                     "验证码图片未能解析",
-                    fontSize = 13.sp,
+                    fontSize = QQ3Type.Value,
                     color = MaterialTheme.colorScheme.error,
                 )
                 Text(
                     "请点击下方「换一张」重试",
-                    fontSize = 11.sp,
+                    fontSize = QQ3Type.Meta,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

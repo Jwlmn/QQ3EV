@@ -28,6 +28,7 @@ import io.github.qq3.shared.ui.components.SectionCard
 import io.github.qq3.shared.ui.components.StatusGrid
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
  * 车辆状态页：状态网格 + 车辆档案。
@@ -100,11 +101,11 @@ private fun DetailRow(label: String, value: String?) {
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = 13.sp, color = QQ3Colors.InkSecondary)
+        Text(label, fontSize = QQ3Type.Label, color = QQ3Colors.InkSecondary)
         Spacer(Modifier.weight(1f))
         Text(
             value ?: "—",
-            fontSize = 13.sp,
+            fontSize = QQ3Type.Value,
             fontWeight = FontWeight.Medium,
             color = if (value == null) QQ3Colors.InkSecondary else QQ3Colors.Ink,
         )

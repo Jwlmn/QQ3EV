@@ -22,10 +22,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
  * 温度步进器：中间大号数字，两侧「−」「+」圆形按钮。
@@ -61,8 +61,11 @@ fun TemperatureStepper(
     compact: Boolean = false,
 ) {
     val accent = if (enabled) QQ3Colors.Accent else QQ3Colors.InkSecondary
-    val numberSize = if (compact) 28.sp else 40.sp
-    val unitSize = if (compact) 13.sp else 18.sp
+    // 字号只从主题阶梯里取（见 QQ3Type）：紧凑 28 / 常规 32 是同两档读数，
+    // 单位统一用 [QQ3Type.Value]——与电量卡的「%」同档，避免出现 13sp、18sp
+    // 这类阶梯外的值。
+    val numberSize = if (compact) QQ3Type.Metric else QQ3Type.Display
+    val unitSize = QQ3Type.Value
     val buttonSize = if (compact) 36.dp else 44.dp
 
     Row(
@@ -100,7 +103,7 @@ fun TemperatureStepper(
             if (!compact) {
                 Text(
                     "${range.first} – ${range.last}℃",
-                    fontSize = 10.sp,
+                    fontSize = QQ3Type.Micro,
                     color = QQ3Colors.InkSecondary,
                 )
             }

@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.hazeGlass
@@ -29,6 +28,7 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Glass
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /** 底部导航栏内容区高度（不含系统手势条留白）。 */
 val BottomNavHeight = 64.dp
@@ -103,7 +103,7 @@ fun BottomNav(
                     Spacer(Modifier.height(3.dp))
                     Text(
                         tab.label,
-                        fontSize = 10.sp,
+                        fontSize = QQ3Type.Micro,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         color = tint,
                     )
@@ -148,9 +148,9 @@ fun PageTopBar(
             Spacer(Modifier.size(QQ3Spacing.xs))
         }
         Column {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = QQ3Colors.Ink)
+            Text(title, fontSize = QQ3Type.PageTitle, fontWeight = FontWeight.Bold, color = QQ3Colors.Ink)
             subtitle?.let {
-                Text(it, fontSize = 11.sp, color = QQ3Colors.InkSecondary)
+                Text(it, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary)
             }
         }
         Spacer(Modifier.weight(1f))
@@ -196,8 +196,8 @@ fun EntryRow(
         }
         Spacer(Modifier.size(QQ3Spacing.sm))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = QQ3Colors.Ink)
-            Text(summary, fontSize = 11.sp, color = QQ3Colors.InkSecondary)
+            Text(title, fontSize = QQ3Type.Value, fontWeight = FontWeight.Medium, color = QQ3Colors.Ink)
+            Text(summary, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary)
         }
         QQ3Icon(IconKind.ChevronRight, QQ3Colors.Neutral, size = 18.dp)
     }

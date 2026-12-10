@@ -38,6 +38,7 @@ import io.github.qq3.shared.ui.components.glassCardSurface
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
  * 行驶记录列表页。
@@ -105,7 +106,7 @@ fun TripPage(
         if (trips.isEmpty() && !loading) {
             Text(
                 "暂无行程记录",
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 color = QQ3Colors.InkSecondary,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -117,7 +118,7 @@ fun TripPage(
                     Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
                         Text(
                             day,
-                            fontSize = 12.sp,
+                            fontSize = QQ3Type.Label,
                             fontWeight = FontWeight.Medium,
                             color = QQ3Colors.InkSecondary,
                             modifier = Modifier.padding(start = 4.dp),
@@ -194,7 +195,7 @@ private fun TripRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 startName ?: "解析中…",
-                fontSize = 14.sp,
+                fontSize = QQ3Type.Value,
                 fontWeight = FontWeight.Medium,
                 color = if (startName != null) QQ3Colors.Ink else QQ3Colors.InkSecondary,
                 maxLines = 1,
@@ -202,7 +203,7 @@ private fun TripRow(
             )
             Text(
                 endName ?: "解析中…",
-                fontSize = 14.sp,
+                fontSize = QQ3Type.Value,
                 fontWeight = FontWeight.Medium,
                 color = if (endName != null) QQ3Colors.Ink else QQ3Colors.InkSecondary,
                 maxLines = 1,
@@ -212,19 +213,19 @@ private fun TripRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     trip.timeRange,
-                    fontSize = 11.sp,
+                    fontSize = QQ3Type.Meta,
                     color = QQ3Colors.InkSecondary,
                 )
-                Text(" · ", fontSize = 11.sp, color = QQ3Colors.InkSecondary)
+                Text(" · ", fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary)
                 Text(
                     formatDistance(trip.mileageKm),
-                    fontSize = 11.sp,
+                    fontSize = QQ3Type.Meta,
                     color = QQ3Colors.InkSecondary,
                 )
-                Text(" · ", fontSize = 11.sp, color = QQ3Colors.InkSecondary)
+                Text(" · ", fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary)
                 Text(
                     formatDuration(trip.durationMinutes),
-                    fontSize = 11.sp,
+                    fontSize = QQ3Type.Meta,
                     color = QQ3Colors.InkSecondary,
                 )
             }

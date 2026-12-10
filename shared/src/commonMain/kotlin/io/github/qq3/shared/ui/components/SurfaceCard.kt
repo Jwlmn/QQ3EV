@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.glass.hazeGlass
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -26,6 +25,7 @@ import io.github.qq3.shared.ui.theme.QQ3Glass
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.rememberCardHazeState
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
  * 发丝描边：白卡在浅灰画布上的层次来源。
@@ -161,7 +161,7 @@ fun SectionCard(
         if (trailing == null) {
             Text(
                 text = title,
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 fontWeight = FontWeight.SemiBold,
                 color = QQ3Colors.Ink,
                 modifier = Modifier.fillMaxWidth(),
@@ -175,7 +175,7 @@ fun SectionCard(
             ) {
                 Text(
                     text = title,
-                    fontSize = 12.sp,
+                    fontSize = QQ3Type.Label,
                     fontWeight = FontWeight.SemiBold,
                     color = QQ3Colors.Ink,
                     modifier = Modifier.weight(1f),

@@ -32,6 +32,7 @@ import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
  * 车门与车窗控制区：**一张卡**内两行，左侧小标签标明作用对象。
@@ -120,7 +121,7 @@ fun ControlSection(
             Spacer(Modifier.height(QQ3Spacing.sm))
             Text(
                 "正在下发指令…",
-                fontSize = 11.sp,
+                fontSize = QQ3Type.Meta,
                 color = QQ3Colors.Accent,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -172,7 +173,7 @@ private fun ControlGroup(
     ) {
         Text(
             label,
-            fontSize = 11.sp,
+            fontSize = QQ3Type.Meta,
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.5.sp,
             color = QQ3Colors.InkSecondary,
@@ -237,7 +238,7 @@ fun ControlButton(
             Spacer(Modifier.height(4.dp))
             Text(
                 label,
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 color = fg,
                 maxLines = 1,
@@ -260,7 +261,7 @@ fun ControlButton(
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        fontSize = 11.sp,
+        fontSize = QQ3Type.Meta,
         fontWeight = FontWeight.Medium,
         letterSpacing = 1.2.sp,
         color = QQ3Colors.InkSecondary.copy(alpha = 0.85f),
@@ -288,7 +289,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 fun PageTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        fontSize = 20.sp,
+        fontSize = QQ3Type.PageTitle,
         fontWeight = FontWeight.Bold,
         color = QQ3Colors.Ink,
         modifier = modifier

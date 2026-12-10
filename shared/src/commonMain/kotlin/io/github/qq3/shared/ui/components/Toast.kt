@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.hazeGlass
@@ -29,6 +28,7 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Glass
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /** 提示类型，决定配色 */
 enum class ToastKind {
@@ -97,7 +97,7 @@ fun Toast(
         ) {
             Text(
                 text = text.orEmpty(),
-                fontSize = 13.sp,
+                fontSize = QQ3Type.Value,
                 fontWeight = FontWeight.Medium,
                 color = fg,
             )

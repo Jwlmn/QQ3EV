@@ -31,6 +31,7 @@ import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.SectionCard
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /** 轨迹点序列化为 renderTrack 期望的 [{lon,lat},...] JSON 数组字符串。 */
 private fun trackJsonOf(track: TripTrack): String = track.points.joinToString(
@@ -148,7 +149,7 @@ fun TripDetailPage(
                             ) {
                                 Text(
                                     "地图加载中…",
-                                    fontSize = 12.sp,
+                                    fontSize = QQ3Type.Label,
                                     color = QQ3Colors.InkSecondary,
                                 )
                             }
@@ -159,14 +160,14 @@ fun TripDetailPage(
         } else if (amapKey.isBlank()) {
             Text(
                 "未配置地图密钥，无法显示轨迹",
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 color = QQ3Colors.InkSecondary,
             )
             Spacer(Modifier.weight(1f))
         } else {
             Text(
                 "该次行程没有可用的轨迹点",
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 color = QQ3Colors.InkSecondary,
             )
             Spacer(Modifier.weight(1f))
@@ -189,13 +190,13 @@ private fun PlaceLine(
         Spacer(Modifier.size(QQ3Spacing.sm))
         Text(
             label,
-            fontSize = 11.sp,
+            fontSize = QQ3Type.Meta,
             color = QQ3Colors.InkSecondary,
             modifier = Modifier.size(width = 26.dp, height = 16.dp),
         )
         Text(
             name ?: "—",
-            fontSize = 14.sp,
+            fontSize = QQ3Type.Value,
             fontWeight = FontWeight.Medium,
             color = QQ3Colors.Ink,
             maxLines = 2,
@@ -204,7 +205,7 @@ private fun PlaceLine(
         )
         time?.let {
             Spacer(Modifier.size(QQ3Spacing.sm))
-            Text(it, fontSize = 12.sp, color = QQ3Colors.InkSecondary)
+            Text(it, fontSize = QQ3Type.Label, color = QQ3Colors.InkSecondary)
         }
     }
 }
@@ -212,8 +213,8 @@ private fun PlaceLine(
 @Composable
 private fun Metric(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = QQ3Colors.Ink)
+        Text(value, fontSize = QQ3Type.BarTitle, fontWeight = FontWeight.Bold, color = QQ3Colors.Ink)
         Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 11.sp, color = QQ3Colors.InkSecondary)
+        Text(label, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary)
     }
 }

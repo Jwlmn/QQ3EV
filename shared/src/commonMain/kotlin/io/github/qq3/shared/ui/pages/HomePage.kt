@@ -36,6 +36,7 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.platform.VehicleLocationMap
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
  * 爱车（首页）：纯展示。
@@ -76,7 +77,7 @@ fun HomePage(
                     Text(
                         // name 是用户在官方 App 里给车取的名字，优先展示
                         vehicle.name ?: vehicle.model ?: "我的 QQ3",
-                        fontSize = 20.sp,
+                        fontSize = QQ3Type.PageTitle,
                         fontWeight = FontWeight.Bold,
                         color = QQ3Colors.Ink,
                         maxLines = 1,
@@ -110,7 +111,7 @@ fun HomePage(
                 }
                 Text(
                     text = statusLine,
-                    fontSize = 11.sp,
+                    fontSize = QQ3Type.Meta,
                     color = QQ3Colors.InkSecondary,
                     // 实测最长的组合是「离线 · 最后在线 MM-dd HH:mm · ****4447」，
                     // 窄屏上会顶到刷新按钮，这里宁可省略也不折行——
@@ -129,7 +130,7 @@ fun HomePage(
                     Spacer(Modifier.size(4.dp))
                     Text(
                         if (loading) "刷新中" else "刷新",
-                        fontSize = 13.sp,
+                        fontSize = QQ3Type.Value,
                         color = if (loading) QQ3Colors.InkSecondary else QQ3Colors.Accent,
                     )
                 }
@@ -173,7 +174,7 @@ fun HomePage(
                         ) {
                             Text(
                                 "地图加载中…",
-                                fontSize = 12.sp,
+                                fontSize = QQ3Type.Label,
                                 color = QQ3Colors.InkSecondary,
                             )
                         }

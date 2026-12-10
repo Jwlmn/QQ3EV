@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
 /** 四轮位置，顺序与 VehicleSnapshot.tyreAlarms 一致：左前/右前/左后/右后。 */
@@ -95,7 +96,7 @@ fun CarTyreView(
                         .background(QQ3Colors.AccentSoft),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Q", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = QQ3Colors.Accent)
+                    Text("Q", fontSize = QQ3Type.Display, fontWeight = FontWeight.Bold, color = QQ3Colors.Accent)
                 }
             }
         }
@@ -172,9 +173,10 @@ private fun TyreChip(
                 .background(color),
         )
         Spacer(Modifier.size(4.dp))
-        Text(pos.label, fontSize = 10.sp, color = QQ3Colors.InkSecondary)
+        Text(pos.label, fontSize = QQ3Type.Micro, color = QQ3Colors.InkSecondary)
         Spacer(Modifier.weight(1f))
-        Text(text, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = color)
+        // 状态值是这一格的主信息，比位置标签高一档
+        Text(text, fontSize = QQ3Type.Label, fontWeight = FontWeight.Medium, color = color)
     }
 }
 

@@ -104,14 +104,90 @@ private val qq3ColorScheme = lightColorScheme(
     outlineVariant = QQ3Colors.Hairline,
 )
 
+/**
+ * 字号阶梯：**全 App 只有这 9 档**（其中 [Glyph] 仅用于「+ / −」符号字形，不属文字层级）。
+ *
+ * ## 为什么要收敛
+ *
+ * 2026-12 盘点时全项目有 17 种字号（9 / 10 / 11 / 12 / 13 / 14 / 15 / 16 / 18 / 20 /
+ * 22 / 28 / 32 / 36 / 40 / 44 / 52sp）。差异不是「层级不够」，而是**同一区域内部
+ * 各写各的**：三处「明细行」两种规格（13/13 与 12/13）、页面大标题 18/20/22 三档、
+ * 极小注脚 9 与 10 混用、页面级按钮 13/14/15 三档。这种紧邻档（13 与 14、15 与 16）
+ * 在手机上和系统字体缩放下几乎分辨不出，只会让界面「说不出的不齐」。
+ *
+ * 收敛原则是**按语义区域对齐，而不是全用同一个号**：
+ * - 同一区域（明细行、卡内标题、状态格、按钮）必须同号
+ * - 跨区域保留层级差，且差值足够大到能一眼分出主次
+ *
+ * ## 档位与用途
+ *
+ * | 档位 | 字号 | 用途 |
+ * | --- | --- | --- |
+ * | [Display] | 32 | 页面级大号读数（电量百分比、车图占位字） |
+ * | [Metric] | 28 | 卡内中号读数（空调温度） |
+ * | [PageTitle] | 20 | 页面大标题：Tab 根页、登录页、全屏错误页 |
+ * | [BarTitle] | 18 | 二级页顶栏标题、弹窗标题、轨迹页中号数值 |
+ * | [Glyph] | 16 | 「+ / −」符号字形，**不是文字层级** |
+ * | [Value] | 14 | 值 / 主文字：明细值、列表行主文字、成句正文、页面级按钮文字 |
+ * | [Label] | 12 | 标签 / 卡内标题：卡内标题、明细标签、框内说明、卡内小按钮 |
+ * | [Meta] | 11 | 元信息：状态行、副标题、单位、胶囊标签、行内次要文字 |
+ * | [Micro] | 10 | 极小注脚：底部导航标签、状态格文字、时效提示 |
+ *
+ * ⚠️ 新增文字时**只能从这 9 档里取**，不要再写 13 / 15 / 16 这类紧邻档。
+ * 确实需要新档位时，先确认现有档位的层级差不够用，再一次性加进本表。
+ *
+ * ⚠️ 区域内的取舍规则（历史踩坑，勿凭直觉改）：
+ * - 卡内行内操作（「保存」与时长同行）用 [Label] 而不是 [Value]：预约卡与空调卡
+ *   并排后单行只剩约 150dp，14sp 会把「7 小时 30 分」裁掉。
+ * - 预约时间框的数字用 [Value]：它曾在 18sp、后降到 15sp 才能不折行，
+ *   统一到 14sp 后仍有余量，**不要回升**。
+ */
+object QQ3Type {
+    /** 32 — 页面级大号读数 */
+    val Display = 32.sp
+    /** 28 — 卡内中号读数 */
+    val Metric = 28.sp
+    /** 20 — 页面大标题 */
+    val PageTitle = 20.sp
+    /** 18 — 顶栏标题 / 弹窗标题 / 中号数值 */
+    val BarTitle = 18.sp
+    /** 16 — 「+ / −」符号字形（非文字层级） */
+    val Glyph = 16.sp
+    /** 14 — 值 / 主文字 */
+    val Value = 14.sp
+    /** 12 — 标签 / 卡内标题 */
+    val Label = 12.sp
+    /** 11 — 元信息（副标题 / 单位 / 状态行） */
+    val Meta = 11.sp
+    /** 10 — 极小注脚 */
+    val Micro = 10.sp
+}
+
+/**
+ * Material 槽位映射到 [QQ3Type]。
+ *
+ * 为什么要把用不到的槽位也填上：本项目大量文字是直接写 `fontSize` 的，但
+ * **Material 组件自带的文字**不受控——`AlertDialog` 的标题走 `headlineSmall`
+ * （默认 24sp），`TextButton` 走 `labelLarge`（默认 14sp），输入框标签走
+ * `bodySmall`。不覆盖它们，就会出现「卡内标题 12sp、弹窗标题 24sp」这种
+ * 明显不属于同一套阶梯的地方。全部映射后，弹窗标题落到 [QQ3Type.BarTitle]。
+ */
 private val qq3Typography = Typography(
-    // 大数字（电量）需要极强对比
-    displayLarge = TextStyle(fontSize = 52.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp),
-    headlineMedium = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-    bodyMedium = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal),
-    bodySmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal),
-    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+    displayLarge = TextStyle(fontSize = QQ3Type.Display, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp),
+    displayMedium = TextStyle(fontSize = QQ3Type.Metric, fontWeight = FontWeight.Bold),
+    displaySmall = TextStyle(fontSize = QQ3Type.Display, fontWeight = FontWeight.Bold),
+    headlineLarge = TextStyle(fontSize = QQ3Type.PageTitle, fontWeight = FontWeight.Bold),
+    headlineMedium = TextStyle(fontSize = QQ3Type.PageTitle, fontWeight = FontWeight.Bold),
+    headlineSmall = TextStyle(fontSize = QQ3Type.BarTitle, fontWeight = FontWeight.Bold),
+    titleLarge = TextStyle(fontSize = QQ3Type.BarTitle, fontWeight = FontWeight.SemiBold),
+    titleMedium = TextStyle(fontSize = QQ3Type.Value, fontWeight = FontWeight.SemiBold),
+    titleSmall = TextStyle(fontSize = QQ3Type.Label, fontWeight = FontWeight.Medium),
+    bodyLarge = TextStyle(fontSize = QQ3Type.Value, fontWeight = FontWeight.Normal),
+    bodyMedium = TextStyle(fontSize = QQ3Type.Value, fontWeight = FontWeight.Normal),
+    bodySmall = TextStyle(fontSize = QQ3Type.Label, fontWeight = FontWeight.Normal),
+    labelLarge = TextStyle(fontSize = QQ3Type.Value, fontWeight = FontWeight.Medium),
+    labelMedium = TextStyle(fontSize = QQ3Type.Label, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontSize = QQ3Type.Meta, fontWeight = FontWeight.Medium),
 )
 
 @Composable

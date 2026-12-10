@@ -25,6 +25,7 @@ import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
+import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
  * 车辆状态网格。
@@ -70,7 +71,7 @@ fun StatusGrid(
         title?.let {
             Text(
                 text = it,
-                fontSize = 12.sp,
+                fontSize = QQ3Type.Label,
                 fontWeight = FontWeight.SemiBold,
                 color = QQ3Colors.Ink,
                 modifier = Modifier.fillMaxWidth(),
@@ -118,9 +119,11 @@ private fun StatusCell(item: StatusItem, modifier: Modifier) {
                     .background(item.stateColor),
             )
             Spacer(Modifier.size(3.dp))
-            Text(item.stateText, fontSize = 10.sp, color = QQ3Colors.Ink)
+            // 状态值用 [QQ3Type.Label]，格子标签用 [QQ3Type.Micro]：
+            // 两者曾是 10sp / 9sp，压到同一档就只剩颜色差异，主次消失。
+            Text(item.stateText, fontSize = QQ3Type.Label, color = QQ3Colors.Ink)
         }
-        Text(item.label, fontSize = 9.sp, color = QQ3Colors.InkSecondary)
+        Text(item.label, fontSize = QQ3Type.Micro, color = QQ3Colors.InkSecondary)
     }
 }
 
