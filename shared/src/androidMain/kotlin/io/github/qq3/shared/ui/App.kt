@@ -24,19 +24,24 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Context
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -87,11 +92,13 @@ import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 浮动提示显示时长：成功/信息 2.5 秒，足够读完一行短句 */
 private const val TOAST_DURATION_MS = 2500L
@@ -106,24 +113,88 @@ private const val TOAST_DURATION_MS = 2500L
 private const val AIR_DEBOUNCE_MS = 600L
 
 /**
- * 车况自动同步的唯一间隔：15 秒。
+ * 车况自动同步的间隔档位。
  *
- * 为什么不再分级：曾经按场景取 15s / 30s / 5min / 15min，结果车锁这条线
- * 出了问题——用户在 App 开着时用物理钥匙解锁，界面状态不动。
- * 根因是车锁、车窗、电量、空调、车辆上下线**全都靠同一份车况快照**，
- * 而快照的哪一部分会变、什么时候变，客户端无从预判：
+ * ## 为什么不是「每功能一个接口」
  *
- * - 「车没充电、空调没开」不代表门锁不会变（钥匙在手边就能变）；
- * - 「车辆离线」也不代表不用读（恰恰最需要及时发现它重新上线）；
- * - 停在控制页时，用户就是在等这页的数字跟车对得上。
+ * 车锁、车窗、电量、续航、充电、空调、胎压、在线状态**全部来自同一次
+ * `/asd/v1/rt/data` 请求的同一份快照**（见 [QQ3Repository.readSnapshot]）。
+ * 所以「给每个功能单独定间隔」不能实现成「车锁 5 秒拉一次、电量 5 分钟拉一次」——
+ * 那是 8 个并发请求打同一个接口，请求量翻 8 倍，只有限流风险没有收益。
  *
- * 唯一能确定的边界是「App 在前台」。所以这里只留一个值：前台就 15 秒，
- * 其余交给 [repeatOnLifecycle] 在退到后台时停掉循环。
+ * 可行的形态是：**全局只有一个循环，间隔取「当前最需要新鲜度的那个场景」**。
+ * 下面的常量就是这个判定表的每一格。
  *
- * 代价是每小时最多 240 次 `/asd/v1/rt/data`。这个量级是否触发服务端限流
- * **未验证**——若发现请求被拒，优先放大这个值。
+ * ## 各档的依据
+ *
+ * - [POLL_AFTER_ACTION_MS] 5 秒：用户刚下发车控/空调/手动刷新，正盯着屏幕等回执。
+ *   只在操作后 [POLL_FAST_WINDOW_MS] 窗口内生效，不是常态。
+ * - [POLL_CONTROL_PAGE_MS] 10 秒：控制页就是车锁/车窗的操作台，用户拿物理钥匙
+ *   解锁时界面要跟得上（这正是上一版统一 15 秒要解决的问题，这里给得更快）。
+ * - [POLL_CHARGING_MS] 20 秒：充电中电量与功率都在变，但变化速率是
+ *   慢充 ~0.2%/分、快充 ~2%/分，20 秒足够看出趋势，再密是纯浪费。
+ * - [POLL_STATUS_PAGE_MS] 20 秒：状态页是明细核对场景，与充电同档。
+ * - [POLL_OFFLINE_MS] 45 秒：**只在概览页退避**。离线时快照基本不变，
+ *   但「重新上线」本身就是要抓的事件，所以不能退太远（旧版 15 分钟是错的）。
+ *   控制页/状态页不受此限——用户正盯着看，就该保持快节奏。
+ * - [POLL_HOME_MS] 30 秒：爱车页是概览，方向对就行。
+ * - 行程页 / 我的页 / 轨迹页：[pollIntervalMs] 返回 null，**完全不轮询**，
+ *   这几页根本不显示车况。
+ *
+ * ## 代价
+ *
+ * 常驻最大 45s→30s 档，控制页 10s（= 360 次/小时），刚操作时 90 秒窗口内 5s。
+ * 服务端限流阈值**仍未实测**，若发现请求被拒，优先放大 [POLL_CONTROL_PAGE_MS]。
  */
-internal const val SYNC_INTERVAL_MS = 15_000L
+internal const val POLL_AFTER_ACTION_MS = 5_000L
+
+/** 控制页可见：车锁/车窗的操作台，钥匙一动就要跟上。 */
+internal const val POLL_CONTROL_PAGE_MS = 10_000L
+
+/** 充电中（或空调运行中）：电量与功率在变，但不需要秒级。 */
+internal const val POLL_CHARGING_MS = 20_000L
+
+/** 状态页可见：明细核对场景。 */
+internal const val POLL_STATUS_PAGE_MS = 20_000L
+
+/** 车辆离线且停在概览页：轻度退避，但仍要能及时发现重新上线。 */
+internal const val POLL_OFFLINE_MS = 45_000L
+
+/** 爱车页（及任何非行程/我的的兜底页）：概览节奏。 */
+internal const val POLL_HOME_MS = 30_000L
+
+/**
+ * 用户操作后维持「高频观察」的窗口。
+ *
+ * 90 秒的依据：车控回执通常在数十秒内落地，再往后用户已经不会盯着看了。
+ * 窗口越长，5 秒档持续越久、请求越密，所以刻意收得短。
+ */
+internal const val POLL_FAST_WINDOW_MS = 90_000L
+
+/**
+ * 连续失败时的退避上限。
+ *
+ * 5 分钟：与旧的「离线退避」同量级，但只在这台手机真的读不到数据时才触发，
+ * 而不是因为车辆离线（离线是业务状态，不是故障）。
+ */
+internal const val POLL_BACKOFF_MAX_MS = 300_000L
+
+/**
+ * 当前页面不显示车况时，隔多久再看一眼「页面是否换成需要车况的页」。
+ *
+ * 为什么不直接用长间隔：切页不会重启 effect（见自动同步处的说明），
+ * 若这里等 5 分钟才复查，用户从行程页切回控制页要等 5 分钟才开始快节奏。
+ * 1 秒的代价只是一次状态读取，不发请求。
+ */
+internal const val PAGE_IDLE_RECHECK_MS = 1_000L
+
+/**
+ * 手机没网时的重试间隔。
+ *
+ * 只在 `ConnectivityManager` 报告无网时生效，此时根本不发请求。
+ * 15 秒够短，网络一恢复就能立刻接上。
+ */
+internal const val NETWORK_RETRY_MS = 15_000L
 
 /** 登录步骤：QQ 登录是"取图 → 发短信 → 输码"三步，必须同一实例。 */
 private enum class LoginStep { PHONE, IMAGE, SMS_CODE }
@@ -141,19 +212,55 @@ internal fun isAuthFailure(e: Throwable): Boolean = when (e) {
     else -> false
 }
 
-/** 车况自动同步的间隔。
+/**
+ * 这个页面是否需要车况轮询。
  *
- * 保留成函数是为了让「只有一个值」这件事在测试里也能被钉住——
- * 曾经这里按场景分 15s / 30s / 5min / 15min 四档，结果车锁这条线出问题
- * （见 [SYNC_INTERVAL_MS] 的说明）。现在它恒定返回同一个值，
- * 参数全部保留但不再参与判断：调用方不必关心场景，语义更清楚。
+ * 行程页、我的页、轨迹页根本不显示车况，在那上面打接口是纯浪费。
+ * 这是唯一一处「按功能决定要不要轮询」的地方。
+ */
+internal fun Route.needsVehiclePolling(): Boolean = when (this) {
+    Route.Home, Route.Control, Route.Status -> true
+    Route.Trip, Route.Profile, is Route.TripTrack -> false
+}
+
+/**
+ * 当前应该用多长的间隔读一次车况；返回 null 表示这个页面根本不需要读。
+ *
+ * 判定顺序即优先级，**从上往下第一个命中的决定结果**：
+ *
+ * 1. 页面不需要车况 → null（行程/我的/轨迹）
+ * 2. 用户刚操作过 → [POLL_AFTER_ACTION_MS]（正等回执，不计代价）
+ * 3. 控制页 → [POLL_CONTROL_PAGE_MS]（车锁/车窗操作台）
+ * 4. 充电中或空调运行中 → [POLL_CHARGING_MS]（数字在变）
+ * 5. 状态页 → [POLL_STATUS_PAGE_MS]（明细核对）
+ * 6. 车辆离线 → [POLL_OFFLINE_MS]（快照不变，但要抓重新上线）
+ * 7. 其余 → [POLL_HOME_MS]（概览）
+ *
+ * 最后统一叠加失败退避：连续失败每多一次翻一倍，封顶 [POLL_BACKOFF_MAX_MS]。
+ * 退避用 `max` 而非 `min`——已经确定的档位不该因为失败反被缩短。
  */
 internal fun pollIntervalMs(
-    @Suppress("UNUSED_PARAMETER") controlPageVisible: Boolean,
-    @Suppress("UNUSED_PARAMETER") airOn: Boolean,
-    @Suppress("UNUSED_PARAMETER") charging: Boolean,
-    @Suppress("UNUSED_PARAMETER") offline: Boolean,
-): Long = SYNC_INTERVAL_MS
+    route: Route,
+    recentlyActed: Boolean,
+    airOn: Boolean,
+    charging: Boolean,
+    offline: Boolean,
+    consecutiveFailures: Int = 0,
+): Long? {
+    if (!route.needsVehiclePolling()) return null
+    val base = when {
+        recentlyActed -> POLL_AFTER_ACTION_MS
+        route == Route.Control -> POLL_CONTROL_PAGE_MS
+        charging || airOn -> POLL_CHARGING_MS
+        route == Route.Status -> POLL_STATUS_PAGE_MS
+        offline -> POLL_OFFLINE_MS
+        else -> POLL_HOME_MS
+    }
+    if (consecutiveFailures <= 0) return base
+    // 移位前先夹住，避免失败次数很大时溢出
+    val factor = 1L shl consecutiveFailures.coerceIn(0, 8)
+    return (base * factor).coerceAtMost(POLL_BACKOFF_MAX_MS).coerceAtLeast(base)
+}
 
 /** 鉴权失败的补充说明：优先用服务端原话，避免只剩一句笼统的「登录已失效」。 */
 internal fun authReason(e: Throwable): String? = when (e) {
@@ -221,6 +328,55 @@ internal fun friendlyError(e: Throwable): String {
         raw.isBlank() -> e::class.simpleName ?: "未知错误"
         else -> raw
     }
+}
+
+/**
+ * 手机当前是否有可用网络（Wi-Fi / 蜂窝 / 以太网都算）。
+ *
+ * 存在理由：车辆离线时轮询本来就在跑，但如果**手机自己**没网，
+ * 每轮请求必然失败——既浪费电又在 UI 上留下假的「读取失败」痕迹。
+ * 交给系统直接判断，没网就不发请求。
+ *
+ * 权限 `ACCESS_NETWORK_STATE` 早已在 Manifest 里声明（此前一直没用上）。
+ *
+ * 用 `remember { mutableStateOf(...) }` + `DisposableEffect` 注册回调：
+ * 不能用 `produceState`，因为它需要 suspend 才能注册监听，而
+ * `registerDefaultNetworkCallback` 是同步的，回调线程也不是主线程——
+ * 这里统一 `postValue` 语义（Compose 状态赋值本身是线程安全的快照写入）。
+ */
+@Composable
+private fun rememberNetworkAvailable(): Boolean {
+    val context = LocalContext.current
+    val available = remember { mutableStateOf(isNetworkAvailable(context)) }
+    DisposableEffect(context) {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager
+        if (manager == null) {
+            onDispose { }
+        } else {
+            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    available.value = true
+                }
+                override fun onLost(network: android.net.Network) {
+                    // onLost 只说明「这张网没了」，可能还有别的网（Wi-Fi 断、蜂窝在）
+                    available.value = isNetworkAvailable(context)
+                }
+            }
+            runCatching { manager.registerDefaultNetworkCallback(callback) }
+            onDispose { runCatching { manager.unregisterNetworkCallback(callback) } }
+        }
+    }
+    return available.value
+}
+
+/** 系统侧的即时判断；回调用它兜底，避免「一张网掉了但另一张可用」被误判成离线。 */
+private fun isNetworkAvailable(context: Context): Boolean {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE)
+        as? android.net.ConnectivityManager ?: return true
+    val active = manager.activeNetwork ?: return false
+    val caps = manager.getNetworkCapabilities(active) ?: return false
+    return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
 
 /**
@@ -317,6 +473,51 @@ private fun AppContent(
     var loggedIn by remember { mutableStateOf(repo.restore()) }
     // 导航状态：当前 Tab + 当前二级页
     var nav by remember { mutableStateOf(NavState()) }
+
+    /**
+     * 用户最近一次主动操作的时间戳（车控、空调下发、手动刷新）。
+     *
+     * 用途只有一个：操作后 [POLL_FAST_WINDOW_MS] 窗口内把轮询提到 5 秒档，
+     * 让「我按了锁车，界面什么时候跟上车」这段等待尽量短。
+     *
+     * 用 `mutableLongStateOf` 而不是普通变量：它是 Compose 状态，
+     * 但循环体每轮都会读一次，不需要靠它触发重组——放这里纯粹是因为
+     * 多个操作入口（runAction / 空调下发 / refresh）都要写同一个值。
+     */
+    var lastUserActionAt by remember { mutableLongStateOf(0L) }
+
+    /**
+     * 轮询循环的唤醒信号（CONFLATED：只保留最后一次）。
+     *
+     * 循环在 `delay` 里等下一轮，这个通道能让它提前醒来重新判定档位。
+     * 切页、用户操作、网络恢复都会往这里丢一次。
+     */
+    val pollWakeUp = remember { Channel<Unit>(Channel.CONFLATED) }
+
+    /** 标记一次用户主动操作，开启高频观察窗口。 */
+    fun markUserAction() {
+        lastUserActionAt = System.currentTimeMillis()
+        // 同时唤醒循环：立刻按"刚操作过 → 5 秒档"重算，不必等旧周期走完
+        pollWakeUp.trySend(Unit)
+    }
+
+    /** 是否处于「刚操作过」的高频窗口内。 */
+    fun isRecentlyActed(): Boolean {
+        val at = lastUserActionAt
+        if (at == 0L) return false
+        val elapsed = System.currentTimeMillis() - at
+        // 负数说明系统时间被改回去了，当作「刚操作过」处理，窗口很快自然过期
+        return elapsed >= 0 && elapsed < POLL_FAST_WINDOW_MS
+    }
+
+    /**
+     * 连续轮询失败次数，驱动 [pollIntervalMs] 的退避。
+     *
+     * 只在 [silentRefresh] 真的读失败时累加，成功一次立刻归零。
+     * ⚠️ 必须 remember：直接写 `var x = 0` 会在每次重组时被重置回 0，
+     * 退避就永远不生效（这个 Composable 会因很多状态变化而重组）。
+     */
+    var consecutivePollFailures by remember { mutableIntStateOf(0) }
 
     // 空调参数提到这里而不是留在 ControlPage 内：
     // 切 Tab 时 ControlPage 会离开组合树，`rememberSaveable` 在该场景下
@@ -511,12 +712,16 @@ private fun AppContent(
      * 静默刷新：只更新快照与通知，不动 [loading]、不弹提示。
      *
      * 供自动同步循环使用。与手动 [refresh] 共用 [snapshotMutex]。
+     *
+     * @return 是否真的读成功。自动同步用它累计 [consecutivePollFailures]：
+     *   「跳过本轮（锁被占用）」也算成功，否则手动刷新撞上循环时会被误判成故障，
+     *   把间隔一路退到 5 分钟。
      */
-    suspend fun silentRefresh() {
-        val v = vehicle ?: return
+    suspend fun silentRefresh(): Boolean {
+        val v = vehicle ?: return false
         // 拿不到锁说明已有一次读取在飞：本轮直接跳过即可，
         // 反正下一轮还会再来，没必要排队堆积。
-        if (!snapshotMutex.tryLock()) return
+        if (!snapshotMutex.tryLock()) return true
         try {
             val prev = snapshot
             val next = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
@@ -524,6 +729,7 @@ private fun AppContent(
             if (notifier != null) {
                 AlertDetector.diff(prev, next).forEach { notifier.notify(it) }
             }
+            return true
         } catch (e: CancellationException) {
             // ⚠️ 必须原样抛出。CancellationException 也是 Exception，
             // 若被下面的分支吞掉，`repeatOnLifecycle` 取消协程时这个协程
@@ -533,6 +739,7 @@ private fun AppContent(
         } catch (e: Exception) {
             // 静默失败：网络抖动不该弹提示打断用户，但登录失效要处理
             if (isAuthFailure(e)) dropSession(authReason(e))
+            return false
         } finally {
             snapshotMutex.unlock()
         }
@@ -540,6 +747,8 @@ private fun AppContent(
 
     fun refresh() {
         val v = vehicle ?: return
+        // 手动刷新也开高频窗口：用户点刷新就是想看数字变
+        markUserAction()
         scope.launch {
             // 手动刷新排队等前一次读完：用户点了就该有结果，
             // 不能像自动同步那样直接丢弃。
@@ -550,6 +759,7 @@ private fun AppContent(
                     val prev = snapshot
                     val next = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
                     snapshot = next
+                    consecutivePollFailures = 0
                     // 检测状态变化并推送通知（首次加载不会产生通知）
                     if (notifier != null) {
                         AlertDetector.diff(prev, next).forEach { notifier.notify(it) }
@@ -588,6 +798,8 @@ private fun AppContent(
 
     fun runAction(action: ControlAction, onDone: (String) -> Unit = { message = it }) {
         val v = vehicle ?: return
+        // 车控是「用户正盯着等结果」的典型场景：立刻进 5 秒档
+        markUserAction()
         scope.launch {
             busy = true
             try {
@@ -734,37 +946,90 @@ private fun AppContent(
 
     // ---- 车况自动同步（车锁/车窗/电量/充电/空调等统一入口） ----
     //
-    // 间隔恒为 [SYNC_INTERVAL_MS]（15 秒），前台才跑。
+    // 间隔由 [pollIntervalMs] 按「当前最需要新鲜度的场景」决定，见文件头的档位说明。
     //
     // ⚠️ 必须包在 repeatOnLifecycle(STARTED) 里。
     // LaunchedEffect 在 Activity 进入后台后**不会**被取消——composition 还活着，
     // 只写 while(true) 会熄屏后继续打服务端。用户明确要求「后台不用刷」，
     // 因此用生命周期门控：退到后台即挂起循环，回到前台立刻重新同步一次。
     //
-    // ⚠️ 只把**身份类**的量放进 key（生命周期、登录态、VIN）。
+    // ⚠️⚠️ 这是本文件最容易踩的坑：**key 里只放身份类量**（生命周期、登录态、VIN）。
     //
-    // 这里刻意不再放 airOn / charging / online / nav.route。此前它们在 key 里，
-    // 是为了让「控制页 + 空调开 → 更快」「离线 → 退避」这类档位切换立刻生效；
-    // 现在间隔恒为 15 秒，档位不存在了，这些 key 只会带来副作用：
+    // 档位切换（控制页 → 快档、充电 → 中档）**不通过重启 effect 实现**，
+    // 而是每轮在循环体里重新算一次间隔。原因：
+    // 把 nav.route / airOn / charging / online 放进 key，每次跳变都会取消并重启
+    // effect，本轮 `delay` 整段作废、重新计时；而 airOn / online 恰恰是车端会
+    // 频繁跳变的量，用户在车内反复操作时 delay 永远走不完——表现为
+    // 「设了间隔却完全不轮询」。这个坑在 63e6dd4 里踩过一次。
     //
-    // 每换一次 key，effect 就被取消重启，本轮 `delay` 整段作废、重新从 15 秒算。
-    // 而 airOn / online 恰恰是车端会频繁跳变的量（开空调、上下线），
-    // 一旦用户在车内反复操作，重启会让 delay 永远走不完——正是
-    // 「设了间隔却完全不轮询」那个经典坑。
-    //
-    // 状态变化本身不需要触发重启：15 秒后下一轮就会读到最新值。
+    // 现在循环体每轮读一次最新状态，档位变化最迟在「本轮 delay 走完」时生效，
+    // 不需要也不允许靠 key 重启来切换。
     val lifecycleOwner = LocalLifecycleOwner.current
+    // ⚠️ 必须 rememberUpdatedState：effect 的 key 不含网络状态（否则每次开关网
+    // 都会重启循环、重置 delay）。直接捕获 Boolean 会让循环永远读到启动那一刻的旧值，
+    // 表现为「网断了还在打接口 / 网好了却一直不发」。
+    val networkAvailableState = rememberUpdatedState(rememberNetworkAvailable())
+
+    /**
+     * 唤醒信号：让循环不必等满当前档位的 delay 就能重新判定。
+     *
+     * 为什么需要：档位切换不靠重启 effect（那会让 delay 饿死，见上文），
+     * 但用户从爱车页（30s 档）切到控制页（10s 档）时，如果正卡在一个
+     * 45 秒的离线档 delay 里，他要在控制页干等 45 秒才见到快节奏。
+     *
+     * 唤醒后**不立刻发请求**，只是重新算一次「按已过时间还差多久」——
+     * 见循环里的 [lastPollAt]，这样快速切 Tab 不会变成刷接口。
+     */
     LaunchedEffect(lifecycleOwner, loggedIn, vehicle?.vin) {
         if (!loggedIn || vehicle == null) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // 进入/回到前台后先补一次：数据可能已经过期很久
-            silentRefresh()
+            if (silentRefresh()) consecutivePollFailures = 0
+            var lastPollAt = System.currentTimeMillis()
             while (true) {
-                delay(SYNC_INTERVAL_MS)
-                silentRefresh()
+                val interval = pollIntervalMs(
+                    route = nav.route,
+                    recentlyActed = isRecentlyActed(),
+                    airOn = snapshot?.airOn == true,
+                    charging = snapshot?.charging == true,
+                    offline = snapshot?.online == false,
+                    consecutiveFailures = consecutivePollFailures,
+                )
+                // 这一页不需要车况：等一小段再回来看。
+                // 用固定短周期而不是长周期，是为了让「切回控制页」尽快生效
+                // （切页不改 effect 的 key，只能靠复查）。
+                if (interval == null) {
+                    withTimeoutOrNull(PAGE_IDLE_RECHECK_MS) { pollWakeUp.receive() }
+                    continue
+                }
+                // 手机没网：不白打接口，短暂等待后重试。
+                // 用 rememberUpdatedState 读最新值——网络恢复了不需要重建循环。
+                if (!networkAvailableState.value) {
+                    withTimeoutOrNull(NETWORK_RETRY_MS) { pollWakeUp.receive() }
+                    continue
+                }
+                // 按「距离上次真正请求已经过了多久」算剩余等待，
+                // 而不是无条件 delay(interval)：切页/操作后唤醒时，
+                // 新档位可能已经等够了（如从 45s 档切到 10s 档且已过 20s），
+                // 那就该立刻读，而不是再等一轮。
+                val elapsed = System.currentTimeMillis() - lastPollAt
+                val remaining = interval - elapsed
+                if (remaining > 0) {
+                    // 被唤醒（切页 / 用户操作）就重新判定档位，不在这里发请求
+                    if (withTimeoutOrNull(remaining) { pollWakeUp.receive() } != null) continue
+                }
+                val ok = silentRefresh()
+                lastPollAt = System.currentTimeMillis()
+                consecutivePollFailures = if (ok) 0 else consecutivePollFailures + 1
             }
         }
     }
+
+    // 切页后立刻唤醒循环重算档位；不改上面 effect 的 key，所以不会重启 delay。
+    LaunchedEffect(nav.route) {
+        pollWakeUp.trySend(Unit)
+    }
+
 
     // ---- 空调双向同步：手机 → 车端 ----
     //
@@ -782,6 +1047,8 @@ private fun AppContent(
         if (snapshot?.airOn != true) return@LaunchedEffect
         kotlinx.coroutines.delay(AIR_DEBOUNCE_MS)
         val mode = airPendingMode ?: AirMode.entries.getOrElse(airModeIndex) { AirMode.COOL }
+        // 用户刚调了温度/模式：进 5 秒档，等车端把新值回报上来
+        markUserAction()
         busy = true
         try {
             val outcome = withContext(Dispatchers.IO) {
