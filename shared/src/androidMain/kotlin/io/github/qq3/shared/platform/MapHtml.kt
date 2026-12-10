@@ -52,6 +52,7 @@ internal val TRIP_MAP_HTML_HEAD = """
 <script>
   var map = null;
   var overlays = [];
+  var POINT_ZOOM = 16; // 单点模式（首页爱车位置）缩放级别
 
   // 容器高度兜底：即使 CSS 的 100%/vh 被 WebView 解析成 0，
   // 也用 window.innerHeight 直接写死像素高度，保证地图有绘制区域。
@@ -64,6 +65,13 @@ internal val TRIP_MAP_HTML_HEAD = """
     if (c.clientWidth <= 0 && w > 0) c.style.width = w + "px";
   }
 
+  function inView(lngLat) {
+    var size = map.getSize();
+    var px = map.lngLatToContainer(lngLat);
+    return px.getX() >= 0 && px.getX() <= size.getWidth() &&
+           px.getY() >= 0 && px.getY() <= size.getHeight();
+  }
+
   function resizeMap() {
     fitContainer();
     if (!map || !map.resize) return;
@@ -71,21 +79,34 @@ internal val TRIP_MAP_HTML_HEAD = """
     // resize 会改变可视区域；若轨迹整体已经跑到视口外（本机实测会发生），
     // 重新适配一次。只在"看不见"时纠正，避免覆盖用户手动拖动/缩放。
     var line = overlays[0];
-    if (!line || !line.getPath) return;
-    var size = map.getSize();
-    var path = line.getPath();
-    var visible = false;
-    for (var i = 0; i < path.length; i += 8) {
-      var px = map.lngLatToContainer(path[i]);
-      if (px.getX() >= 0 && px.getX() <= size.getWidth() &&
-          px.getY() >= 0 && px.getY() <= size.getHeight()) { visible = true; break; }
+    if (line && line.getPath) {
+      var path = line.getPath();
+      var visible = false;
+      for (var i = 0; i < path.length; i += 8) {
+        if (inView(path[i])) { visible = true; break; }
+      }
+      if (!visible) map.setFitView(overlays, true, [40, 40, 40, 40]);
+      return;
     }
-    if (!visible) map.setFitView(overlays, true, [40, 40, 40, 40]);
+    // 单点模式：同理，车位被挤出视口才拉回来（瞬跳，不播放动画）
+    if (carMarker && !inView(carMarker.getPosition())) {
+      map.setZoomAndCenter(map.getZoom(), carMarker.getPosition(), true);
+    }
   }
 
   AMapLoader.load({ key: "%AMAP_KEY%", version: "2.0" }).then(function(AMap) {
     fitContainer();
-    map = new AMap.Map("container", { zoom: 13, resizeEnable: true });
+    // 首帧中心：若调用方已经把单点坐标注入过（首页爱车位置），建图时直接给
+    // center/zoom。不这么做的话 AMap.Map 会先按"用户当前城市"初始化，
+    // 再靠 renderPoint 的 setZoomAndCenter 纠正——用户看到的就是一段漂移。
+    // 轨迹模式没有 pendingPoint，仍走默认中心，随后由 setFitView 适配。
+    var opts = { zoom: 13, resizeEnable: true };
+    var p = window.__pendingPoint;
+    if (p && p.lon != null && p.lat != null) {
+      opts.zoom = POINT_ZOOM;
+      opts.center = [p.lon, p.lat];
+    }
+    map = new AMap.Map("container", opts);
     document.getElementById("loading").style.display = "none";
     if (window.__pendingTrack) window.renderTrack(window.__pendingTrack);
     if (window.__pendingPoint) window.renderPoint(window.__pendingPoint);
@@ -139,7 +160,12 @@ internal val TRIP_MAP_HTML_HEAD = """
       title: "爱车位置",
     });
     map.add(carMarker);
-    map.setZoomAndCenter(16, pos);
+    // ⚠️ 第三个参数 immediately 必须传 true。
+    // setZoomAndCenter 默认开启过渡动画（官方文档：immediately=false 时按
+    // duration 平滑过渡），点模式没有 setFitView 那种会被 resize 打断的问题，
+    // 但动画本身就是漂移——首帧必须落在车位上。Marker 已存在时只 setPosition，
+    // 不重复改中心，避免把用户正在看的视角拉走。
+    map.setZoomAndCenter(POINT_ZOOM, pos, true);
   };
 
   // 本页收到的坐标一律是 GCJ02：Kotlin 侧在数据边界（VehicleSnapshot.fromRaw /
