@@ -18,6 +18,7 @@ import io.github.qq3.shared.ui.components.AirControlBlock
 import io.github.qq3.shared.ui.components.ControlSection
 import io.github.qq3.shared.ui.components.EntryRow
 import io.github.qq3.shared.ui.components.IconKind
+import io.github.qq3.shared.ui.components.PageTitle
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
@@ -76,7 +77,9 @@ fun ControlPage(
         // 卡与卡之间的缝看起来比卡内留白还宽，视觉上像被切成了三段。
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
-        // Tab 根页不设大标题——底部导航已标明所在页，标题占空间无信息量
+        // 大标题：标「我在哪一页」。底部导航标签只有 10sp 且在最下沿，
+        // 视线在内容区时几乎不参与识别，顶部需要一个锚点。
+        PageTitle("远程控制")
 
         ControlSection(
             snapshot = snapshot,

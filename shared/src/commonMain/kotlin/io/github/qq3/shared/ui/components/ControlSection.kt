@@ -256,3 +256,31 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
             .padding(start = 6.dp, bottom = QQ3Spacing.xs),
     )
 }
+
+/**
+ * 页面大标题：Tab 根页顶部的唯一强视觉元素。
+ *
+ * 与 [SectionTitle] 分工明确：大标题标「我在哪一页」，小节标题标「这一块是什么」。
+ * 两者字号差 9sp、字重差一档，扫一眼就能分出层级，不靠线框或色块。
+ *
+ * 为什么 Tab 根页要有大标题（推翻了此前「导航已标明所在页、标题无信息量」的判断）：
+ * 底部导航标签只有 10sp，且位于屏幕最下沿，视线在内容区时几乎不参与识别；
+ * 页面顶部没有任何锚点，从二级页返回或切 Tab 后会有「这是哪一页」的一瞬迟疑。
+ * 大标题的代价约 58dp 高度，控制页实测加完仍有约 165dp 余量，不破一屏。
+ *
+ * 字号沿用首页与「我的」页既有的 20sp：全 App 的 Tab 根页标题必须同号，
+ * 只给其中两页放大反而像是字号出错。要整体调大，改这一处即可。
+ */
+@Composable
+fun PageTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Bold,
+        color = QQ3Colors.Ink,
+        modifier = modifier
+            .fillMaxWidth()
+            // 顶部 16dp：Tab 根页上方就是状态栏，标题直接贴边会显得局促。
+            .padding(top = QQ3Spacing.md),
+    )
+}

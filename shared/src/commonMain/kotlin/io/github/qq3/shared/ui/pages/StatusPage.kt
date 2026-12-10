@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +24,7 @@ import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PageTopBar
+import io.github.qq3.shared.ui.components.PageTitle
 import io.github.qq3.shared.ui.components.QQ3Icon
 import io.github.qq3.shared.ui.components.SectionTitle
 import io.github.qq3.shared.ui.components.StatusGrid
@@ -43,7 +43,6 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 fun StatusPage(
     vehicle: Vehicle,
     snapshot: VehicleSnapshot,
-    nowMillis: Long,
 ) {
     Column(
         Modifier
@@ -53,17 +52,11 @@ fun StatusPage(
             .padding(horizontal = QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
-        // 数据时效：只在偏旧时用灰字标出，不做告警样式。
-        // 状态页本身已显示「数据时间」，这里只补一个相对时长便于判断。
-        val age = if (nowMillis > 0) snapshot.minutesSinceUpdate(nowMillis) else null
-        if (age != null && age >= 30) {
-            Text(
-                "数据约 $age 分钟前",
-                fontSize = 11.sp,
-                color = QQ3Colors.InkSecondary,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        // 大标题：标「我在哪一页」，与各小节的 SectionTitle 分层。
+        // 原来这里有一行「数据约 N 分钟前」，已按用户要求去掉——
+        // 状态页的价值在「现在是什么状态」，单独一行时效既不改判断也不便操作，
+        // 属于噪音。车况是否偏旧，由首页车况卡与控制页空调区块各自标注。
+        PageTitle("车辆状态")
 
         SectionTitle("开关状态")
         StatusGrid(snapshot)

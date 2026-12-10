@@ -760,7 +760,6 @@ private fun AppContent(
                         Route.Status -> StatusPage(
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
-                            nowMillis = System.currentTimeMillis(),
                         )
 
                     }
