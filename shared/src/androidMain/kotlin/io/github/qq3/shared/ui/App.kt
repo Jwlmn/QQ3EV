@@ -76,6 +76,7 @@ import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.ProfilePage
 import io.github.qq3.shared.AddressResolver
 import io.github.qq3.shared.TripEntry
+import io.github.qq3.shared.LOAD_MORE_PAGE_DAYS
 import io.github.qq3.shared.TripSettings
 import io.github.qq3.shared.TripStoreStats
 import io.github.qq3.shared.ui.pages.TripDetailPage
@@ -111,6 +112,28 @@ private const val TOAST_DURATION_MS = 2500L
  * 又不会让单次点击感觉被延迟（人的点击间隔通常在 150–300ms）。
  */
 private const val AIR_DEBOUNCE_MS = 600L
+
+/**
+ * 「加载更多」加载态的最短展示时长。
+ *
+ * 本地 SQLite 分页一般 10ms 内返回，而 400ms 是人对「有事情在发生」的
+ * 最低感知阈值（低于这个时长动画只会闪一下，看起来像卡了一帧）。
+ * 取 500ms 让转圈稳定可见，又不会让人等得不耐烦。
+ */
+private const val LOAD_MORE_MIN_MS = 500L
+
+/**
+ * 行驶记录的展示顺序：日期倒序，同一天内开始时刻倒序。
+ *
+ * 与 [TripStore.loadTripsPage] 的 SQL 排序（`day DESC, start_time DESC`）一致。
+ * 两处必须同序，否则「云端合并后重排」与「分页取回」会得到不同顺序，
+ * 列表会在用户滚动时莫名跳动。
+ *
+ * `startTime` 可能为 null（厂商偶发缺字段），null 排在同一天末尾而不是抛异常。
+ */
+private val TRIP_ORDER: Comparator<TripEntry> =
+    compareByDescending<TripEntry> { it.day }
+        .thenByDescending { it.startTime ?: "" }
 
 /**
  * 车况自动同步的间隔档位。
@@ -427,7 +450,32 @@ private fun AppContent(
     var trips by remember { mutableStateOf<List<TripEntry>>(emptyList()) }
     /** 行程 id → 地名。key 形如 "1182952456675524608:start" / ":end" */
     var placeNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    /**
+     * 首屏加载态。
+     *
+     * 语义收窄为「本地还没有任何数据可显示」：本地库命中时页面直接出内容，
+     * 这个值保持 false，避免用户对着转圈等云端同步。
+     */
     var tripLoading by remember { mutableStateOf(false) }
+
+    /**
+     * 分页取数游标：已加载到哪一天（不含）。null 表示还没开始加载。
+     *
+     * 与 [trips] 分开存，因为游标要用**最后加载的那一页**的末尾 day，
+     * 而不是 [trips] 末条的 day——本地分页与云端合并可能让顺序交错，
+     * 用列表末条反推会在合并后重复/漏页。
+     */
+    var tripCursor by remember { mutableStateOf<String?>(null) }
+
+    /** 本地库里是否还有更早的行程（决定是否继续触底加载）。 */
+    var tripHasMore by remember { mutableStateOf(false) }
+
+    /** 正在加载下一页（触底加载的转圈由它驱动，与首屏 [tripLoading] 区分）。 */
+    var tripLoadingMore by remember { mutableStateOf(false) }
+
+    /** 云端同步进行中（顶部细进度提示用；不阻塞列表渲染）。 */
+    var tripSyncing by remember { mutableStateOf(false) }
+
     /** 本地缓存统计（我的页展示）；null 表示未启用本地库 */
     var cacheStats by remember { mutableStateOf<TripStoreStats?>(null) }
     /** 反向地理编码器（坐标 → 地名）；key 为空时自动禁用 */
@@ -638,6 +686,10 @@ private fun AppContent(
         chargeDraft = null
         tripSettings = null
         trips = emptyList()
+        tripCursor = null
+        tripHasMore = false
+        tripLoadingMore = false
+        tripSyncing = false
         placeNames = emptyMap()
         loadError = null
         loadErrorNeedsLogin = false
@@ -852,25 +904,165 @@ private fun AppContent(
         }
     }
 
-    /** 进入行驶记录页时按需加载（数据量较大，不随主刷新一起拉） */
+    /**
+     * 云端同步完成后，把本地最新的行程合并进已展示列表。
+     *
+     * ## 为什么只重取第一页，而不是按已加载范围整段重读
+     *
+     * 云端窗口只有 7 天（[QQ3Repository.RECENT_TRIP_DAYS]），而首屏固定加载
+     * 7 天（[INITIAL_PAGE_DAYS]），两者范围一致，所以**第一页足够覆盖
+     * 所有可能变化的记录**。
+     *
+     * 反过来「按已加载天数重读整段」是错的：如果同步新增了今天这一天的行程，
+     * 重读「最新 N 天」就会把列表末尾最老的那一天挤出去——用户已经看到过的
+     * 历史凭空消失，而游标还停在旧位置，那次丢失的记录再也不会被翻出来。
+     *
+     * ## 合并而非替换
+     *
+     * 按 trip id 覆盖：厂商可能修正里程/时长，同一条要换成新值；
+     * 本地独有的旧记录原样保留。合并后整体重排，保证「按天倒序」不被破坏。
+     *
+     * ⚠️ 局部函数在 Kotlin 里只能引用**声明在它之前**的函数，
+     * 因此本函数必须写在 [loadTripData] 上方。
+     */
+    suspend fun mergeFreshTrips() {
+        val v = vehicle ?: return
+        val fresh = withContext(Dispatchers.IO) {
+            repo.loadLocalTripsPage(v.vin, beforeDay = null)
+        }
+
+        // 首装 / 刚清过缓存：本地原先是空的，同步后才有了数据。
+        // 这条分支必须单独处理——否则「合并」无从谈起，用户会停在
+        // 「暂无行程记录」上，得手动点刷新才能看到刚同步下来的行程。
+        if (trips.isEmpty()) {
+            if (fresh.items.isEmpty()) return
+            trips = fresh.items
+            tripCursor = fresh.nextCursor
+            tripHasMore = fresh.hasMore
+            resolvePlaceNames(fresh.items)
+            return
+        }
+
+        if (fresh.items.isEmpty()) return
+
+        val freshById: Map<String, TripEntry> = fresh.items
+            .mapNotNull { t -> t.id?.let { id -> id to t } }
+            .toMap()
+        if (freshById.isEmpty()) return
+
+        // 1) 已展示的条目用新值覆盖
+        val merged: List<TripEntry> = trips.map { t -> t.id?.let { freshById[it] } ?: t }
+        // 2) 新增的天（同步带进来的今天）补进列表
+        val known = HashSet<String>()
+        merged.forEach { t -> t.id?.let { known += it } }
+        val added = fresh.items.filter { t -> t.id != null && t.id !in known }
+
+        trips = (merged + added).sortedWith(TRIP_ORDER)
+        // 游标不动：合并只影响最新的这段，更早的页序没变
+        resolvePlaceNames(added.ifEmpty { fresh.items })
+    }
+
+    /**
+     * 进入行驶记录页时的首屏加载。
+     *
+     * ## 为什么改成两段式
+     *
+     * 旧实现是「读设置（网络）→ 读全部行程（本地 + 云端 8 个请求）→ 一次性赋值」，
+     * 用户每次进页都要等云端 7 天全部拉完才看到内容，本地 SQLite 完全没起到
+     * 秒开作用（表现就是「每次都像从云端拉近 7 日」）。
+     *
+     * 现在：
+     * 1. **先出本地第一页**（纯 SQLite，毫秒级），有数据就直接渲染，不显示转圈；
+     * 2. 云端同步与设置读取并行跑，完成后把新数据合并进已加载范围，列表原地更新。
+     *
+     * 本地一条都没有（首装 / 刚清过缓存）时才退化成「等云端」。
+     */
     fun loadTripData() {
         val v = vehicle ?: return
         scope.launch {
-            tripLoading = true
+            // ---- 第一段：本地优先 ----
+            val localPage = withContext(Dispatchers.IO) {
+                repo.loadLocalTripsPage(v.vin, beforeDay = null)
+            }
+            trips = localPage.items
+            tripCursor = localPage.nextCursor
+            tripHasMore = localPage.hasMore
+            // 本地为空才显示首屏转圈；否则页面已经有内容了
+            tripLoading = localPage.items.isEmpty()
+
+            // 地名解析只针对本地这批，不阻塞首屏
+            if (localPage.items.isNotEmpty()) resolvePlaceNames(localPage.items)
+
+            // ---- 第二段：云端同步（不阻塞列表） ----
+            tripSyncing = true
             try {
-                val s2 = withContext(Dispatchers.IO) { repo.readTripSettings(v.vin) }
-                val entries = withContext(Dispatchers.IO) { repo.readRecentTrips(v.vin) }
-                tripSettings = s2
-                trips = entries
-                // 地名异步解析：先让列表出来，解析完再逐个补上
-                resolvePlaceNames(entries)
-            } catch (e: Exception) {
-                message = "读取行程失败：${friendlyError(e)}"
+                val settings = withContext(Dispatchers.IO) {
+                    runCatching { repo.readTripSettings(v.vin) }.getOrNull()
+                }
+                if (settings != null) tripSettings = settings
+
+                val remote = withContext(Dispatchers.IO) {
+                    runCatching { repo.syncRecentTrips(v.vin, force = false) }.getOrNull()
+                }
+                // null = 被节流跳过；空列表 = 同步失败或无新数据，都不需要重排列表
+                if (!remote.isNullOrEmpty()) {
+                    mergeFreshTrips()
+                }
             } finally {
+                tripSyncing = false
                 tripLoading = false
             }
         }
     }
+
+    /**
+     * 触底加载更多：按游标取下一页。
+     *
+     * 幂等保护：正在加载或已无更多时直接返回。触底会连续触发多次
+     * （LazyColumn 一帧内可能多次调用），没有这层保护会重复追加同一页。
+     */
+    fun loadMoreTrips() {
+        val v = vehicle ?: return
+        if (tripLoadingMore || !tripHasMore) return
+        val cursor = tripCursor ?: return
+        scope.launch {
+            tripLoadingMore = true
+            try {
+                // 加载动画至少展示 [LOAD_MORE_MIN_MS]：
+                // 本地 SQLite 分页通常 10ms 内返回，不留最短时长的话
+                // 转圈会一闪而过，用户以为「什么都没发生」。
+                // 与查询并行计时，不额外增加等待——真实耗时超过下限时不做多余延迟。
+                val startedAt = System.currentTimeMillis()
+
+                val page = withContext(Dispatchers.IO) {
+                    // 累加固定用 5 天：比首屏小，追加时列表插入幅度更小
+                    repo.loadLocalTripsPage(
+                        v.vin,
+                        beforeDay = cursor,
+                        limit = LOAD_MORE_PAGE_DAYS,
+                    )
+                }
+
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < LOAD_MORE_MIN_MS) {
+                    kotlinx.coroutines.delay(LOAD_MORE_MIN_MS - elapsed)
+                }
+
+                if (page.items.isNotEmpty()) {
+                    // 去重：云端同步可能已把更早的记录写进本地，
+                    // 与已展示的部分理论上不相交，但按 id 兜底更稳。
+                    val seen = trips.mapNotNullTo(HashSet()) { it.id }
+                    trips = trips + page.items.filter { it.id == null || it.id !in seen }
+                    tripCursor = page.nextCursor
+                    resolvePlaceNames(page.items)
+                }
+                tripHasMore = page.hasMore
+            } finally {
+                tripLoadingMore = false
+            }
+        }
+    }
+
     /**
      * 保存预约充电计划。
      *
@@ -1224,6 +1416,10 @@ private fun AppContent(
                                     }
                                     // 内存态一并清掉，避免界面仍显示已删除的行程
                                     trips = emptyList()
+                                    // 游标与 hasMore 必须一起重置：留着旧游标
+                                    // 会让下一次触底加载跳到「已删除范围」里去翻
+                                    tripCursor = null
+                                    tripHasMore = false
                                     placeNames = emptyMap()
                                     tripSettings = null
                                     cacheStats = withContext(Dispatchers.IO) {
@@ -1243,26 +1439,37 @@ private fun AppContent(
                             trips = trips,
                             placeNames = placeNames,
                             loading = tripLoading,
+                            loadingMore = tripLoadingMore,
+                            hasMore = tripHasMore,
+                            syncing = tripSyncing,
                             onRefresh = {
                                 val v = vehicle ?: return@TripPage
                                 scope.launch {
-                                    tripLoading = true
+                                    tripSyncing = true
                                     try {
-                                        tripSettings = withContext(Dispatchers.IO) {
-                                            repo.readTripSettings(v.vin)
+                                        tripSettings = runCatching {
+                                            withContext(Dispatchers.IO) { repo.readTripSettings(v.vin) }
+                                        }.getOrNull() ?: tripSettings
+                                        // 手动刷新绕过节流——用户点它就是因为怀疑数据旧了
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { repo.syncRecentTrips(v.vin, force = true) }
                                         }
-                                        val entries = withContext(Dispatchers.IO) {
-                                            repo.readRecentTrips(v.vin)
+                                        // 刷新后回到第一页重新取：手动刷新的语义是「给我最新的」
+                                        val page = withContext(Dispatchers.IO) {
+                                            repo.loadLocalTripsPage(v.vin, beforeDay = null)
                                         }
-                                        trips = entries
-                                        resolvePlaceNames(entries)
+                                        trips = page.items
+                                        tripCursor = page.nextCursor
+                                        tripHasMore = page.hasMore
+                                        resolvePlaceNames(page.items)
                                     } catch (e: Exception) {
                                         message = "读取行程失败：${friendlyError(e)}"
                                     } finally {
-                                        tripLoading = false
+                                        tripSyncing = false
                                     }
                                 }
                             },
+                            onLoadMore = { loadMoreTrips() },
                             onOpenTrip = { entry ->
                                 val id = entry.id
                                 if (id != null) nav = nav.push(Route.TripTrack(id))

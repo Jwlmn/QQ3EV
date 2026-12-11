@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import io.github.qq3.shared.TripEntry
+import io.github.qq3.shared.TripPageResult
 import io.github.qq3.shared.TripRowCodec
 import io.github.qq3.shared.TripSchema
 import io.github.qq3.shared.TripStore
@@ -41,15 +42,66 @@ class AndroidTripStore(context: Context) : TripStore {
             helper.readableDatabase.query(
                 "trip", null, "vin = ?", arrayOf(vin),
                 null, null, "start_time DESC",
-            ).use { c ->
-                val out = ArrayList<TripEntry>(c.count)
-                while (c.moveToNext()) {
-                    // 列顺序与 TripRowCodec.COLUMNS 一致
-                    TripRowCodec.decode { idx -> getColumnValue(c, idx) }?.let { out += it }
-                }
-                out
-            }
+            ).use { c -> readAll(c) }
         }.getOrDefault(emptyList())
+    }
+
+    /**
+     * 分页读取：先把「这一页包含哪几天」定下来，再整天地取回。
+     *
+     * 两步走而不是一条 SQL 带 LIMIT，是因为要保证**同一天不被拆到两页**：
+     * 一条 `LIMIT n` 的行程查询会在某天中间截断，同一天的两段行程就分属两页，
+     * 列表按 day 分组时会冒出两个同名日期标题。
+     *
+     * 具体做法：
+     * 1. `SELECT DISTINCT day ... ORDER BY day DESC LIMIT limit + 1`——
+     *    多取的那一天只用于判断 hasMore，不参与本页内容。
+     * 2. 对定下来的这些天整天地取（不加 LIMIT），一天内按 start_time 倒序。
+     *
+     * 两条 SQL 都走 `idx_trip_vin_day`（vin, day DESC），代价可接受。
+     */
+    override fun loadTripsPage(
+        vin: String,
+        beforeDay: String?,
+        limit: Int,
+    ): TripPageResult = synchronized(lock) {
+        runCatching {
+            val db = helper.readableDatabase
+            val safeLimit = limit.coerceAtLeast(1)
+
+            // 1) 定页：多取一天用于探测「还有没有更早的」
+            val days = mutableListOf<String>()
+            val dayWhere = if (beforeDay != null) "vin = ? AND day < ?" else "vin = ?"
+            val dayArgs = if (beforeDay != null) arrayOf(vin, beforeDay) else arrayOf(vin)
+            db.rawQuery(
+                "SELECT DISTINCT day FROM trip WHERE $dayWhere " +
+                    "ORDER BY day DESC LIMIT ${safeLimit + 1}",
+                dayArgs,
+            ).use { c -> while (c.moveToNext()) days += c.getString(0) }
+
+            val hasMore = days.size > safeLimit
+            val pageDays = if (hasMore) days.subList(0, safeLimit) else days
+            if (pageDays.isEmpty()) return@synchronized TripPageResult(emptyList(), false)
+
+            // 2) 取页：这些天的**全部**行程
+            val placeholders = pageDays.joinToString(",") { "?" }
+            val pageArgs = arrayOf(vin) + pageDays.toTypedArray()
+            val projection = TripRowCodec.COLUMNS.toTypedArray()
+            db.query(
+                "trip", projection,
+                "vin = ? AND day IN ($placeholders)", pageArgs,
+                null, null, "day DESC, start_time DESC",
+            ).use { c -> TripPageResult(readAll(c), hasMore) }
+        }.getOrDefault(TripPageResult(emptyList(), false))
+    }
+
+    /** 把游标读空；列顺序由 [TripRowCodec.COLUMNS] 的投影保证。 */
+    private fun readAll(c: android.database.Cursor): List<TripEntry> {
+        val out = ArrayList<TripEntry>(c.count)
+        while (c.moveToNext()) {
+            TripRowCodec.decode { idx -> getColumnValue(c, idx) }?.let { out += it }
+        }
+        return out
     }
 
     override fun saveTrips(vin: String, trips: List<TripEntry>) {

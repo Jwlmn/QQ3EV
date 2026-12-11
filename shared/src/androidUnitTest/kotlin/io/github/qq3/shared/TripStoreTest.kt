@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -207,5 +208,170 @@ class TripStoreTest {
     fun skipsTripsWithoutId() {
         store.saveTrips("VIN1", listOf(trip("1001").copy(id = null)))
         assertTrue(store.loadTrips("VIN1").isEmpty())
+    }
+
+    // ---------------- 分页 ----------------
+
+    /**
+     * 分页按「天」而不是按条数切。
+     *
+     * 这是分页设计的关键约束：列表按 day 分组渲染，如果一页在某天中间截断，
+     * 同一天的两段行程就分属两页，列表会冒出两个同名日期标题。
+     */
+    @Test
+    fun pageSplitsByDayNotByTrip() {
+        // 3 天，每天 3 段，共 9 条
+        val days = listOf("2026-12-09", "2026-12-08", "2026-12-07")
+        val all = days.flatMap { d ->
+            (1..3).map { i ->
+                trip(
+                    id = "$d-$i",
+                    day = d,
+                    start = "$d 0$i:00:00",
+                    end = "$d 0$i:30:00",
+                )
+            }
+        }
+        store.saveTrips("VIN1", all)
+
+        // limit = 2 天：应返回整天，即 6 条而不是 2 条
+        val page = store.loadTripsPage("VIN1", beforeDay = null, limit = 2)
+        assertEquals(6, page.items.size, "一页应按天对齐，取整天而不是取满条数")
+        assertEquals(setOf("2026-12-09", "2026-12-08"), page.items.map { it.day }.toSet())
+        assertTrue(page.hasMore, "还有 12-07 没取，应标记 hasMore")
+        assertEquals("2026-12-08", page.nextCursor)
+    }
+
+    /** 用游标翻页能取完所有天，且不重复、不遗漏。 */
+    @Test
+    fun pagesCoverAllTripsWithoutOverlap() {
+        val days = (1..5).map { "2026-12-0$it" }
+        val all = days.flatMap { d ->
+            (1..2).map { i -> trip(id = "$d-$i", day = d, start = "$d 0$i:00:00") }
+        }
+        store.saveTrips("VIN1", all)
+
+        val collected = mutableListOf<String>()
+        var cursor: String? = null
+        var guard = 0
+        while (guard++ < 10) {
+            val page = store.loadTripsPage("VIN1", beforeDay = cursor, limit = 2)
+            collected += page.items.mapNotNull { it.id }
+            if (!page.hasMore) break
+            cursor = page.nextCursor
+        }
+
+        assertEquals(all.size, collected.size, "翻完所有页应覆盖全部行程")
+        assertEquals(collected.size, collected.toSet().size, "不应出现重复行")
+    }
+
+    /** 数据量不足一页时 hasMore 必须是 false，否则界面上滑永远停不下来。 */
+    @Test
+    fun singlePageHasNoMore() {
+        store.saveTrips("VIN1", listOf(trip("1", day = "2026-12-09")))
+        val page = store.loadTripsPage("VIN1", beforeDay = null, limit = 20)
+        assertEquals(1, page.items.size)
+        assertFalse(page.hasMore)
+        assertEquals("2026-12-09", page.nextCursor)
+    }
+
+    /**
+     * 首屏 7 天 + 累加 5 天：两个常量必须真的被默认值用上。
+     *
+     * 这条用例锁的是「默认值」而不是显式传参——UI 层调用时都不传 limit，
+     * 一旦默认值被改错，列表行为会在真实使用中悄悄变化而测试全绿。
+     *
+     * 数据造 20 天，保证首屏 (7) 与累加 (5) 都有足量剩余天数可取，
+     * 否则第二页会被「剩余天数不足」截短，测不出常量本身。
+     */
+    @Test
+    fun defaultLimitLoadsSevenDays() {
+        val days = (1..20).map { d -> "2026-12-${d.toString().padStart(2, '0')}" }
+        store.saveTrips("VIN1", days.map { d -> trip(id = d, day = d, start = "$d 08:00:00") })
+
+        val first = store.loadTripsPage("VIN1") // 不传 limit，走默认值
+        assertEquals(INITIAL_PAGE_DAYS, first.items.map { it.day }.distinct().size,
+            "首屏应加载 $INITIAL_PAGE_DAYS 天")
+        assertTrue(first.hasMore, "20 天数据下首屏之后应还有更早的")
+
+        val next = store.loadTripsPage("VIN1", beforeDay = first.nextCursor, limit = LOAD_MORE_PAGE_DAYS)
+        assertEquals(LOAD_MORE_PAGE_DAYS, next.items.map { it.day }.distinct().size,
+            "累加应再取 $LOAD_MORE_PAGE_DAYS 天")
+        // 7 + 5 = 12 < 20，所以第二页取完还有更多
+        assertTrue(next.hasMore, "20 天数据下累加 5 天之后应仍有更早的")
+    }
+
+    /** 首屏与累加之间不能有重叠、不能有空档。 */
+    @Test
+    fun initialAndMorePagesAreContiguous() {
+        val days = (1..20).map { d -> "2026-12-${d.toString().padStart(2, '0')}" }
+        store.saveTrips("VIN1", days.map { d -> trip(id = d, day = d, start = "$d 08:00:00") })
+
+        val first = store.loadTripsPage("VIN1")
+        val second = store.loadTripsPage("VIN1", beforeDay = first.nextCursor, limit = LOAD_MORE_PAGE_DAYS)
+
+        val got = (first.items + second.items).map { it.day }
+        assertEquals(got.size, got.toSet().size, "两页不应重叠")
+        // 拼起来必须是从最新到最早连续的一段，中间不断档
+        val sorted = got.sortedDescending()
+        assertEquals(days.sortedDescending().take(sorted.size), sorted, "两页应首尾相接")
+    }
+
+    /** 空库返回空页且 hasMore=false（不是「还有更多」）。 */
+    @Test
+    fun emptyStorePageIsEmptyAndComplete() {
+        store.clearAll()
+        val page = store.loadTripsPage("VIN1")
+        assertTrue(page.items.isEmpty())
+        assertFalse(page.hasMore)
+        assertNull(page.nextCursor)
+    }
+
+    /** 游标早于最早一天时取不到数据，且不报错。 */
+    @Test
+    fun cursorBeyondEarliestReturnsEmpty() {
+        store.saveTrips("VIN1", listOf(trip("1", day = "2026-12-09")))
+        val page = store.loadTripsPage("VIN1", beforeDay = "2000-01-01")
+        assertTrue(page.items.isEmpty())
+        assertFalse(page.hasMore)
+    }
+
+    /** 同一天多段行程在页内按开始时刻倒序（晚间行程在前）。 */
+    @Test
+    fun ordersWithinDayByStartTimeDesc() {
+        store.saveTrips(
+            "VIN1",
+            listOf(
+                trip("morning", day = "2026-12-09", start = "2026-12-09 06:53:36"),
+                trip("evening", day = "2026-12-09", start = "2026-12-09 17:30:27"),
+            ),
+        )
+        val page = store.loadTripsPage("VIN1")
+        assertEquals(listOf("evening", "morning"), page.items.map { it.id })
+    }
+
+    /** 分页同样按 VIN 隔离。 */
+    @Test
+    fun pageIsolatesByVin() {
+        store.saveTrips("VIN1", listOf(trip("1001", day = "2026-12-09")))
+        store.saveTrips("VIN2", listOf(trip("2001", day = "2026-12-08")))
+
+        assertEquals(listOf("1001"), store.loadTripsPage("VIN1").items.map { it.id })
+        assertEquals(listOf("2001"), store.loadTripsPage("VIN2").items.map { it.id })
+    }
+
+    /** limit 传 0 或负数时不能返回「全部数据」（SQL LIMIT 0 会静默返回空）。 */
+    @Test
+    fun nonPositiveLimitIsCoerced() {
+        store.saveTrips(
+            "VIN1",
+            listOf(
+                trip("1", day = "2026-12-09"),
+                trip("2", day = "2026-12-08"),
+            ),
+        )
+        val page = store.loadTripsPage("VIN1", beforeDay = null, limit = 0)
+        assertEquals(1, page.items.size, "limit 应被兜到 1 天")
+        assertTrue(page.hasMore)
     }
 }

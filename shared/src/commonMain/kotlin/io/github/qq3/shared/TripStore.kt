@@ -26,8 +26,38 @@ interface TripStore {
      * 读取某 VIN 的全部本地行程，按开始时间倒序。
      *
      * 不联网、不抛异常——本地库不可用时返回空列表，让上层退化为纯在线模式。
+     *
+     * ⚠️ 列表页**不要**再用它：历史累积到一年后有 700+ 条带轨迹的行，
+     * 全量读会把整段轨迹 JSON 一次性拉进内存。分页请用 [loadTripsPage]。
      */
     fun loadTrips(vin: String): List<TripEntry>
+
+    /**
+     * 分页读取本地行程：按 `day` 倒序取一页。
+     *
+     * ## 为什么按 day 而不是按 start_time 分页
+     *
+     * `start_time` 允许为 NULL（厂商偶发缺字段），用 `start_time < :cursor` 做键集
+     * 会在 NULL 处断链——漏掉的记录再也翻不到。`day` 是 NOT NULL 且有
+     * `idx_trip_vin_day` 索引，既是天然的展示分组单位，也是稳定的分页游标。
+     *
+     * ## 分页单位是「天」
+     *
+     * 列表本身就是按 day 分组的，因此页的粒度也取天：[limit] 是**天数**而不是条数。
+     * 一条 `LIMIT n` 的行程查询会在某天中间截断，同一天的两段行程就分属两页，
+     * 列表会冒出两个同名日期标题。取天则从根上避免这个问题。
+     *
+     * 一天通常 1~3 段（实测上下班通勤各一段），所以 7 天 ≈ 10~14 条，正好一屏多一点。
+     *
+     * @param beforeDay 游标：只取 `day < beforeDay` 的记录；null 表示从最新一页开始
+     * @param limit 本页的天数（≥1）
+     * @return 该页记录；[TripPageResult.hasMore] 表示是否还有更早的页
+     */
+    fun loadTripsPage(
+        vin: String,
+        beforeDay: String? = null,
+        limit: Int = INITIAL_PAGE_DAYS,
+    ): TripPageResult
 
     /**
      * 写入或更新一批行程（按 trip id upsert）。
@@ -66,6 +96,45 @@ data class TripStoreStats(
     /** 最晚一条行程的日期 */
     val latestDay: String?,
 )
+
+/**
+ * 首屏加载天数（单位：**天**，不是条数）。
+ *
+ * 取 7 是为了与厂商 `/drive/record` 的窗口对齐（实测只返回最近 7 天）：
+ * 首屏这一页正好覆盖「云端能提供的全部范围」，用户一打开看到的
+ * 就是最新的一周，再往上滑才是纯本地累积的历史。
+ */
+const val INITIAL_PAGE_DAYS: Int = 7
+
+/**
+ * 触底累加的增量天数（单位：**天**）。
+ *
+ * 比首屏小，是因为累加发生在「用户正在滑动」的过程中：每页越小，
+ * 追加时列表插入的幅度越小、越不容易把阅读位置顶走，也让
+ * 「还有没有更多」的反馈来得更快（5 天 ≈ 8~10 条，一次追加半屏左右）。
+ */
+const val LOAD_MORE_PAGE_DAYS: Int = 5
+
+/**
+ * 一页本地行程 + 是否还有更早的页。
+ *
+ * [hasMore] 由存储层「多取一天」的探测得出，而不是靠结果条数推断——
+ * 一天可能有 1~3 段，用条数与 limit 比较必然错判。
+ */
+data class TripPageResult(
+    /** 该页行程，按 day 倒序、同一天内按 start_time 倒序 */
+    val items: List<TripEntry>,
+    /** 是否还有更早的历史（下次可继续用最后一行的 day 作游标） */
+    val hasMore: Boolean,
+) {
+    /**
+     * 下一页的游标：本页最后一条的 day。
+     *
+     * 传 null 给 [TripStore.loadTripsPage] 表示「从头开始」，
+     * 因此空页返回 null——调用方据此不会误把第一页再取一遍。
+     */
+    val nextCursor: String? get() = items.lastOrNull()?.day
+}
 
 /**
  * 地名缓存 key：坐标按 **3 位小数**（约 110 m 网格）取整。

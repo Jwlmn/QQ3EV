@@ -47,6 +47,15 @@ class QQ3Repository(
 ) {
     private val client = CheryClient(config)
 
+    /**
+     * 各 VIN 上次云端同步完成的时刻（毫秒）。
+     *
+     * 只放内存：节流是「这一次进程内别重复打接口」的优化，
+     * 冷启动后同步一次是应该的——车端可能离线期间产生了新行程。
+     */
+    private val lastTripSyncAt = HashMap<String, Long>()
+    private val syncLock = Any()
+
     // ---------------- 会话 ----------------
 
     /** 恢复本地会话；返回是否成功。不会发起网络请求。 */
@@ -290,33 +299,79 @@ class QQ3Repository(
     }
 
     /**
-     * 读取行程：本地优先 + 厂商增量。
+     * 读取本地一页行程（**不发任何网络请求**）。
      *
-     * 策略（[tripStore] 非空时）：
-     * 1. 先返回本地已有的全部行程——历史数据秒开，且厂商已过期的记录仍可见。
-     * 2. 再拉厂商最近 [maxDays] 天，按 trip id 合并覆盖（厂商可能修正里程/时长）。
-     * 3. 合并结果回写本地，供下次直接使用。
+     * 列表页首屏就应该用它：本地 SQLite 是历史行程的长期载体，
+     * 打开页面先出本地一页，云端同步在后台跑完再合并。
      *
-     * 厂商失败不影响本地数据展示：网络异常时用户仍能看到历史行程。
-     * [tripStore] 为 null 时行为与旧实现一致（纯在线）。
+     * [tripStore] 为 null（纯在线模式）时返回空页 + hasMore=false，
+     * 调用方据此退化为「等云端」——见 [syncRecentTrips]。
      */
-    fun readRecentTrips(vin: String, maxDays: Int = 7): List<TripEntry> {
-        val local = tripStore?.loadTrips(vin).orEmpty()
+    fun loadLocalTripsPage(
+        vin: String,
+        beforeDay: String? = null,
+        limit: Int = INITIAL_PAGE_DAYS,
+    ): TripPageResult {
+        val store = tripStore ?: return TripPageResult(emptyList(), false)
+        return runCatching { store.loadTripsPage(vin, beforeDay, limit) }
+            .getOrDefault(TripPageResult(emptyList(), false))
+    }
 
-        val remote = runCatching { fetchRecentTripsFromServer(vin, maxDays) }
-            .getOrDefault(emptyList())
-
-        val localStore = tripStore ?: return remote
-
-        if (remote.isNotEmpty()) {
-            runCatching { localStore.saveTrips(vin, remote) }
+    /**
+     * 云端增量同步：拉厂商最近 [maxDays] 天并写回本地。
+     *
+     * ## 与旧实现（readRecentTrips）的区别
+     *
+     * 旧实现把「读本地 + 拉云端 + 合并」耦合成一个挂起函数，调用方必须整体 await，
+     * 于是每次进页都要等 8 个网络请求（1 次日期列表 + 最多 7 次按日接口，
+     * 每次都带整段轨迹）跑完才能渲染——本地库实际上只起到了「补历史」的作用，
+     * 没有起到「秒开」的作用。
+     *
+     * 现在拆成两件事：本地分页由 [loadLocalTripsPage] 同步返回，
+     * 本方法只负责「把云端新数据搬进本地」，由调用方决定何时 await。
+     *
+     * ## 节流
+     *
+     * 厂商 `/drive/record` 只保留 7 天，一天的数据同步下来基本不再变化，
+     * 因此 [SYNC_THROTTLE_MS] 内重复进页不必再拉。用户点刷新时传 `force = true`
+     * 绕过节流——手动的语义就是「我怀疑数据旧了」。
+     *
+     * 单天失败不影响其他天：行程数据偶发缺失时宁可少一条，也不要整页报错。
+     *
+     * @return 本次同步拿到的云端行程；被节流跳过时返回 null，失败时返回空列表
+     */
+    fun syncRecentTrips(vin: String, maxDays: Int = RECENT_TRIP_DAYS, force: Boolean = false): List<TripEntry>? {
+        val store = tripStore
+        if (store == null) {
+            // 纯在线模式没有节流依据，每次都拉
+            return runCatching { fetchRecentTripsFromServer(vin, maxDays) }.getOrDefault(emptyList())
         }
 
-        // 合并：厂商数据优先（同 id 覆盖），本地独有的历史记录保留
-        val byId = LinkedHashMap<String, TripEntry>()
-        local.forEach { t -> t.id?.let { byId[it] = t } }
-        remote.forEach { t -> t.id?.let { byId[it] = t } }
-        return byId.values.sortedByDescending { it.startTime ?: "" }
+        val now = System.currentTimeMillis()
+        val throttled = synchronized(syncLock) {
+            val last = lastTripSyncAt[vin]
+            if (!force && last != null && now - last < SYNC_THROTTLE_MS) {
+                true
+            } else {
+                lastTripSyncAt[vin] = now
+                false
+            }
+        }
+        if (throttled) return null
+
+        val remote = runCatching { fetchRecentTripsFromServer(vin, maxDays) }.getOrNull()
+            ?: return emptyList()
+
+        if (remote.isNotEmpty()) {
+            runCatching { store.saveTrips(vin, remote) }
+        }
+        return remote
+    }
+
+    /** 距上次云端同步是否已超过节流窗口（供界面判断要不要显示「同步中」）。 */
+    fun syncedWithinThrottle(vin: String): Boolean = synchronized(syncLock) {
+        val last = lastTripSyncAt[vin] ?: return@synchronized false
+        System.currentTimeMillis() - last < SYNC_THROTTLE_MS
     }
 
     /** 从厂商拉最近 N 天（不含本地合并逻辑）。 */
@@ -352,8 +407,9 @@ class QQ3Repository(
     /**
      * 最近一次行程摘要（只读）。
      *
-     * 列表页已改用 [readRecentTrips]（含起终点与时刻）；本方法保留给
-     * 需要「最近一次」单项摘要的场景，字段语义与 day 接口不同，见 TripSummary。
+     * 列表页改用 [loadLocalTripsPage] + [syncRecentTrips]（含起终点、时刻与分页）；
+     * 本方法保留给需要「最近一次」单项摘要的场景，字段语义与 day 接口不同，
+     * 见 TripSummary。
      */
     fun readLastTrip(vin: String): TripSummary? {
         val raw = client.queryNtspVehicle(vin, "/asd/v1/vehicle/drive/record/last", JSONObject())
@@ -544,6 +600,24 @@ class QQ3Repository(
          * 该字段仅作为协议固定参数原样发送。
          */
         const val AIR_TYPE = "0"
+
+        /**
+         * 厂商 `/drive/record` 只返回最近 7 天（2026-12-09 实测：12-03 ~ 12-09）。
+         *
+         * 更早的行程只能靠本地库累积，因此这个值只决定「每次向云端要多少天」，
+         * **不是**列表能展示的历史长度上限。
+         */
+        const val RECENT_TRIP_DAYS = 7
+
+        /**
+         * 云端同步节流窗口：5 分钟。
+         *
+         * 依据是数据本身的变化节奏——一段行程在结束后就不再变，
+         * 唯一的变数是「今天刚开完的新行程」。用 5 分钟兜住
+         * 「Tab 来回切几次」「进详情页再返回」这类高频重复进入，
+         * 又不会让用户觉得数据陈旧。手动刷新会绕过节流。
+         */
+        const val SYNC_THROTTLE_MS = 5 * 60 * 1000L
 
         /** 递归转换 org.json 结构为纯 Kotlin 集合，见上方说明。 */
         internal fun toPlain(value: Any?): Any? = when (value) {
