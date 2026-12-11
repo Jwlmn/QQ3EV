@@ -54,6 +54,7 @@ import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.WindowMode
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -95,6 +96,7 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -194,6 +196,16 @@ internal const val POLL_HOME_MS = 30_000L
  * 窗口越长，5 秒档持续越久、请求越密，所以刻意收得短。
  */
 internal const val POLL_FAST_WINDOW_MS = 90_000L
+
+/**
+ * 「车窗已下发、待车端上报」标记的最长存活时间。
+ *
+ * 60 秒的依据：实测车况上报间隔约 10 秒，加上车端执行时间，正常几轮内就能
+ * 反映出新档位。超过 60 秒还没变，更可能是车辆离线或指令丢了——此时必须
+ * 撤掉意图值回到真实状态，否则按钮会一直亮着一个车端并不在的档位，
+ * 比不亮更误导。
+ */
+internal const val WINDOW_PENDING_TIMEOUT_MS = 60_000L
 
 /**
  * 连续失败时的退避上限。
@@ -651,6 +663,44 @@ private fun AppContent(
      */
     var airCommandedOn by remember { mutableStateOf(false) }
 
+    /**
+     * 车窗：已下发但车端尚未回报的目标档位。
+     *
+     * 为什么需要：车窗档位只能靠车辆上报刷新，而实测上报间隔约 10 秒，
+     * 加上车端执行时间，点完「留缝」到界面点亮要十几秒。这段空档里若只用
+     * 快照，用户看到的就是「点了没反应」——正是用户反馈的那个 bug。
+     *
+     * 因此本地留一份意图值压在上面，让按钮**立刻**有反馈。注意它的语义是
+     * 「已下发，待车辆上报」，不是「车已到位」：界面上会同时显示这行提示，
+     * 不与真实状态混为一谈（`vehicle-state-fields-zh.md` 禁止用控制请求值
+     * 反推状态，这里只是把「意图」如实标注出来）。
+     *
+     * 清除条件（任一）：
+     * 1. 车端回报出一个**具体**档位（Closed / Vent / Open）——交还给真实状态；
+     * 2. 超过 [WINDOW_PENDING_TIMEOUT_MS]——车辆离线或指令丢失时不能长期挂着；
+     * 3. 下发失败——由调用方在 Failed 分支清掉。
+     *
+     * 车端报 [WindowMode.Transition] 时**不清**：那是动作进行中，正需要意图值
+     * 撑住界面，等上报统一后再交给真实状态。
+     */
+    var pendingWindowMode by remember { mutableStateOf<WindowMode?>(null) }
+    /** [pendingWindowMode] 的起始时刻，用于超时回落。 */
+    var pendingWindowSince by remember { mutableStateOf(0L) }
+    /**
+     * 下发那一刻车端上报的档位（基准值）。
+     *
+     * ⚠️ 这个字段是修一个会让整个功能失效的 bug 才加的：`runAction` 在受理后
+     * 立刻 `reloadSnapshotQuietly()`，而车端执行 + 上报有延迟，所以那一刻快照
+     * 仍然是**旧档位**。若只用「快照档位 ≠ 意图档位」来判断「车端改主意了」，
+     * 意图值会在毫秒内被清掉——按钮又变成点了没反应。
+     *
+     * 有了基准值就能区分两件事：
+     * - 快照仍等于基准值 → 车端还没反应，继续等（不清）
+     * - 快照变成某个**不同于基准、也不同于意图**的具体档位 → 车端确实到了别处
+     *   （例如同时在车机上操作过），以车端为准，清掉意图值
+     */
+    var pendingWindowBaseMode by remember { mutableStateOf<WindowMode?>(null) }
+
     // 登录态
     // step 只区分「还没发短信」和「短信已发可登录」两态；图片验证码
     // 全程活在弹窗里，弹窗关闭即作废，不需要进状态机。
@@ -898,6 +948,32 @@ private fun AppContent(
                         is CommandOutcome.Uncertain -> "${action.label}：结果不确定（${outcome.message}），请稍后刷新确认"
                     }
                 )
+                // 车窗：受理即点亮目标档位，等车端上报后交还真实状态。
+                // Failed 时清掉——指令明确没被接受，不该让按钮亮着。
+                action.windowTargetMode?.let { target ->
+                    when (outcome) {
+                        // 受理即记录意图，并**同时记下当时的车端档位作基准**。
+                        // 基准值用来区分「车端还没反应」与「车端到了别处」，
+                        // 见 pendingWindowBaseMode 的说明。
+                        is CommandOutcome.Success, is CommandOutcome.Pending -> {
+                            pendingWindowBaseMode = snapshot?.windowMode
+                            pendingWindowMode = target
+                            pendingWindowSince = System.currentTimeMillis()
+                        }
+                        is CommandOutcome.Failed -> {
+                            pendingWindowMode = null
+                            pendingWindowBaseMode = null
+                            pendingWindowSince = 0L
+                        }
+                        // Uncertain：结果未知，和 Pending 一样保留意图值。
+                        // 撤回会导致「可能已经动了，界面却说没动」。
+                        is CommandOutcome.Uncertain -> {
+                            pendingWindowBaseMode = snapshot?.windowMode
+                            pendingWindowMode = target
+                            pendingWindowSince = System.currentTimeMillis()
+                        }
+                    }
+                }
                 if (outcome is CommandOutcome.Success) {
                     // 关闭空调后「刚开启」的待确认标记就该失效，
                     // 否则关掉之后还会显示「已下发开启，状态待上报」。
@@ -1163,6 +1239,55 @@ private fun AppContent(
     // 依赖 snapshot 而非轮询：刷新链路本来就会更新 snapshot。
     LaunchedEffect(snapshot?.airOn) {
         if (snapshot?.airOn == true) airCommandedOn = false
+    }
+
+    // 车窗：车端回报出「具体档位」时，把已下发的意图值交还给真实状态。
+    //
+    // 为什么 Transition 不清：实测动作进行中会出现四窗不一致的中间态
+    // （留缝那一轮 backLeft 先报 3、其余还是 1），那正是最需要意图值撑住
+    // 界面的时刻——此时若清掉，按钮会先灭再亮，闪一下。
+    // 为什么要 timeout：车辆离线或指令丢失时快照永远停在旧值，意图值必须
+    // 自己过期，否则按钮会一直亮着车端并不在的档位（比不亮更误导）。
+    LaunchedEffect(snapshot?.windowMode, pendingWindowMode) {
+        val pending = pendingWindowMode ?: return@LaunchedEffect
+        val reported = snapshot?.windowMode
+        val base = pendingWindowBaseMode
+        when {
+            // 车端已到位：意图完成使命
+            reported == pending -> {
+                pendingWindowMode = null
+                pendingWindowBaseMode = null
+                pendingWindowSince = 0L
+            }
+            // 仍是下发时的旧档位：车端还没执行完/还没上报，继续等。
+            // 这一支必须存在，否则受理后立刻刷新的那一轮快照就会把意图值清掉。
+            reported == base -> Unit
+            // 车端报出另一个具体档位（如同时在车机上被改了）：以车端为准
+            reported != null &&
+                reported != WindowMode.Transition &&
+                reported != WindowMode.Unknown -> {
+                pendingWindowMode = null
+                pendingWindowBaseMode = null
+                pendingWindowSince = 0L
+            }
+            // Transition / Unknown：动作进行中或数据不全，继续等，由超时兜底
+        }
+    }
+
+    // 意图值超时回落。单独一个 Effect，按 1 秒粒度检查，不依赖快照变化——
+    // 车辆离线时快照根本不会变，不能指望它来触发清理。
+    LaunchedEffect(pendingWindowMode, pendingWindowSince) {
+        if (pendingWindowMode == null) return@LaunchedEffect
+        val started = pendingWindowSince
+        while (true) {
+            delay(PAGE_IDLE_RECHECK_MS)
+            if (System.currentTimeMillis() - started >= WINDOW_PENDING_TIMEOUT_MS) {
+                pendingWindowMode = null
+                pendingWindowBaseMode = null
+                pendingWindowSince = 0L
+                return@LaunchedEffect
+            }
+        }
     }
 
     // 车端上报值 → 本地「最后已知温度」。
@@ -1481,6 +1606,7 @@ private fun AppContent(
                             dataAgeMinutes = snapshot!!.minutesSinceUpdate(System.currentTimeMillis()),
                             justCommandedAirOn = airCommandedOn,
                             airPendingTemperature = airPendingTemperature,
+                            pendingWindowMode = pendingWindowMode,
                             onTurnOnAir = { temp ->
                                 val v = vehicle ?: return@ControlPage
                                 // 立刻把「要下发的温度」压到显示层：车端执行完并回报

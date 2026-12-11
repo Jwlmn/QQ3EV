@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.WindowMode
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -47,9 +48,7 @@ fun StatusGrid(
         add(StatusItem(IconKind.Car, "车门", triState(
             snapshot.doorsClosed, trueText = "已关", falseText = "未关"
         )))
-        add(StatusItem(IconKind.Window, "车窗", triState(
-            snapshot.windowsClosed, trueText = "已关", falseText = "未关"
-        )))
+        add(StatusItem(IconKind.Window, "车窗", windowState(snapshot.windowMode)))
         add(StatusItem(IconKind.Snowflake, "空调", triState(
             snapshot.airOn, trueText = "开启", falseText = "关闭"
         )))
@@ -127,7 +126,31 @@ private fun StatusCell(item: StatusItem, modifier: Modifier) {
     }
 }
 
-/** 三态转换：null → 未知。 */
+/**
+ * 车窗状态：四档（已关 / 留缝 / 已开 / 未知）。
+ *
+ * 2026-12-11 实车核实四门 `*WindowState`（2=关、1=留缝、3=全开）之后，
+ * 这里才能从「已关 / 未关」两态扩到三档——此前留缝与全开在车况里无法区分，
+ * 显示「未关」是当时唯一诚实的说法。
+ *
+ * 颜色只分两档语义：「已关」是常态（绿），「留缝 / 已开」都是窗未关
+ * （橙，与车门「未关」一致）。不给留缝单独配色——留缝并不比全开更安全，
+ * 它只是缝小一点，用两种颜色会暗示「留缝不用管」。
+ *
+ * [WindowMode.Transition] 显示「切换中」：那是动作进行中四窗码值不一致，
+ * 此时报告任何具体档位都是错的。
+ */
+private fun windowState(mode: WindowMode): Triple<String, Color, Color> = when (mode) {
+    WindowMode.Closed -> Triple("已关", QQ3Colors.Success, QQ3Colors.Success)
+    WindowMode.Vent -> Triple("留缝", QQ3Colors.Warning, QQ3Colors.Warning)
+    WindowMode.Open -> Triple("已开", QQ3Colors.Warning, QQ3Colors.Warning)
+    WindowMode.Transition -> Triple("切换中", QQ3Colors.Neutral, QQ3Colors.InkSecondary)
+    WindowMode.Unknown -> Triple("未知", QQ3Colors.Neutral, QQ3Colors.InkSecondary)
+}
+
+/**
+ * 三态转换：null → 未知。
+ */
 private fun triState(
     value: Boolean?,
     trueText: String,

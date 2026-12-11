@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import io.github.qq3.shared.ChargeSchedule
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.WindowMode
 import io.github.qq3.shared.ui.components.AirControlBlock
 import io.github.qq3.shared.ui.components.BatteryCard
 import io.github.qq3.shared.ui.components.ChargeScheduleCard
@@ -88,6 +89,12 @@ fun ControlPage(
     justCommandedAirOn: Boolean = false,
     /** 已下发但车端尚未确认的温度；非空时界面显示它而不是车端旧值。 */
     airPendingTemperature: Int? = null,
+    /**
+     * 车窗：已下发但车端尚未回报的档位；非空时该按钮立即点亮并标注待上报。
+     *
+     * 语义是「意图」而非「事实」，见 App.kt 里 pendingWindowMode 的说明。
+     */
+    pendingWindowMode: WindowMode? = null,
 ) {
     val airOn = snapshot.airOn == true
 
@@ -108,6 +115,7 @@ fun ControlPage(
             busy = busy,
             enabled = true,
             onAction = onAction,
+            pendingWindowMode = pendingWindowMode,
         )
 
         // ---- 空调 ∥ 预约充电 ----

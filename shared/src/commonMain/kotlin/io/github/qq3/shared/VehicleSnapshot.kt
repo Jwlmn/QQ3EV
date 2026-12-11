@@ -21,6 +21,14 @@ data class VehicleSnapshot(
     val doorLocked: Boolean?,
     val doorsClosed: Boolean?,
     val windowsClosed: Boolean?,
+    /**
+     * 四门车窗当前档位。见 [WindowMode]。
+     *
+     * 与 [windowsClosed] 并存而不是取代它：`windowsClosed` 是三态布尔，
+     * 被状态页与告警复用；本字段只多一层「未全关时到底是留缝还是全开」，
+     * 供控制页点亮对应按钮。两者都由同一批 `*WindowState` 派生，不会打架。
+     */
+    val windowMode: WindowMode = WindowMode.Unknown,
     val airOn: Boolean?,
     /**
      * 空调设定温度（℃）。来源 `lAreaTemp`（左区）。
@@ -155,11 +163,12 @@ data class VehicleSnapshot(
                 odometerKm = valid(dbl("odometer")),
                 // doorLock: 0=已锁, 1=已解锁
                 doorLocked = str("doorLock")?.let { it == "0" },
-                // 车门/车窗原始码未在 QQ3 上逐值核实，仅在全部为同一值时给出结论
+                // 车门原始码未在 QQ3 上逐值核实（车窗已于 2026-12-11 核实，见 WindowMode）
                 doorsClosed = doors.takeIf { l -> l.all { it != null } }
                     ?.let { l -> l.all { it == "0" } },
                 windowsClosed = windows.takeIf { l -> l.all { it != null } }
                     ?.let { l -> l.all { it == "2" } },
+                windowMode = WindowMode.fromCodes(windows),
                 // 2026-12-10 双向实测确认：未开空调时 airState=1，
                 // 开空调（制热 28℃）后 airState=0 → 0=开 / 1=关。
                 airOn = str("airState")?.let { it == "0" },
@@ -286,4 +295,90 @@ internal fun epochSeconds(y: Int, mo: Int, d: Int, h: Int, mi: Int, s: Int): Lon
     val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
     val days = era.toLong() * 146097 + doe - 719468
     return days * 86400 + h * 3600L + mi * 60L + s
+}
+
+/**
+ * 四门车窗档位。
+ *
+ * ## 码值来源（2026-12-11 实车逐值核实，VIN ****4447）
+ *
+ * 在车边用临时只读探针读 `/asd/v1/rt/data`，
+ * 依次手动点关窗 / 留缝 / 开窗，四门 `*WindowState` 的实测取值：
+ *
+ * | 动作 | frontLeft / frontRight / backLeft / backRight |
+ * | --- | --- |
+ * | 关窗 | `2` `2` `2` `2` |
+ * | 留缝 | `1` `1` `1` `1` |
+ * | 开窗 | `3` `3` `3` `3` |
+ *
+ * 这就是「车端能不能拿到留缝状态」的答案：**能**，且留缝与全开是两个不同的码。
+ *
+ * ## 为什么 `0` 不用
+ *
+ * 本轮实测从未出现 `0`。`repo/docs/vehicle-state-fields-zh.md` 明确写着
+ * 「禁止用控制请求值反推状态」，而控制参数 `controlType` 是另一套编码
+ * （`0=关 / 1=开 / 2=留缝`，见 cloud-protocol.md），与车况上报码**不对应**
+ * （关窗控制发 `0`，上报回来是 `2`）。因此 `0` 视为未知，不猜。
+ *
+ * ## 为什么不能照搬 DTSP 的映射
+ *
+ * DTSP 的 `windowState` 是 `0=关 / 1=留缝 / 2=? / 3=开`
+ * （见 repo/android/.../DTSP.kt:23），NTSP 实测是 `2=关 / 1=留缝 / 3=开`。
+ * 两套编码不同，抄错会全盘颠倒。本类型只描述 NTSP。
+ *
+ * ## 为什么要有 [Transition]
+ *
+ * 实测动作过程中会上报**四窗不一致**的中间态：留缝开始那一轮出现过
+ * `frontLeft=1 frontRight=1 backLeft=3 backRight=1`，下一轮才统一为 `1`。
+ * 这时任何一个具体档位都是错的——取多数会把「全关」说成「留缝」，
+ * 取第一个会让按钮随机闪一下。因此混合值一律判为 [Transition]：
+ * 界面不给任何选中态，等上报统一。
+ */
+enum class WindowMode {
+    /** 四窗全关（上报码全 `2`） */
+    Closed,
+
+    /** 四窗留缝（上报码全 `1`） */
+    Vent,
+
+    /** 四窗全开（上报码全 `3`） */
+    Open,
+
+    /** 四窗码值不一致：动作进行中的中间态，或某扇窗被单独操作过 */
+    Transition,
+
+    /** 字段缺失、或出现未核实的码值 */
+    Unknown,
+    ;
+
+    companion object {
+        /** 关窗态的上报码（实测） */
+        const val CODE_CLOSED = "2"
+
+        /** 留缝态的上报码（实测） */
+        const val CODE_VENT = "1"
+
+        /** 全开态的上报码（实测） */
+        const val CODE_OPEN = "3"
+
+        /**
+         * 由四门车窗原始码派生档位。
+         *
+         * [codes] 顺序为 左前 / 右前 / 左后 / 右后（与车图位置对应）。
+         * 任一为 null（字段缺失）即 [Unknown]；四值相同且在已知集合内才给具体档位；
+         * 四值相同但不在已知集合内同样是 [Unknown]（不猜未核实的码）。
+         */
+        fun fromCodes(codes: List<String?>): WindowMode {
+            if (codes.isEmpty() || codes.any { it == null }) return Unknown
+            // 不一致 → 动作进行中，或只动了某几扇窗，两种都不该点亮按钮
+            if (codes.distinct().size > 1) return Transition
+            return when (codes.first()) {
+                CODE_CLOSED -> Closed
+                CODE_VENT -> Vent
+                CODE_OPEN -> Open
+                // 未核实的码值（含 0）：宁可显示「未知」，也不猜成某一档
+                else -> Unknown
+            }
+        }
+    }
 }

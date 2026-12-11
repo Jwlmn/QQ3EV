@@ -503,3 +503,105 @@ class ChargeMetricsTest {
         )
     }
 }
+
+/**
+ * 四门车窗档位派生。
+ *
+ * 全部用例基于 **2026-12-11 实车逐值核实**（VIN ****4447）：
+ * 在车边依次手动点关窗 / 留缝 / 开窗，读 `/asd/v1/rt/data` 的四门
+ * `*WindowState`。实测 2=全关、1=留缝、3=全开。
+ *
+ * 这套用例的作用是钉住三件事，任何一条被改坏都会让控制页按钮点错：
+ * 1. 留缝是独立档位，不能与全开混为一谈（这是用户反馈的原始 bug）
+ * 2. 动作过程中的四窗不一致必须判过渡，不能取多数
+ * 3. 未核实的码（含 0）不能猜
+ */
+class WindowModeTest {
+
+    private fun snap(
+        fl: String? = "2", fr: String? = "2", bl: String? = "2", br: String? = "2",
+    ): VehicleSnapshot {
+        val raw = buildMap<String, Any?> {
+            put("electricitySurplus", "72")
+            fl?.let { put("frontLeftWindowState", it) }
+            fr?.let { put("frontRightWindowState", it) }
+            bl?.let { put("backLeftWindowState", it) }
+            br?.let { put("backRightWindowState", it) }
+        }
+        return VehicleSnapshot.fromRaw(raw)
+    }
+
+    @Test
+    fun allClosedIsClosed() {
+        // 实测：关窗后四门全为 2
+        assertEquals(WindowMode.Closed, snap().windowMode)
+    }
+
+    @Test
+    fun allVentIsVent() {
+        // 实测：留缝后四门全为 1 —— 这就是本次要修的那个状态
+        assertEquals(WindowMode.Vent, snap("1", "1", "1", "1").windowMode)
+    }
+
+    @Test
+    fun allOpenIsOpen() {
+        // 实测：开窗后四门全为 3
+        assertEquals(WindowMode.Open, snap("3", "3", "3", "3").windowMode)
+    }
+
+    @Test
+    fun ventAndOpenAreDistinct() {
+        // 回归钉子：留缝与全开必须是两个不同的档位。
+        // 若有人把两者合并成「未关闭」，控制页就又会只剩关窗能点亮。
+        assertTrue(
+            snap("1", "1", "1", "1").windowMode != snap("3", "3", "3", "3").windowMode
+        )
+    }
+
+    @Test
+    fun mixedCodesAreTransition() {
+        // 实测中间态：留缝进行中左后先报 3，其余仍是 1。
+        // 不能取多数判成留缝，也不能取第一个——那会让按钮乱闪。
+        assertEquals(WindowMode.Transition, snap("1", "1", "3", "1").windowMode)
+    }
+
+    @Test
+    fun mixedIncludingClosedIsTransition() {
+        // 关窗进行中：先关到一半的窗报 2，其余还停在别处
+        assertEquals(WindowMode.Transition, snap("2", "2", "1", "2").windowMode)
+    }
+
+    @Test
+    fun missingAnyWindowIsUnknown() {
+        // 少一扇就不知道整体档位，不能当全关
+        assertEquals(WindowMode.Unknown, snap(bl = null).windowMode)
+    }
+
+    @Test
+    fun unverifiedCodeIsUnknownNotGuessed() {
+        // 0 本轮从未观测到，不允许猜成任何一档
+        assertEquals(WindowMode.Unknown, snap("0", "0", "0", "0").windowMode)
+        // 也不许因为「看着像关」就当全关
+        assertTrue(snap("0", "0", "0", "0").windowMode != WindowMode.Closed)
+        // 其他越界码同样未知
+        assertEquals(WindowMode.Unknown, snap("9", "9", "9", "9").windowMode)
+    }
+
+    @Test
+    fun windowsClosedStaysConsistentWithMode() {
+        // 两个字段由同一批原始码派生，语义必须自洽：
+        // Closed ⇔ windowsClosed==true
+        assertTrue(snap().windowsClosed!!)
+        assertEquals(WindowMode.Closed, snap().windowMode)
+
+        // 留缝与全开都算「未全关」，但档位不同
+        assertFalse(snap("1", "1", "1", "1").windowsClosed!!)
+        assertFalse(snap("3", "3", "3", "3").windowsClosed!!)
+    }
+
+    @Test
+    fun emptyCodesAreUnknown() {
+        // 防御：空列表不崩，直接未知
+        assertEquals(WindowMode.Unknown, WindowMode.fromCodes(emptyList()))
+    }
+}

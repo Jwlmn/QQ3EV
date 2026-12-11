@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.WindowMode
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -56,12 +57,23 @@ fun ControlSection(
     enabled: Boolean,
     onAction: (ControlAction) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * 已下发、车端尚未回报的档位。
+     *
+     * 显示优先级：意图值 > 车端上报值。理由与空调温度一致——下发后要等车辆
+     * 执行 + 下一次上报（实测约 10 秒一轮），这段空档里若只显示车端旧值，
+     * 用户看到的就是「点了没反应」。意图值由 App 层在车端回报后退场。
+     */
+    pendingWindowMode: WindowMode? = null,
 ) {
     var pending by remember { mutableStateOf<ControlAction?>(null) }
 
     fun trigger(action: ControlAction) {
         if (action.requiresConfirm) pending = action else onAction(action)
     }
+
+    // 意图值压住车端值；没有待上报时才跟车端。
+    val windowMode = pendingWindowMode ?: snapshot.windowMode
 
     SurfaceCard(modifier = modifier) {
         // ---- 车锁 ----
@@ -89,11 +101,16 @@ fun ControlSection(
         Spacer(Modifier.height(QQ3Spacing.sm))
 
         // ---- 车窗 ----
+        //
+        // 三个按钮的选中态全部由车端上报的 [WindowMode] 驱动，因此天然互斥——
+        // 任意时刻最多一个亮。2026-12-11 实车核实四门 `*WindowState` 后才有这个能力：
+        // 此前只知道「是否全关」，留缝与全开无法区分，只能把两者的 active 写死 false
+        // （用户反馈的 bug：点留缝车窗降了，按钮却没有任何反馈）。
         ControlGroup(label = "车窗") {
             ControlButton(
                 icon = IconKind.Window,
                 label = "关窗",
-                active = snapshot.windowsClosed == true,
+                active = windowMode == WindowMode.Closed,
                 enabled = enabled && !busy,
                 onClick = { trigger(ControlAction.WINDOW_CLOSE) },
                 modifier = Modifier.weight(1f),
@@ -101,7 +118,7 @@ fun ControlSection(
             ControlButton(
                 icon = IconKind.Vent,
                 label = "留缝",
-                active = false,
+                active = windowMode == WindowMode.Vent,
                 enabled = enabled && !busy,
                 onClick = { trigger(ControlAction.WINDOW_VENT) },
                 modifier = Modifier.weight(1f),
@@ -109,7 +126,7 @@ fun ControlSection(
             ControlButton(
                 icon = IconKind.WindowOpen,
                 label = "开窗",
-                active = false,
+                active = windowMode == WindowMode.Open,
                 enabled = enabled && !busy,
                 onClick = { trigger(ControlAction.WINDOW_OPEN) },
                 modifier = Modifier.weight(1f),
@@ -123,6 +140,17 @@ fun ControlSection(
                 "正在下发指令…",
                 fontSize = QQ3Type.Meta,
                 color = QQ3Colors.Accent,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else if (pendingWindowMode != null) {
+            // 意图值生效期间必须说清「车还没确认」。
+            // 不然用户会以为那盏亮着的按钮就是车的真实位置——而它只是
+            // 我们刚发出去的意图（车辆离线时尤其容易误读）。
+            Spacer(Modifier.height(QQ3Spacing.sm))
+            Text(
+                "车窗指令已下发，等待车辆上报确认",
+                fontSize = QQ3Type.Meta,
+                color = QQ3Colors.InkSecondary,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

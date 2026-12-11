@@ -27,6 +27,24 @@ enum class ControlAction(
     AIR_OFF("air_off", "关空调", false),
     ;
 
+    /**
+     * 该动作执行成功后，车窗应当到达的档位；非车窗动作返回 null。
+     *
+     * 用途：下发被受理后立刻点亮对应按钮，填补「指令已发、车端还没上报」
+     * 的那十几秒空档（实测上报间隔约 10 秒）。
+     *
+     * ⚠️ 这里只是**把用户意图记下来**，不是「用请求值反推状态」。
+     * 真正的状态仍以 `VehicleSnapshot.windowMode` 为准，意图值有 60 秒超时，
+     * 且立刻被车端上报覆盖。两套映射的关系见下方注释——它们**不是**同一套编码。
+     */
+    val windowTargetMode: WindowMode?
+        get() = when (this) {
+            WINDOW_CLOSE -> WindowMode.Closed
+            WINDOW_VENT -> WindowMode.Vent
+            WINDOW_OPEN -> WindowMode.Open
+            else -> null
+        }
+
     companion object {
         fun fromWire(wire: String): ControlAction? = entries.firstOrNull { it.wire == wire }
     }
