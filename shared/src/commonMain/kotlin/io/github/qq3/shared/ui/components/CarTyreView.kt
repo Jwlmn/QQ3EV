@@ -121,10 +121,10 @@ fun CarTyreView(
 }
 
 /**
- * 内置车图 `car_qq3_side.png` 的宽高比：691 / 285。
+ * 内置车图 `car_qq3_side.png` 的宽高比：1220 / 450。
  * 传给 [CarTyreView] 的 [imageAspectRatio] 时图框刚好贴合，不产生留白。
  */
-const val DEFAULT_CAR_IMAGE_ASPECT = 691f / 285f
+const val DEFAULT_CAR_IMAGE_ASPECT = 1220f / 450f
 
 /**
  * 单个轮胎格：「● 位置」在上、状态在下，居中排布。
