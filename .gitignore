@@ -20,6 +20,9 @@ secrets.properties
 captcha*.png
 .p0_state.json
 
+# 车图素材源（打包用裁切版在 shared/.../composeResources/drawable/）
+/Q3.png.webp
+
 # ---------- 上游 SDK 克隆（仅用于分析）----------
 repo/
 

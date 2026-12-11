@@ -445,7 +445,6 @@ private fun AppContent(
 
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
     var vehicle by remember { mutableStateOf<Vehicle?>(null) }
-    var carImage by remember { mutableStateOf<ByteArray?>(null) }
     var chargeSchedule by remember { mutableStateOf<ChargeSchedule?>(null) }
     /**
      * 预约充电的编辑草稿。
@@ -746,16 +745,6 @@ private fun AppContent(
         }
     }
 
-    fun loadCarImage(url: String?) {
-        val u = url ?: return
-        scope.launch {
-            // 图片加载失败不影响主流程，静默降级为占位图
-            carImage = withContext(Dispatchers.IO) {
-                runCatching { repo.fetchImageBytes(u) }.getOrNull()
-            }
-        }
-    }
-
     /**
      * 清空所有与「已登录」相关的界面状态，回到手机号登录页。
      *
@@ -765,7 +754,6 @@ private fun AppContent(
         loggedIn = false
         vehicle = null
         snapshot = null
-        carImage = null
         chargeSchedule = null
         chargeDraft = null
         tripSettings = null
@@ -818,7 +806,8 @@ private fun AppContent(
                     loadError = "未发现车辆。授权账号需手工提供 VIN。"
                 } else {
                     vehicle = car
-                    loadCarImage(car.imageUrl)
+                    // 车图已改为内置资源（HomePage 内 imageResource），
+                    // 不再拉取 car.imageUrl。
                     // 走锁：设置 vehicle 会立刻触发自动同步的 LaunchedEffect，
                     // 不串行的话这里和循环的首次刷新会并发打同一个接口。
                     snapshotMutex.withLock {
@@ -1561,7 +1550,6 @@ private fun AppContent(
                         Route.Home -> HomePage(
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
-                            carImageBytes = carImage,
                             loading = loading,
                             amapKey = amapKey,
                             amapSecurityJsCode = amapSecurityJsCode,

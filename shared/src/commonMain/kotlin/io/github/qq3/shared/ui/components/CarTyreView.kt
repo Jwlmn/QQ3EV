@@ -1,9 +1,7 @@
 package io.github.qq3.shared.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,35 +11,22 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
-import org.jetbrains.compose.resources.decodeToImageBitmap
 
 /** 四轮位置，顺序与 VehicleSnapshot.tyreAlarms 一致：左前/右前/左后/右后。 */
 enum class WheelPos(val label: String) {
@@ -54,41 +39,57 @@ enum class WheelPos(val label: String) {
 /**
  * 车图 + 四轮胎压状态。
  *
- * 设计说明：官方只提供**一张侧面图**，侧视只能看到近侧两个轮子，
- * 无法在图上准确标出四个轮子。因此：
- * - 上方用侧面图做车辆视觉主体（不叠加错位标记）
- * - 下方用**俯视示意图**准确表达四个轮子的位置与状态
+ * 官方只提供**一张侧面图**，侧视只能看到近侧两个轮子，无法在图上准确标出
+ * 四个轮子，所以胎压单独排成一行，不往车图上叠标记。
+ *
+ * ## 布局：一行四格（2026-12-11 重排）
+ *
+ * 上一版是「左侧 78×118dp 俯视小车示意图 + 右侧 2×2 标签」。真机上俯视示意图
+ * 又小又空，只画得出四个色块；右侧每格只有约 120dp，却塞了「圆点 + 位置 + 状态」
+ * 三样东西，文字被挤得很碎。而示意图和标签表达的是同一份信息。
+ *
+ * 现在改成**一行四格**，每格「● 位置 / 状态」两行居中，由上往下读，
+ * 格宽 (屏宽 − 边距 − 间距) / 4 ≈ 74dp，足够容纳两字位置名与状态词。
+ * 胎压只有三态、没有数值，一行就够，不必占掉首页一屏预算里的两行高度。
+ * 格子样式（高度 / 圆角 / 底色）与首页读数格完全一致，见 [TyreCell]。
  *
  * 重要：QQ3 只上报 `*TyreLowCall` 告警标志，**没有胎压数值**，
  * 因此只表达「正常 / 告警 / 未知」三态，不编造 bar 值。
+ *
+ * @param carImage 车辆侧面图。来源由调用方决定（本地资源或网络），
+ * 本组件不关心怎么拿到；为 null 时显示占位。
+ * @param imageAspectRatio 车图宽高比，决定图框高度。必须与 [carImage] 的实际比例
+ * 一致，否则 Fit 会留白、Crop 会裁车。见 [DEFAULT_CAR_IMAGE_ASPECT]。
  */
 @Composable
 fun CarTyreView(
-    carImageBytes: ByteArray?,
+    carImage: ImageBitmap?,
     tyreAlarms: List<Boolean?>,
     modifier: Modifier = Modifier,
+    imageAspectRatio: Float = DEFAULT_CAR_IMAGE_ASPECT,
 ) {
-    var selected by remember { mutableStateOf<Int?>(null) }
-
     Column(modifier) {
         // ---- 侧面图 ----
+        //
+        // 图框比例贴合图片，ContentScale.Fit 不裁切。曾试过固定高度 + Crop 想裁掉
+        // 素材自带的留白，真机实测会裁掉车顶，已回退——留白要在素材层面裁，
+        // 不能在显示层裁。当前的 PNG 已在打包前裁到车身内容边界（见
+        // composeResources/drawable/car_qq3_side.png）。
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(2.625f),
+                .aspectRatio(imageAspectRatio),
             contentAlignment = Alignment.Center,
         ) {
-            val bitmap = remember(carImageBytes) {
-                carImageBytes?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() }
-            }
-            if (bitmap != null) {
+            if (carImage != null) {
                 Image(
-                    bitmap = bitmap,
+                    bitmap = carImage,
                     contentDescription = "车辆外观",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit,
                 )
             } else {
+                // 降级占位：用 Q 字呼应车型标识
                 Box(
                     Modifier
                         .size(72.dp)
@@ -101,154 +102,68 @@ fun CarTyreView(
             }
         }
 
-        Spacer(Modifier.height(QQ3Spacing.md))
+        Spacer(Modifier.height(QQ3Spacing.sm))
 
-        // ---- 俯视四轮示意图 ----
+        // ---- 四轮胎压：一行四格 ----
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
         ) {
-            TopViewTyreDiagram(
-                tyreAlarms = tyreAlarms,
-                selected = selected,
-                onSelect = { selected = if (selected == it) null else it },
-                modifier = Modifier.size(width = 78.dp, height = 118.dp),
-            )
-
-            // 右侧：四轮状态清单
-            Column(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-                ) {
-                    TyreChip(WheelPos.FRONT_LEFT, tyreAlarms.getOrNull(0), selected == 0,
-                        Modifier.weight(1f)) { selected = if (selected == 0) null else 0 }
-                    TyreChip(WheelPos.FRONT_RIGHT, tyreAlarms.getOrNull(1), selected == 1,
-                        Modifier.weight(1f)) { selected = if (selected == 1) null else 1 }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-                ) {
-                    TyreChip(WheelPos.REAR_LEFT, tyreAlarms.getOrNull(2), selected == 2,
-                        Modifier.weight(1f)) { selected = if (selected == 2) null else 2 }
-                    TyreChip(WheelPos.REAR_RIGHT, tyreAlarms.getOrNull(3), selected == 3,
-                        Modifier.weight(1f)) { selected = if (selected == 3) null else 3 }
-                }
+            WheelPos.entries.forEachIndexed { i, pos ->
+                TyreCell(
+                    pos = pos,
+                    state = tyreAlarms.getOrNull(i),
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
 }
 
-/** 单个轮胎的状态标签 */
+/**
+ * 内置车图 `car_qq3_side.png` 的宽高比：691 / 285。
+ * 传给 [CarTyreView] 的 [imageAspectRatio] 时图框刚好贴合，不产生留白。
+ */
+const val DEFAULT_CAR_IMAGE_ASPECT = 691f / 285f
+
+/**
+ * 单个轮胎格：「● 位置」在上、状态在下，居中排布。
+ *
+ * 容器语言与首页读数格（电量 / 续航 / 车门）一致：同样高度、同样圆角、
+ * 同样浅灰底——同一张卡里两行并排格子若一种左对齐一种居中，会显得杂乱。
+ * 状态由圆点颜色 + 文字颜色 + 文字本身三重表达，不依赖单一颜色。
+ */
 @Composable
-private fun TyreChip(
+private fun TyreCell(
     pos: WheelPos,
     state: Boolean?,
-    highlighted: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val (text, color) = when (state) {
         true -> "告警" to QQ3Colors.Danger
         false -> "正常" to QQ3Colors.Success
         null -> "未知" to QQ3Colors.Neutral
     }
-    Row(
+    Column(
         modifier
-            .clip(RoundedCornerShape(QQ3Shapes.Small))
-            .background(if (highlighted) QQ3Colors.AccentSoft else QQ3Colors.SurfaceMuted)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(56.dp)
+            .clip(RoundedCornerShape(QQ3Shapes.Button))
+            .background(QQ3Colors.SurfaceMuted),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(color),
-        )
-        Spacer(Modifier.size(4.dp))
-        Text(pos.label, fontSize = QQ3Type.Micro, color = QQ3Colors.InkSecondary)
-        Spacer(Modifier.weight(1f))
-        // 状态值是这一格的主信息，比位置标签高一档
-        Text(text, fontSize = QQ3Type.Label, fontWeight = FontWeight.Medium, color = color)
-    }
-}
-
-/**
- * 俯视示意图：车身轮廓 + 四个轮子。
- *
- * 车头朝上。四个轮子按真实位置摆放，颜色表达告警状态。
- */
-@Composable
-private fun TopViewTyreDiagram(
-    tyreAlarms: List<Boolean?>,
-    selected: Int?,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-
-        // 车身
-        drawRoundRect(
-            color = QQ3Colors.SurfaceMuted,
-            topLeft = Offset(w * 0.28f, h * 0.04f),
-            size = Size(w * 0.44f, h * 0.92f),
-            cornerRadius = CornerRadius(w * 0.16f),
-        )
-        drawRoundRect(
-            color = QQ3Colors.Neutral.copy(alpha = 0.45f),
-            topLeft = Offset(w * 0.28f, h * 0.04f),
-            size = Size(w * 0.44f, h * 0.92f),
-            cornerRadius = CornerRadius(w * 0.16f),
-            style = Stroke(width = 1.2f),
-        )
-
-        // 车头指示（挡风玻璃方向）
-        drawRoundRect(
-            color = QQ3Colors.Accent.copy(alpha = 0.10f),
-            topLeft = Offset(w * 0.34f, h * 0.10f),
-            size = Size(w * 0.32f, h * 0.20f),
-            cornerRadius = CornerRadius(w * 0.10f),
-        )
-
-        // 四个轮子
-        val wheelW = w * 0.16f
-        val wheelH = h * 0.18f
-        val positions = listOf(
-            Offset(w * 0.10f, h * 0.16f),  // 左前
-            Offset(w * 0.74f, h * 0.16f),  // 右前
-            Offset(w * 0.10f, h * 0.62f),  // 左后
-            Offset(w * 0.74f, h * 0.62f),  // 右后
-        )
-        positions.forEachIndexed { i, pos ->
-            val state = tyreAlarms.getOrNull(i)
-            val color = when (state) {
-                true -> QQ3Colors.Danger
-                false -> QQ3Colors.Success
-                null -> QQ3Colors.Neutral
-            }
-            // 选中时加光环
-            if (selected == i) {
-                drawCircle(
-                    color = QQ3Colors.Accent.copy(alpha = 0.22f),
-                    radius = wheelH * 0.78f,
-                    center = Offset(pos.x + wheelW / 2, pos.y + wheelH / 2),
-                )
-            }
-            drawRoundRect(
-                color = color.copy(alpha = 0.85f),
-                topLeft = pos,
-                size = Size(wheelW, wheelH),
-                cornerRadius = CornerRadius(wheelW * 0.35f),
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(color),
             )
+            Spacer(Modifier.size(4.dp))
+            Text(pos.label, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary, maxLines = 1)
         }
+        Spacer(Modifier.height(2.dp))
+        // 状态值是这一格的主信息，比位置标签高一档
+        Text(text, fontSize = QQ3Type.Label, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,6 +104,14 @@ fun SurfaceCard(
 }
 
 /**
+ * [SectionCard] 标题的视觉强度。
+ *
+ * - [Strong]：默认，12sp SemiBold 黑字——卡内还有其它行标签时，标题要压得住
+ * - [Muted]：11sp 常规次级灰——卡的内容自明（如地图），标题只是注脚
+ */
+enum class TitleTone { Strong, Muted }
+
+/**
  * 带标题的内容卡片：标题画在卡内顶部，卡片边界即分组边界。
  *
  * 为什么把二级标题收进卡里（替代卡外的 [SectionTitle]）：
@@ -144,6 +153,17 @@ fun SectionCard(
      * 这张卡」这件事由位置直接说明，不需要再写一行副标题解释。
      */
     trailing: (@Composable () -> Unit)? = null,
+    /**
+     * 标题视觉强度。默认 [TitleTone.Strong]：12sp SemiBold 黑字。
+     *
+     * [TitleTone.Muted] 降到 11sp 常规次级灰，并前置一枚 [leadingIcon]。
+     * 用于「内容本身就是全部信息、标题只是注脚」的卡，如首页地图：
+     * 真机实测 12sp 黑字「当前位置」在一张以图片为主的卡上过于扎眼，
+     * 把视线从地图拉到了标题上。
+     */
+    titleTone: TitleTone = TitleTone.Strong,
+    /** 弱化标题左侧的小图标；只在 [TitleTone.Muted] 下生效。 */
+    leadingIcon: IconKind? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -159,13 +179,31 @@ fun SectionCard(
             ),
     ) {
         if (trailing == null) {
-            Text(
-                text = title,
-                fontSize = QQ3Type.Label,
-                fontWeight = FontWeight.SemiBold,
-                color = QQ3Colors.Ink,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (titleTone == TitleTone.Muted) {
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    leadingIcon?.let {
+                        QQ3Icon(it, QQ3Colors.InkSecondary, size = 14.dp)
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(5.dp))
+                    }
+                    Text(
+                        text = title,
+                        fontSize = QQ3Type.Meta,
+                        color = QQ3Colors.InkSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Text(
+                    text = title,
+                    fontSize = QQ3Type.Label,
+                    fontWeight = FontWeight.SemiBold,
+                    color = QQ3Colors.Ink,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         } else {
             // 有附加控件时标题让位给控件：标题占剩余宽度，控件贴右。
             // 用 Row 而不是 Box，避免开关与长标题在极端字号下重叠。
