@@ -623,6 +623,23 @@ private fun AppContent(
     var airRequestSeq by remember { mutableIntStateOf(0) }
 
     /**
+     * 本轮温度编辑的**起点值**：用户开始点 ± 之前，界面显示的是什么。
+     *
+     * 用途只有一个：下发被车端明确拒绝时（车已启动 → 码 95/31 等），把
+     * 「最后已知温度」退回这里，不再停在那个一厢情愿的新值上。
+     *
+     * 为什么单独记而不是拿 `snapshot.airTemperature` 兜底：车况快照可能是
+     * 几十秒前的旧数据，且用户在关机态预调过温度时二者本来就不同——
+     * 能退回到「用户按下 + 之前的那个显示值」，才符合他看到的东西。
+     *
+     * 只在「起点还没有记录」时写入（`?:` 形式），因此连点 26→27→28 记录的
+     * 起点始终是 26，中途失败退回 26 而不是 27。
+     *
+     * 成功后清空：一次编辑结束，下次点 + 重新取起点。
+     */
+    var airEditBaseline by remember { mutableStateOf<Int?>(null) }
+
+    /**
      * 本次会话是否刚成功下发过「开启空调」。
      *
      * 为什么要单独记：空调状态只能靠车辆上报刷新，而车辆离线/刚下电时
@@ -1293,19 +1310,56 @@ private fun AppContent(
             }
             when (outcome) {
                 is CommandOutcome.Success -> {
-                    // 成功即刷新一次，让车端值尽快跟上；失败分支不动本地值，
-                    // 由用户看到错误提示后自行决定是否重试
+                    // 成功即刷新一次，让车端值尽快跟上。
+                    // 这次编辑到此结束：清掉起点，下次点 ± 重新取。
+                    airEditBaseline = null
                     reloadSnapshotQuietly()
                 }
-                is CommandOutcome.Failed ->
+                is CommandOutcome.Failed -> {
                     message = "调整失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
+                    // 车端**明确拒绝**了（最常见：车辆已启动 → 码 95/31）。
+                    // 此时点 ± 时立刻写上的新值纯属一厢情愿：车端还是旧温度，
+                    // 而挂着的 pending 会让 shouldAdoptReported 的第 2 条永远
+                    // 不成立，之后在车机上改温度 App 也不再跟随。
+                    // 所以两件事一起做：温度退回编辑起点、撤掉 pending。
+                    //
+                    // ⚠️ 只有「失败的就是当前唯一意图」才回滚。用户可能在请求
+                    // 飞行途中又点了 +，那时新值对应的请求还在飞，回滚会把
+                    // 它一起冲掉、界面自己往回跳。判定见
+                    // [AirTemperature.shouldRollbackFailedEdit]。
+                    if (AirTemperature.shouldRollbackFailedEdit(
+                            failedValue = pendingTemp,
+                            currentIntent = airPendingTemperature,
+                            baseline = airEditBaseline,
+                        )
+                    ) {
+                        airEditBaseline?.let { airTemperature = it }
+                        airPendingTemperature = null
+                    }
+                    airEditBaseline = null
+                }
                 is CommandOutcome.Pending ->
+                    // 结果未知：**不回滚**。车端可能已经执行了，退回旧值等于
+                    // 谎称「没生效」，反而把真执行了的结果藏起来。
                     message = "已受理，回执超时（结果未知，请勿重复操作）"
                 is CommandOutcome.Uncertain ->
+                    // 同上：网络结果不确定，不做任何本地回退。
                     message = "结果不确定（${outcome.message}），请稍后刷新确认"
             }
+        } catch (e: CancellationException) {
+            // ⚠️ 必须原样抛出：这个 Effect 被取消的唯一原因是用户又点了一次
+            // ±（airRequestSeq 变了），新值会由下一轮 Effect 下发。
+            // 若在这里吞掉并当失败处理，会同时弹一条假的「调整失败」、
+            // 清掉新值的 pending，甚至把温度回滚到起点——界面自己往回跳。
+            throw e
         } catch (e: Exception) {
             message = "调整失败：${friendlyError(e)}"
+            // 抛异常（断网/超时）意味着**不确定**车端有没有收到：请求可能
+            // 已经到达、只是回执没回来。所以不回滚温度（同 Uncertain 的口径），
+            // 只撤掉 pending，避免它长期压住车端值——撤掉后下一轮轮询就会
+            // 把车端真实值同步回来，车端没执行时看到的自然还是旧温度。
+            airPendingTemperature = null
+            airEditBaseline = null
         } finally {
             // 待确认温度不在此清：它要等车端回报出同样的值才清，
             // 否则下发完立刻回到车端旧值，看起来像「按了又弹回去」。
@@ -1395,6 +1449,10 @@ private fun AppContent(
                             onAction = { runAction(it) },
                             airTemperature = airTemperature,
                             onAirTemperatureChange = {
+                                // 记下本轮编辑的起点（只在还没有起点时写）：
+                                // 下发被拒时要退回这个值，而不是停在那个
+                                // 车端根本没接受的新温度上。
+                                if (airEditBaseline == null) airEditBaseline = airTemperature
                                 airTemperature = it
                                 // 只有空调开着才产生「待确认下发」：关机时改温度只是
                                 // 预调，不会立刻下发（见下方的防抖 Effect）。若这时也

@@ -111,6 +111,116 @@ class AirTemperatureTest {
         assertTrue(AirTemperature.DEFAULT in QQ3Repository.MIN_TEMP..QQ3Repository.MAX_TEMP)
     }
 
+    // ---- shouldRollbackFailedEdit：下发被拒后要不要退回旧值 ----
+    //
+    // 第三次真机反馈（2026-12-11）：
+    // 车已启动 → 车端空调 26℃ → App 点 + 到 27 → 下发被拒（码 95
+    // 「车辆已启动，无法远程执行」）→ 提示失败 **但温度停在 27℃**。
+    //
+    // 根因不是显示层：点 ± 时就会把「最后已知温度」改成 27（这是为了不出现
+    // 「按了没反应」）。真正的问题是失败分支既没把温度退回去，也没清掉
+    // pending —— 而 pending 非空会让 shouldAdoptReported 的第 2 条永远不成立，
+    // 之后在车机上改温度 App 也不再跟随。
+
+    @Test
+    fun rollsBackWhenFailedValueIsStillCurrentIntent() {
+        // 车端 26、用户点成 27、下发被拒 → 退回 26（编辑起点）
+        assertTrue(
+            AirTemperature.shouldRollbackFailedEdit(
+                failedValue = 27, currentIntent = 27, baseline = 26
+            )
+        )
+    }
+
+    @Test
+    fun rollsBackSingleClickWithNoPendingChange() {
+        // 只点了一下、没有并发新点击：currentIntent 就是那一次的值
+        assertTrue(
+            AirTemperature.shouldRollbackFailedEdit(
+                failedValue = 25, currentIntent = 25, baseline = 26
+            )
+        )
+    }
+
+    @Test
+    fun doesNotRollbackWhenUserAlreadySetNewerValue() {
+        // 27 的请求还在飞，用户又点到 28 → 27 失败了也不能退，
+        // 否则会把用户刚设的 28 一起冲掉，界面自己往回跳。
+        assertFalse(
+            AirTemperature.shouldRollbackFailedEdit(
+                failedValue = 27, currentIntent = 28, baseline = 26
+            )
+        )
+    }
+
+    @Test
+    fun doesNotRollbackWhenIntentAlreadyCleared() {
+        // pending 已被车端回报清空（说明这次写入其实是落地了的），
+        // 此时不能再回滚，否则把正确结果改错。
+        assertFalse(
+            AirTemperature.shouldRollbackFailedEdit(
+                failedValue = 27, currentIntent = null, baseline = 26
+            )
+        )
+    }
+
+    @Test
+    fun doesNotRollbackWithoutBaseline() {
+        // 没有记录编辑起点（如关机态预调，不产生下发）→ 无从回退，保持原样。
+        assertFalse(
+            AirTemperature.shouldRollbackFailedEdit(
+                failedValue = 27, currentIntent = 27, baseline = null
+            )
+        )
+    }
+
+    /**
+     * 端到端推演第三次实测路径：失败后温度必须回到车端值，且之后车机改温度仍跟随。
+     */
+    @Test
+    fun failedAdjustmentRestoresCarValueAndKeepsFollowingCar() {
+        var lastKnown = 26
+        var lastSeen: Int? = 26
+        var pending: Int? = null
+        var baseline: Int? = null
+
+        fun poll(reported: Int?) {
+            if (reported != null && reported == pending) pending = null
+            if (AirTemperature.shouldAdoptReported(reported, pending, lastSeen)) {
+                lastKnown = reported!!
+            }
+            if (reported != null) lastSeen = reported
+        }
+        fun shown() = AirTemperature.display(pending, lastKnown)
+
+        // 车端 26℃、空调开着
+        poll(reported = 26)
+        assertEquals(26, shown())
+
+        // 用户点 + → 立刻显示 27，并压上 pending
+        baseline = lastKnown
+        lastKnown = 27
+        pending = 27
+        assertEquals(27, shown())
+
+        // 车端拒绝（车辆已启动）→ 回滚：显示必须回到 26
+        val failed = 27
+        assertTrue(
+            AirTemperature.shouldRollbackFailedEdit(failed, pending, baseline)
+        )
+        lastKnown = baseline ?: error("回滚必须有编辑起点")
+        pending = null
+        baseline = null
+        assertEquals(26, shown(), "失败后不能停在 27")
+
+        // ⚠️ 关键：pending 已清，之后的轮询能重新跟车端
+        poll(reported = 26)
+        assertEquals(26, shown())
+        // 车机上调到 28 → App 跟随（若留着 pending 这里会一直显示 26/27）
+        poll(reported = 28)
+        assertEquals(28, shown(), "失败回滚后必须恢复跟车端")
+    }
+
     /**
      * 端到端推演用户两次实测的路径，确认修复后每一步都对。
      *
