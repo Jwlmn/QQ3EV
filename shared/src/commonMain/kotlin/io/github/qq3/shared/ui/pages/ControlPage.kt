@@ -138,7 +138,6 @@ fun ControlPage(
                     .fillMaxHeight(),
                 dataAgeMinutes = dataAgeMinutes,
                 justCommandedOn = justCommandedAirOn,
-                reportedTemperature = snapshot.airTemperature,
                 pendingTemperature = airPendingTemperature,
             )
 

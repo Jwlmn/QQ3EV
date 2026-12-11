@@ -50,6 +50,7 @@ import io.github.cheryvehiclesdk.QQLoginException
 import io.github.qq3.shared.CaptchaImage
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction
+import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
@@ -582,8 +583,12 @@ private fun AppContent(
     // 空调温度提到这里而不是留在 ControlPage 内：
     // 切 Tab 时 ControlPage 会离开组合树，`rememberSaveable` 在该场景下
     // 不保证存活（实测切走再回来会跳回默认值）。放在 App 层可跨 Tab 保持。
-    // 默认 24℃ 是舒适区中点。
-    var airTemperature by rememberSaveable { mutableIntStateOf(24) }
+    //
+    // 语义是「最后已知的设定温度」：既存用户在这里点 ± 的输入，也存车端上报值
+    // （回写见下方 LaunchedEffect）。**不是**「用户上次在 App 里选的」——
+    // 那个语义会导致关空调后跳回初值、关掉再开时把车端设定改掉。
+    // 初值 24℃ 只在「车端还没上报过、用户也还没调过」时出现。
+    var airTemperature by rememberSaveable { mutableIntStateOf(AirTemperature.DEFAULT) }
 
     /**
      * 手机侧刚下发、但车端还没回报确认的空调参数。
@@ -596,6 +601,18 @@ private fun AppContent(
      * 之后重新回到「跟车端」。null 表示没有待确认的写入。
      */
     var airPendingTemperature by remember { mutableStateOf<Int?>(null) }
+
+    /**
+     * 上一轮已处理过的车端设定温度，即 [AirTemperature.shouldAdoptReported]
+     * 的比对基准。
+     *
+     * 用途：区分「车端提供了新信息」与「车端还停在旧值」。前者要跟随，
+     * 后者要保住用户本地刚调的值（关机态预调温度时尤其关键）。
+     *
+     * 不进 rememberSaveable：进程重建后从 null 开始，第一次上报必然采纳，
+     * 这正是想要的（重建后没有任何本地意图需要保护）。
+     */
+    var airLastReportedTemperature by remember { mutableStateOf<Int?>(null) }
     /**
      * 最近一次「用户改了温度」的请求序号，用来触发防抖下发。
      *
@@ -867,7 +884,13 @@ private fun AppContent(
                 if (outcome is CommandOutcome.Success) {
                     // 关闭空调后「刚开启」的待确认标记就该失效，
                     // 否则关掉之后还会显示「已下发开启，状态待上报」。
-                    if (action == ControlAction.AIR_OFF) airCommandedOn = false
+                    if (action == ControlAction.AIR_OFF) {
+                        airCommandedOn = false
+                        // 关机后不可能再有温度下发落地（防抖 Effect 见 airOn 为 false
+                        // 会直接返回），挂着的 pending 永远等不到车端确认来清除，
+                        // 会长期压住车端值。这里一并撤掉。
+                        airPendingTemperature = null
+                    }
                     reloadSnapshotQuietly()
                 }
             } catch (e: Exception) {
@@ -1125,16 +1148,37 @@ private fun AppContent(
         if (snapshot?.airOn == true) airCommandedOn = false
     }
 
-    // 车端回报的温度追上本地值后，「用户改过」的标记就该复位，
-    // 重新回到「显示跟车端」。否则本地值会一直压着车端，
-    // 用户之后在车机上改温度时 App 不再跟随。
-    // 车端回报出与本地意图一致的值 → 写入已落地，撤掉本地覆盖，
-    // 重新回到「显示跟车端」。这样用户在车机上再改温度时 App 会跟随。
-    LaunchedEffect(snapshot?.airTemperature) {
+    // 车端上报值 → 本地「最后已知温度」。
+    //
+    // 为什么必须有这一步：`airTemperature` 过去只在用户点 ± 时被写，车端值
+    // 从不回写。于是关空调后界面只能退回到那个从没更新过的初值 24℃
+    // （用户实测：车端 30℃ → 关空调 → 显示 24℃），关掉再开时下发的也是 24℃，
+    // 反而把车端的 30℃ 改掉。回写之后这两处都自然正确。
+    //
+    // ⚠️ 不按 airOn 分叉：关机后 lAreaTemp 停在上次的设定值，那正是要留存的
+    // 内容。按 airOn 分叉正是原 bug 的成因。
+    // ⚠️ 车端值没变就不回写：否则「关机态下用户预调温度」会被下一轮轮询冲掉
+    // （用户调到 29、车端仍报 30 → 立刻被冲回 30，操作像没反应）。
+    // 完整规则见 [AirTemperature.shouldAdoptReported]。
+    // ⚠️ key 里必须同时放 pending：开机时压上的意图值可能与车端当前值相同
+    // （车端本来就 26、用户设 26 再开机），此时 snapshot 不变、effect 不会
+    // 重跑，pending 就永远清不掉，之后车机上改温度 App 也不再跟随。
+    // 把 pending 放进 key 后，这种「压上即已确认」的情况会立刻被清掉。
+    LaunchedEffect(snapshot?.airTemperature, airPendingTemperature) {
         val reported = snapshot?.airTemperature
+        // 车端回报出与本地意图一致的值 → 写入已落地，撤掉本地覆盖，
+        // 重新回到「显示跟车端」。这样用户在车机上再改温度时 App 会跟随。
         if (reported != null && reported == airPendingTemperature) {
             airPendingTemperature = null
         }
+        if (AirTemperature.shouldAdoptReported(reported, airPendingTemperature, airLastReportedTemperature)) {
+            airTemperature = reported!!
+        }
+        // 记下「这次看到的车端值」作为下一轮的比对基准。
+        // ⚠️ 只在有效值时更新：离线/哨兵造成的 null 不该清掉基准，
+        // 否则车辆短暂失联后重新报回同一个值，会被当成「车端变了」而覆盖
+        // 用户在离线期间预调的温度。
+        if (reported != null) airLastReportedTemperature = reported
     }
 
 
@@ -1352,9 +1396,14 @@ private fun AppContent(
                             airTemperature = airTemperature,
                             onAirTemperatureChange = {
                                 airTemperature = it
-                                // 记下意图值并递增序号 → 触发防抖下发
-                                airPendingTemperature = it
-                                airRequestSeq++
+                                // 只有空调开着才产生「待确认下发」：关机时改温度只是
+                                // 预调，不会立刻下发（见下方的防抖 Effect）。若这时也
+                                // 写 pending，它永远等不到车端确认来清除，会一直压住
+                                // 车端值——用户在车机上改了温度 App 就不再跟随。
+                                if (snapshot?.airOn == true) {
+                                    airPendingTemperature = it
+                                    airRequestSeq++
+                                }
                             },
                             chargeDraft = chargeDraft,
                             // 「改过没」由草稿与车端计划比出来，不额外存一个 flag：
@@ -1376,6 +1425,11 @@ private fun AppContent(
                             airPendingTemperature = airPendingTemperature,
                             onTurnOnAir = { temp ->
                                 val v = vehicle ?: return@ControlPage
+                                // 立刻把「要下发的温度」压到显示层：车端执行完并回报
+                                // 之前，快照里的 lAreaTemp 还是旧值（例如车端 24、
+                                // 用户设 26 再开机），不压住就会先闪几秒 24 再跳到 26
+                                // ——2026-12-11 真机实测到的问题。
+                                airPendingTemperature = temp
                                 scope.launch {
                                     busy = true
                                     try {
@@ -1391,12 +1445,19 @@ private fun AppContent(
                                         // 受理即标记：Pending 时结果未知，同样不该断言「已关闭」
                                         if (outcome is CommandOutcome.Success || outcome is CommandOutcome.Pending) {
                                             airCommandedOn = true
+                                        } else {
+                                            // 没被受理：撤掉刚压上去的意图值，避免它永远等不到
+                                            // 车端确认而长期盖住车端值。此时 lastKnown 仍是用户
+                                            // 设的那个温度，界面不会跳回旧值。
+                                            airPendingTemperature = null
                                         }
                                         if (outcome is CommandOutcome.Success) {
                                             reloadSnapshotQuietly()
                                         }
                                     } catch (e: Exception) {
                                         message = "开启失败：${friendlyError(e)}"
+                                        // 抛异常同样没被受理，撤掉意图值（理由同上）
+                                        airPendingTemperature = null
                                     } finally {
                                         busy = false
                                     }

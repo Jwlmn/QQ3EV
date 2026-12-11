@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -46,10 +47,14 @@ private const val STALE_MINUTES = 30L
  *
  * ## 温度是双向绑定的
  *
- * 温度必须**以车端上报为准**：用户可能在车机上把温度调了，App 这边下一次
- * 轮询就该显示新值，而不是继续显示「我上次在 App 里选的」。因此运行态优先用
- * [reportedTemperature]（`lAreaTemp`，2026-12-10 实车核对：车机设 28℃ 就上报
- * 28.0，完全一致）。
+ * 温度必须**以车端为准**：用户可能在车机上把温度调了，App 这边下一次轮询
+ * 就该显示新值（`lAreaTemp`，2026-12-10 实车核对：车机设 28℃ 就上报 28.0，
+ * 完全一致）。但**不能直接读上报值**——同步是 App 层在「车端真的变了」时
+ * 回写进 [temperature] 的，本卡只显示那一份「最后已知温度」。
+ *
+ * 为什么不能直接读：一是空调关着时上报值被忽略过（导致关空调跳回 24℃），
+ * 二是空调刚开、车端还没执行时上报值仍是旧值（导致「设 26 却闪一下 24」）。
+ * 两次都是真机实测到的，完整推演见 [AirTemperature]。
  *
  * 反向（App → 车端）靠 [pendingTemperature]：下发后要等车辆执行、再等下一轮
  * 上报，这段空档若直接显示车端旧值，用户会看到「按了 + 又弹回原值」，像是失败。
@@ -79,8 +84,6 @@ fun AirControlBlock(
     modifier: Modifier = Modifier,
     dataAgeMinutes: Long? = null,
     justCommandedOn: Boolean = false,
-    /** 车况上报的设定温度；null 表示未上报或为哨兵值。 */
-    reportedTemperature: Int? = null,
     /**
      * 已下发但车端尚未回报确认的温度。
      *
@@ -93,13 +96,24 @@ fun AirControlBlock(
     val interactive = enabled && !busy
     // 快照旧且尚未反映刚下发的开启 → 状态是「待确认」而不是「已关闭」
     val pendingConfirm = justCommandedOn && !airOn
-    // 显示优先级：本地待确认意图 > 车端上报值 > 本地步进值。
-    // 空调关着时车端值无意义（关机后 lAreaTemp 会停在上次的值），所以不用它。
-    val shownTemperature = when {
-        pendingTemperature != null -> pendingTemperature
-        airOn -> reportedTemperature ?: temperature
-        else -> temperature
-    }
+    // 显示优先级：本地待确认意图 > 最后已知温度。
+    //
+    // ⚠️ 这里**不能**再按 airOn 分叉，也**不能**直接读车端上报值。
+    //
+    // 曾经是三分支 `pending > (airOn ? reported : lastKnown)`，踩过两次坑：
+    // 1. 空调关着时不读车端值 → 关空调后跳回写死的 24℃（车端 30 → 关机 → 24），
+    //    而且关掉再开时下发的也是 24℃，把车端设定改掉。
+    // 2. 空调一开着就直接读车端值 → 车端 24、用户设 26 再点开启，airOn 立刻
+    //    变 true，显示切到车端旧快照 24，几秒后车端执行完才跳回 26（真机实测
+    //    的「闪一下 24 度」）。
+    //
+    // 现在只认 lastKnown：它由 App 层在「车端真的变了」时回写，既跟得上车机上
+    // 的改动，也不会被一份还没执行完的旧快照盖掉本地刚设的值。
+    // 规则见 [AirTemperature.display]。
+    val shownTemperature = AirTemperature.display(
+        pending = pendingTemperature,
+        lastKnown = temperature,
+    )
     val stale = dataAgeMinutes != null && dataAgeMinutes >= STALE_MINUTES
 
     Column(
