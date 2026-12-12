@@ -1,7 +1,9 @@
 package io.github.qq3.shared
 
+import kotlin.math.atan2
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -79,6 +81,70 @@ object GeoCoord {
     fun wgs84ToGcj02(lon: Double?, lat: Double?): TrackPoint? {
         if (lon == null || lat == null) return null
         return wgs84ToGcj02(lon, lat)
+    }
+
+    /**
+     * 手机（WGS84）到车（GCJ02）的距离，米。
+     *
+     * 两个坐标系在这里对齐：手机坐标先转 GCJ02 再算。车况坐标
+     * （`/asd/v1/rt/data`）已经是 GCJ02，**不要**对它再转（见上文实测证据）。
+     * 任一坐标缺失或非有限值时返回 null。
+     */
+    fun phoneToCarMeters(
+        phoneLon: Double?,
+        phoneLat: Double?,
+        carLon: Double?,
+        carLat: Double?,
+    ): Double? {
+        if (phoneLon == null || phoneLat == null || carLon == null || carLat == null) return null
+        if (!phoneLon.isFinite() || !phoneLat.isFinite() || !carLon.isFinite() || !carLat.isFinite()) return null
+        val p = wgs84ToGcj02(phoneLon, phoneLat)
+        return distanceMeters(p.lon, p.lat, carLon, carLat)
+    }
+
+    /**
+     * 两点间的球面距离（米），Haversine 公式。
+     *
+     * ⚠️ 两个点**必须已在同一坐标系**（都是 GCJ02 或都是 WGS84）。
+     * GCJ02 相对 WGS84 的偏移是渐变的，同城两点各自偏移量几乎相同，
+     * 相减后误差远小于定位自身的误差，因此在 GCJ02 下直接算即可。
+     * 混用坐标系（一个 GCJ02、一个 WGS84）会凭空多出约 500 米——
+     * 这是加「距我多远」时最容易踩的坑。
+     */
+    fun distanceMeters(
+        lon1: Double,
+        lat1: Double,
+        lon2: Double,
+        lat2: Double,
+    ): Double {
+        val r = 6_371_000.0 // 地球平均半径（米）
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val sinLat = sin(dLat / 2)
+        val sinLon = sin(dLon / 2)
+        val h = sinLat * sinLat + cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sinLon * sinLon
+        // 夹住浮点误差：h 理论上在 [0,1]，超出会让 asin/sqrt 产生 NaN
+        val clamped = h.coerceIn(0.0, 1.0)
+        return 2 * r * atan2(sqrt(clamped), sqrt(1 - clamped))
+    }
+
+    /**
+     * 距离显示文案。
+     *
+     * - 约 1 km 以上：一位小数 + km（「3.2 km」），满 100 km 不带小数
+     * - 不足 1 km：整数米（「280 m」）
+     * - [meters] 为 null / 非有限值：「—」，不猜测
+     *
+     * 不显示到 10 米粒度：室内定位的误差通常是几十到几百米，
+     * 写成「3.24 km」只会让人误以为它很精确。
+     */
+    fun formatDistance(meters: Double?): String {
+        if (meters == null || !meters.isFinite() || meters < 0) return "—"
+        if (meters < 950.0) return "${meters.roundToInt()} m"
+        // 先按「十分之一公里」取整，避免 Double 直接拼字符串出现 3.2000000000000002
+        val kmTenths = (meters / 100.0).roundToInt()
+        val km = kmTenths / 10.0
+        return if (km >= 100.0) "${km.roundToInt()} km" else "${km} km"
     }
 
     private fun outOfChina(lon: Double, lat: Double): Boolean =

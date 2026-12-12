@@ -178,39 +178,24 @@ fun SectionCard(
                 end = contentPadding,
             ),
     ) {
-        if (trailing == null) {
+        // 标题占剩余宽度，控件贴右。用 Row 而不是 Box，避免控件与长标题在极端字号下重叠。
+        // 弱化标题（Muted）同样可以带控件：首页地图卡的「当前位置」右侧要显示距离。
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
             if (titleTone == TitleTone.Muted) {
-                androidx.compose.foundation.layout.Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                ) {
-                    leadingIcon?.let {
-                        QQ3Icon(it, QQ3Colors.InkSecondary, size = 14.dp)
-                        androidx.compose.foundation.layout.Spacer(Modifier.width(5.dp))
-                    }
-                    Text(
-                        text = title,
-                        fontSize = QQ3Type.Meta,
-                        color = QQ3Colors.InkSecondary,
-                        modifier = Modifier.weight(1f),
-                    )
+                leadingIcon?.let {
+                    QQ3Icon(it, QQ3Colors.InkSecondary, size = 14.dp)
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(5.dp))
                 }
-            } else {
                 Text(
                     text = title,
-                    fontSize = QQ3Type.Label,
-                    fontWeight = FontWeight.SemiBold,
-                    color = QQ3Colors.Ink,
-                    modifier = Modifier.fillMaxWidth(),
+                    fontSize = QQ3Type.Meta,
+                    color = QQ3Colors.InkSecondary,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-        } else {
-            // 有附加控件时标题让位给控件：标题占剩余宽度，控件贴右。
-            // 用 Row 而不是 Box，避免开关与长标题在极端字号下重叠。
-            androidx.compose.foundation.layout.Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
+            } else {
                 Text(
                     text = title,
                     fontSize = QQ3Type.Label,
@@ -218,8 +203,8 @@ fun SectionCard(
                     color = QQ3Colors.Ink,
                     modifier = Modifier.weight(1f),
                 )
-                trailing()
             }
+            trailing?.invoke()
         }
         Spacer(Modifier.height(titleGap))
         if (bleedContent) {

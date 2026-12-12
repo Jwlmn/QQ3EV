@@ -26,8 +26,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.qq3.shared.GeoCoord
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.platform.rememberPhoneLocation
 import io.github.qq3.shared.ui.components.CarTyreView
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.QQ3Icon
@@ -101,6 +103,16 @@ fun HomePage(
         """{"lon":${snapshot.longitude},"lat":${snapshot.latitude}}"""
     } else null
     val showMap = pointJson != null && amapKey.isNotBlank()
+
+    // 手机当前位置（WGS84）：只在爱车页可见、App 在前台时取。
+    // 与车算距离时在 GeoCoord 里对齐坐标系（手机转 GCJ02，车况已是 GCJ02）。
+    val phoneLocation = rememberPhoneLocation(active = showMap)
+    val distanceMeters = GeoCoord.phoneToCarMeters(
+        phoneLon = phoneLocation?.lon,
+        phoneLat = phoneLocation?.lat,
+        carLon = snapshot.longitude,
+        carLat = snapshot.latitude,
+    )
 
     // 车图改为内置资源（2026-12-11）：不再从服务端拉 carImageUrl。
     // 原因有二：① 官方图自带大片透明留白与灰底，显示层裁不掉（裁会伤车顶）；
@@ -176,6 +188,18 @@ fun HomePage(
                 leadingIcon = IconKind.Location,
                 bleedContent = true,
                 modifier = Modifier.weight(1f),
+                // 距离放在标题行右侧，不另起一行：首页一屏约束下地图没有余量。
+                // 拿不到距离（未授权 / 还没定位）时什么都不显示，不占位。
+                trailing = distanceMeters?.let { meters ->
+                    {
+                        Text(
+                            text = "距我 ${GeoCoord.formatDistance(meters)}",
+                            fontSize = QQ3Type.Meta,
+                            color = QQ3Colors.InkSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                },
             ) {
                 VehicleLocationMap(
                     amapKey = amapKey,
