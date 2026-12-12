@@ -72,6 +72,9 @@ fun ProfilePage(
                 InfoRow("名称", vehicle?.name)
                 InfoRow("车型", vehicle?.model)
                 InfoRow("VIN", vehicle?.maskedVin)
+                // 累计里程来自车况快照（2026-12-12 从首页顶栏移到这里）。
+                // 本页不主动拉车况，这里是最后一次读到的值，可能不是最新的。
+                InfoRow("累计里程", snapshot?.odometerKm?.let { "${it.toInt()} km" })
                 InfoRow(
                     "在线状态",
                     when (snapshot?.online) {
