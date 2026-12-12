@@ -83,7 +83,6 @@ import io.github.qq3.shared.TripSettings
 import io.github.qq3.shared.TripStoreStats
 import io.github.qq3.shared.ui.pages.TripDetailPage
 import io.github.qq3.shared.ui.pages.TripPage
-import io.github.qq3.shared.ui.pages.StatusPage
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -159,10 +158,9 @@ private val TRIP_ORDER: Comparator<TripEntry> =
  *   解锁时界面要跟得上（这正是上一版统一 15 秒要解决的问题，这里给得更快）。
  * - [POLL_CHARGING_MS] 20 秒：充电中电量与功率都在变，但变化速率是
  *   慢充 ~0.2%/分、快充 ~2%/分，20 秒足够看出趋势，再密是纯浪费。
- * - [POLL_STATUS_PAGE_MS] 20 秒：状态页是明细核对场景，与充电同档。
  * - [POLL_OFFLINE_MS] 45 秒：**只在概览页退避**。离线时快照基本不变，
  *   但「重新上线」本身就是要抓的事件，所以不能退太远（旧版 15 分钟是错的）。
- *   控制页/状态页不受此限——用户正盯着看，就该保持快节奏。
+ *   控制页不受此限——用户正盯着看，就该保持快节奏。
  * - [POLL_HOME_MS] 30 秒：爱车页是概览，方向对就行。
  * - 行程页 / 我的页 / 轨迹页：[pollIntervalMs] 返回 null，**完全不轮询**，
  *   这几页根本不显示车况。
@@ -179,9 +177,6 @@ internal const val POLL_CONTROL_PAGE_MS = 10_000L
 
 /** 充电中（或空调运行中）：电量与功率在变，但不需要秒级。 */
 internal const val POLL_CHARGING_MS = 20_000L
-
-/** 状态页可见：明细核对场景。 */
-internal const val POLL_STATUS_PAGE_MS = 20_000L
 
 /** 车辆离线且停在概览页：轻度退避，但仍要能及时发现重新上线。 */
 internal const val POLL_OFFLINE_MS = 45_000L
@@ -255,7 +250,7 @@ internal fun isAuthFailure(e: Throwable): Boolean = when (e) {
  * 这是唯一一处「按功能决定要不要轮询」的地方。
  */
 internal fun Route.needsVehiclePolling(): Boolean = when (this) {
-    Route.Home, Route.Control, Route.Status -> true
+    Route.Home, Route.Control -> true
     Route.Trip, Route.Profile, is Route.TripTrack -> false
 }
 
@@ -268,9 +263,8 @@ internal fun Route.needsVehiclePolling(): Boolean = when (this) {
  * 2. 用户刚操作过 → [POLL_AFTER_ACTION_MS]（正等回执，不计代价）
  * 3. 控制页 → [POLL_CONTROL_PAGE_MS]（车锁/车窗操作台）
  * 4. 充电中或空调运行中 → [POLL_CHARGING_MS]（数字在变）
- * 5. 状态页 → [POLL_STATUS_PAGE_MS]（明细核对）
- * 6. 车辆离线 → [POLL_OFFLINE_MS]（快照不变，但要抓重新上线）
- * 7. 其余 → [POLL_HOME_MS]（概览）
+ * 5. 车辆离线 → [POLL_OFFLINE_MS]（快照不变，但要抓重新上线）
+ * 6. 其余 → [POLL_HOME_MS]（概览）
  *
  * 最后统一叠加失败退避：连续失败每多一次翻一倍，封顶 [POLL_BACKOFF_MAX_MS]。
  * 退避用 `max` 而非 `min`——已经确定的档位不该因为失败反被缩短。
@@ -288,7 +282,6 @@ internal fun pollIntervalMs(
         recentlyActed -> POLL_AFTER_ACTION_MS
         route == Route.Control -> POLL_CONTROL_PAGE_MS
         charging || airOn -> POLL_CHARGING_MS
-        route == Route.Status -> POLL_STATUS_PAGE_MS
         offline -> POLL_OFFLINE_MS
         else -> POLL_HOME_MS
     }
@@ -1726,11 +1719,6 @@ private fun AppContent(
                                 )
                             }
                         }
-
-                        Route.Status -> StatusPage(
-                            vehicle = vehicle!!,
-                            snapshot = snapshot!!,
-                        )
 
                     }
                 }

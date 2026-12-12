@@ -1,112 +1,46 @@
 package io.github.qq3.shared.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.WindowMode
 import io.github.qq3.shared.ui.theme.QQ3Colors
-import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
-import io.github.qq3.shared.ui.theme.QQ3Type
-
-/**
- * 车辆状态网格。
- *
- * 每个格子表达「图标 + 状态点 + 标签」。
- * 状态点三态：正常(绿) / 需注意(橙) / 未知(灰)——
- * 未知绝不显示成"正常"，这是本项目一贯的原则。
- *
- * [title] 由本组件自己画在卡内顶部，而不是让调用方在外面包一层 [SectionCard]：
- * 本组件已自带玻璃卡片，外面再包会变成卡套卡。传 null 则只画网格。
- */
-@Composable
-fun StatusGrid(
-    snapshot: VehicleSnapshot,
-    modifier: Modifier = Modifier,
-    title: String? = null,
-) {
-    val items = switchItems(snapshot) +
-        listOf(StatusItem(IconKind.Tyre, "胎压", tyreState(snapshot.tyreWarning)))
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
-            .padding(QQ3Spacing.md),
-    ) {
-        title?.let {
-            Text(
-                text = it,
-                fontSize = QQ3Type.Label,
-                fontWeight = FontWeight.SemiBold,
-                color = QQ3Colors.Ink,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-        items.chunked(3).forEach { row ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-            ) {
-                row.forEach { item ->
-                    StatusCell(item, Modifier.weight(1f))
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-            Spacer(Modifier.height(QQ3Spacing.sm))
-        }
-    }
-}
 
 /**
  * 开关状态的五个车身条目：车门 / 车窗 / 空调 / 前备箱 / 充电枪。
  *
- * 状态页的 [StatusGrid] 与首页的 [SwitchStateRow] 共用这一份，文案与配色只在
- * 这里定义一次。胎压不在此列：状态页由 [StatusGrid] 自己追加（带图标），
- * 首页紧邻的四轮胎压行比汇总格更细，不重复。
+ * 文案与配色只在这里定义一次，由首页的 [SwitchStateRow] 使用。
+ * 胎压不在此列：首页紧邻的四轮胎压行比汇总格更细，不重复。
+ *
+ * 原这里的 3×2 大格子 [StatusGrid]（带图标、独立成卡）只服务于状态页，
+ * 状态页于 2026-12-12 删除后已无调用方，一并移除。
  */
 private fun switchItems(snapshot: VehicleSnapshot): List<StatusItem> = listOf(
-    StatusItem(IconKind.Car, "车门", triState(
+    StatusItem("车门", triState(
         snapshot.doorsClosed, trueText = "已关", falseText = "未关"
     )),
-    StatusItem(IconKind.Window, "车窗", windowState(snapshot.windowMode)),
-    StatusItem(IconKind.Snowflake, "空调", triState(
+    StatusItem("车窗", windowState(snapshot.windowMode)),
+    StatusItem("空调", triState(
         snapshot.airOn, trueText = "开启", falseText = "关闭"
     )),
-    StatusItem(IconKind.Hood, "前备箱", triState(
+    StatusItem("前备箱", triState(
         snapshot.hoodClosed, trueText = "关闭", falseText = "开启"
     )),
-    StatusItem(IconKind.Plug, "充电枪", triState(
+    StatusItem("充电枪", triState(
         snapshot.chargeGunPlugged, trueText = "已插", falseText = "未插"
     )),
 )
 
 /**
- * 开关状态行（首页用的紧凑版）：一行五格，「● 标签 / 状态」。
+ * 开关状态行（首页用）：一行五格，「● 标签 / 状态」。
  *
- * 与 [StatusGrid] 表达同一批状态，差别只在排布：状态页有整页空间，每格
- * 带 20dp 图标、独立成卡；首页一屏要放下车图、读数、胎压和地图，
- * 所以这里不带图标、不自带卡片，由调用方放进现有卡片的一行里。
+ * 首页一屏要放下车图、读数、胎压和地图，所以这里不带图标、不自带卡片，
+ * 由调用方放进现有卡片的一行里。
  * 格子样式与胎压行一致（见 [StateCell]），三行并排格子才是同一种语言。
  */
 @Composable
@@ -130,38 +64,16 @@ fun SwitchStateRow(
 }
 
 private data class StatusItem(
-    val icon: IconKind,
     val label: String,
     val stateText: String,
     val stateColor: Color,
 )
 
-@Composable
-private fun StatusCell(item: StatusItem, modifier: Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(QQ3Shapes.Small))
-            .background(QQ3Colors.SurfaceMuted)
-            .padding(vertical = QQ3Spacing.sm),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        QQ3Icon(item.icon, QQ3Colors.InkSecondary, size = 20.dp)
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(item.stateColor),
-            )
-            Spacer(Modifier.size(3.dp))
-            // 状态值用 [QQ3Type.Label]，格子标签用 [QQ3Type.Micro]：
-            // 两者曾是 10sp / 9sp，压到同一档就只剩颜色差异，主次消失。
-            Text(item.stateText, fontSize = QQ3Type.Label, color = QQ3Colors.Ink)
-        }
-        Text(item.label, fontSize = QQ3Type.Micro, color = QQ3Colors.InkSecondary)
-    }
-}
+/** 由三态结果构造条目：三态函数返回「文字 / 颜色」二元组或三元组，这里统一拆开。 */
+private fun StatusItem(
+    label: String,
+    state: Triple<String, Color, Color>,
+) = StatusItem(label, state.first, state.second)
 
 /**
  * 车窗状态：四档（已关 / 留缝 / 已开 / 未知）。
@@ -195,23 +107,5 @@ private fun triState(
 ): Triple<String, Color, Color> = when (value) {
     true -> Triple(trueText, QQ3Colors.Success, QQ3Colors.Success)
     false -> Triple(falseText, QQ3Colors.Warning, QQ3Colors.Warning)
-    null -> Triple("未知", QQ3Colors.Neutral, QQ3Colors.InkSecondary)
-}
-
-private fun StatusItem(
-    icon: IconKind,
-    label: String,
-    state: Triple<String, Color, Color>,
-) = StatusItem(icon, label, state.first, state.second)
-
-/**
- * 胎压状态。
- *
- * 重要：QQ3 只上报告警标志（`*TyreLowCall`），**没有具体 bar 数值**。
- * 因此这里只表达「正常 / 告警 / 未知」，不编造压力值。
- */
-private fun tyreState(warning: Boolean?): Triple<String, Color, Color> = when (warning) {
-    true -> Triple("告警", QQ3Colors.Danger, QQ3Colors.Danger)
-    false -> Triple("正常", QQ3Colors.Success, QQ3Colors.Success)
     null -> Triple("未知", QQ3Colors.Neutral, QQ3Colors.InkSecondary)
 }

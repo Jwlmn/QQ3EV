@@ -64,7 +64,7 @@ fun ProfilePage(
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
         // PageTitle 自带 16dp 上留白，这里不再另加 Spacer——
-        // 否则本页标题会比控制页、状态页低 16dp，三页并排切看会明显不齐。
+        // 否则本页标题会比控制页低 16dp，两页并排切看会明显不齐。
         PageTitle("我的")
 
         SectionCard(title = "当前车辆") {

@@ -5,8 +5,10 @@ import io.github.qq3.shared.ui.components.IconKind
 /**
  * 底部导航的 Tab。
  *
- * 「爱车」是概览与入口，「控制」是操作，「状态」是明细，「行程」是行驶记录，
- * 「我的」是账号与设置。
+ * 「爱车」是概览与入口，「控制」是操作，「行程」是行驶记录，「我的」是账号与设置。
+ *
+ * 没有独立的「状态」Tab（2026-12-12 删除）：开关状态、驻车与累计里程已并入
+ * 爱车页，单独一页只是重复同一份快照。
  */
 enum class Tab(
     val label: String,
@@ -17,9 +19,6 @@ enum class Tab(
 
     /** 6 个控制动作 + 空调 + 电量与预约充电（全部内联） */
     CONTROL("控制", IconKind.Lock),
-
-    /** 完整状态明细 */
-    STATUS("状态", IconKind.Gauge),
 
     /** 行驶记录：行程列表 + 单次轨迹（三级页） */
     TRIP("行程", IconKind.Location),
@@ -35,7 +34,6 @@ enum class Tab(
 sealed interface Route {
     data object Home : Route
     data object Control : Route
-    data object Status : Route
     data object Profile : Route
 
     /** 行驶记录列表（Tab 根页面，见 [Tab.TRIP]） */
@@ -107,13 +105,12 @@ data class NavState(
     private companion object {
         /** 各 Tab 的根页面。判断「是否二级页」与「返回去哪」都以它为准。 */
         val TAB_ROOTS: Set<Route> = setOf(
-            Route.Home, Route.Control, Route.Status, Route.Trip, Route.Profile,
+            Route.Home, Route.Control, Route.Trip, Route.Profile,
         )
 
         fun rootRouteOf(tab: Tab): Route = when (tab) {
             Tab.HOME -> Route.Home
             Tab.CONTROL -> Route.Control
-            Tab.STATUS -> Route.Status
             Tab.TRIP -> Route.Trip
             Tab.PROFILE -> Route.Profile
         }

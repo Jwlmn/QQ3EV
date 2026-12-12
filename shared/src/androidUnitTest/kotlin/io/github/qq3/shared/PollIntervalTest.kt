@@ -8,7 +8,6 @@ import io.github.qq3.shared.ui.POLL_CONTROL_PAGE_MS
 import io.github.qq3.shared.ui.POLL_FAST_WINDOW_MS
 import io.github.qq3.shared.ui.POLL_HOME_MS
 import io.github.qq3.shared.ui.POLL_OFFLINE_MS
-import io.github.qq3.shared.ui.POLL_STATUS_PAGE_MS
 import io.github.qq3.shared.ui.needsVehiclePolling
 import io.github.qq3.shared.ui.pollIntervalMs
 import io.github.qq3.shared.ui.nav.Route
@@ -55,10 +54,9 @@ class PollIntervalTest {
     }
 
     @Test
-    fun homeControlStatusPagesDoPoll() {
+    fun homeAndControlPagesDoPoll() {
         assertTrue(Route.Home.needsVehiclePolling())
         assertTrue(Route.Control.needsVehiclePolling())
-        assertTrue(Route.Status.needsVehiclePolling())
     }
 
     // ---------------- 优先级：从上往下第一个命中 ----------------
@@ -74,7 +72,7 @@ class PollIntervalTest {
         )
         assertEquals(
             POLL_AFTER_ACTION_MS,
-            interval(Route.Status, recentlyActed = true, offline = true),
+            interval(Route.Home, recentlyActed = true, offline = true),
         )
     }
 
@@ -95,7 +93,7 @@ class PollIntervalTest {
     }
 
     @Test
-    fun chargingOutranksStatusPageAndHome() {
+    fun chargingOutranksOverview() {
         // 充电中电量与功率都在变，该比概览快；
         // 但不需要比控制页快（用户没在操作，只是看趋势）。
         val chargingOnHome = interval(Route.Home, charging = true)!!
@@ -163,7 +161,7 @@ class PollIntervalTest {
     fun failuresNeverShortenAGap() {
         // 退避用 max 语义：已经确定的档位不该因为"失败"反而变密，
         // 否则等于"出错了就更快地打接口"，越失败压力越大。
-        for (route in listOf(Route.Home, Route.Control, Route.Status)) {
+        for (route in listOf(Route.Home, Route.Control)) {
             val base = interval(route)!!
             for (failures in 1..10) {
                 val backedOff = interval(route, failures = failures)!!
@@ -188,7 +186,6 @@ class PollIntervalTest {
             "操作后" to POLL_AFTER_ACTION_MS,
             "控制页" to POLL_CONTROL_PAGE_MS,
             "充电/空调" to POLL_CHARGING_MS,
-            "状态页" to POLL_STATUS_PAGE_MS,
             "离线" to POLL_OFFLINE_MS,
             "爱车页" to POLL_HOME_MS,
         )
