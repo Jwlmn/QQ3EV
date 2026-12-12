@@ -158,7 +158,7 @@ fun ChargeScheduleCard(
  * ## 语义提醒（来自 SDK 文档，勿凭直觉改）
  *
  * - 保存会**整条替换**服务端计划，不是增量修改。
- * - 结束时间早于开始时间时视为次日（这里保留，只做文字提示）。
+ * - 结束时间早于开始时间时视为次日（时长按跨天计算，界面上不再额外标注）。
  * - 相同时间有全天/零时长歧义，因此本地直接拒绝保存。
  *
  * ⚠️ 草稿由调用方持有（控制页切 Tab 会离开组合树，留在这里会丢）。
@@ -215,19 +215,16 @@ private fun ChargeScheduleBlock(
             // 文案要极简：这一行右侧要多放「保存」，半宽卡里放不下长句。
             // 实测「共 7 小时 30 分」会被裁成「共 7 小时 30」（2026-12-10 真机），
             // 因此缩写为「7小时30分」，省略「共」；整点时连分钟都不写。
+            // 跨 0 点时不再标注「（次日）」：时长已按跨天计算，标注只会让文案变长。
             when {
                 duration == null -> "起止时间相同"
-                else -> {
-                    val crossesMidnight = draft.endTime < draft.startTime
-                    buildString {
-                        append(duration / 60)
-                        append(" 小时")
-                        if (duration % 60 != 0) {
-                            append(' ')
-                            append(duration % 60)
-                            append(" 分")
-                        }
-                        if (crossesMidnight) append("（次日）")
+                else -> buildString {
+                    append(duration / 60)
+                    append(" 小时")
+                    if (duration % 60 != 0) {
+                        append(' ')
+                        append(duration % 60)
+                        append(" 分")
                     }
                 }
             },
