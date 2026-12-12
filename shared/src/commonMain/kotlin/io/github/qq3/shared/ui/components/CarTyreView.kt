@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -144,6 +145,22 @@ private fun TyreCell(
         false -> "正常" to QQ3Colors.Success
         null -> "未知" to QQ3Colors.Neutral
     }
+    StateCell(label = pos.label, text = text, color = color, modifier = modifier)
+}
+
+/**
+ * 「● 标签 / 状态」两行格：胎压行与首页开关状态行共用。
+ *
+ * 两行并排格子若一种左对齐一种居中、一种有圆点一种没有，会显得杂乱，
+ * 所以标签在上、状态在下、圆点颜色与状态文字同色的结构只写这一份。
+ */
+@Composable
+internal fun StateCell(
+    label: String,
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier
             .height(56.dp)
@@ -160,7 +177,7 @@ private fun TyreCell(
                     .background(color),
             )
             Spacer(Modifier.size(4.dp))
-            Text(pos.label, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary, maxLines = 1)
+            Text(label, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary, maxLines = 1)
         }
         Spacer(Modifier.height(2.dp))
         // 状态值是这一格的主信息，比位置标签高一档

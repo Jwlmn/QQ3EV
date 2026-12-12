@@ -44,22 +44,8 @@ fun StatusGrid(
     modifier: Modifier = Modifier,
     title: String? = null,
 ) {
-    val items = buildList {
-        add(StatusItem(IconKind.Car, "车门", triState(
-            snapshot.doorsClosed, trueText = "已关", falseText = "未关"
-        )))
-        add(StatusItem(IconKind.Window, "车窗", windowState(snapshot.windowMode)))
-        add(StatusItem(IconKind.Snowflake, "空调", triState(
-            snapshot.airOn, trueText = "开启", falseText = "关闭"
-        )))
-        add(StatusItem(IconKind.Hood, "前备箱", triState(
-            snapshot.hoodClosed, trueText = "关闭", falseText = "开启"
-        )))
-        add(StatusItem(IconKind.Plug, "充电枪", triState(
-            snapshot.chargeGunPlugged, trueText = "已插", falseText = "未插"
-        )))
-        add(StatusItem(IconKind.Tyre, "胎压", tyreState(snapshot.tyreWarning)))
-    }
+    val items = switchItems(snapshot) +
+        listOf(StatusItem(IconKind.Tyre, "胎压", tyreState(snapshot.tyreWarning)))
 
     Column(
         modifier = modifier
@@ -88,6 +74,57 @@ fun StatusGrid(
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
             Spacer(Modifier.height(QQ3Spacing.sm))
+        }
+    }
+}
+
+/**
+ * 开关状态的五个车身条目：车门 / 车窗 / 空调 / 前备箱 / 充电枪。
+ *
+ * 状态页的 [StatusGrid] 与首页的 [SwitchStateRow] 共用这一份，文案与配色只在
+ * 这里定义一次。胎压不在此列：状态页由 [StatusGrid] 自己追加（带图标），
+ * 首页紧邻的四轮胎压行比汇总格更细，不重复。
+ */
+private fun switchItems(snapshot: VehicleSnapshot): List<StatusItem> = listOf(
+    StatusItem(IconKind.Car, "车门", triState(
+        snapshot.doorsClosed, trueText = "已关", falseText = "未关"
+    )),
+    StatusItem(IconKind.Window, "车窗", windowState(snapshot.windowMode)),
+    StatusItem(IconKind.Snowflake, "空调", triState(
+        snapshot.airOn, trueText = "开启", falseText = "关闭"
+    )),
+    StatusItem(IconKind.Hood, "前备箱", triState(
+        snapshot.hoodClosed, trueText = "关闭", falseText = "开启"
+    )),
+    StatusItem(IconKind.Plug, "充电枪", triState(
+        snapshot.chargeGunPlugged, trueText = "已插", falseText = "未插"
+    )),
+)
+
+/**
+ * 开关状态行（首页用的紧凑版）：一行五格，「● 标签 / 状态」。
+ *
+ * 与 [StatusGrid] 表达同一批状态，差别只在排布：状态页有整页空间，每格
+ * 带 20dp 图标、独立成卡；首页一屏要放下车图、读数、胎压和地图，
+ * 所以这里不带图标、不自带卡片，由调用方放进现有卡片的一行里。
+ * 格子样式与胎压行一致（见 [StateCell]），三行并排格子才是同一种语言。
+ */
+@Composable
+fun SwitchStateRow(
+    snapshot: VehicleSnapshot,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+    ) {
+        switchItems(snapshot).forEach { item ->
+            StateCell(
+                label = item.label,
+                text = item.stateText,
+                color = item.stateColor,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -33,6 +35,7 @@ import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.QQ3Icon
 import io.github.qq3.shared.ui.components.DEFAULT_CAR_IMAGE_ASPECT
 import io.github.qq3.shared.ui.components.SectionCard
+import io.github.qq3.shared.ui.components.SwitchStateRow
 import io.github.qq3.shared.ui.components.TitleTone
 import io.github.qq3.shared.ui.components.glassCardSurface
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -56,8 +59,8 @@ import org.jetbrains.compose.resources.imageResource
  *
  * | 区块 | 高度来源 |
  * | --- | --- |
- * | 顶栏（车名 + 状态） | 内容自适应 |
- * | 车图卡（车图 + 读数 + 胎压） | 内容自适应 |
+ * | 顶栏（车名 + 状态 / 驻车 · 里程） | 内容自适应 |
+ * | 车图卡（车图 + 胎压 + 读数 + 开关状态） | 内容自适应 |
  * | 当前位置地图 | `weight(1f)` 吃掉剩余高度 |
  *
  * 实测 375dp 宽 / 816dp 高的屏：前两块约 360dp，地图能分到约 270dp。
@@ -69,6 +72,16 @@ import org.jetbrains.compose.resources.imageResource
  * 这三个读数曾被移走（理由是控制页与状态页已有）。真机看过之后推翻：
  * 首页只剩「一张图 + 一个地图」，没有任何数字，用户每次都要切页才知道
  * 电量还够不够。现在它们作为车图卡底部的一行，不额外占一张卡的高度。
+ *
+ * ## 为什么并入开关状态（2026-12-12）
+ *
+ * 用户要求把状态页的数据并入首页。驻车与累计里程是「车现在停没停、
+ * 开了多少」的概览信息，放在顶栏右侧、紧挨车名；开关状态则接在读数行
+ * 下方——车图卡从此自上而下是「车长什么样 → 每个轮子 → 够不够用 →
+ * 门窗空调是否妥当」，一张卡回答完「这辆车现在怎么样」。
+ *
+ * 开关状态行复用状态页同一套文案与配色（见 [SwitchStateRow]），
+ * 新增的约 72dp 全部由地图吸收，读数与开关状态不被压缩。
  *
  * 数据时间**只在顶栏状态行**表达一次（2026-12-10 用户要求），
  * 卡内不再重复「N 分钟前」。
@@ -138,6 +151,21 @@ fun HomePage(
             Spacer(Modifier.height(QQ3Spacing.sm))
 
             KeyMetrics(snapshot = snapshot)
+
+            Spacer(Modifier.height(QQ3Spacing.sm))
+
+            // 开关状态行与读数行之间同样用发丝线分隔：两行都是并排格子，
+            // 线上「够不够用」，线下「门窗空调是否妥当」。
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(QQ3Colors.Hairline),
+            )
+
+            Spacer(Modifier.height(QQ3Spacing.sm))
+
+            SwitchStateRow(snapshot = snapshot)
         }
 
         // ---- 当前位置小地图：吃掉剩余高度 ----
@@ -175,11 +203,18 @@ fun HomePage(
 }
 
 /**
- * 顶栏：车名 + 在线圆点为第一行；「在线/离线 · 时间」为第二行；刷新靠右。
+ * 顶栏：车名 + 在线圆点为第一行；「在线/离线 · 时间」为第二行；
+ * 驻车状态与累计里程靠右分两行；刷新按钮在最右。
  *
- * 与上一版的差异：VIN 不再拼进状态行。原来一行是
+ * 与上一版的差异一：VIN 不再拼进状态行。原来一行是
  * 「离线 · 最后在线 12-11 14:24 · ****4447」，窄屏上会被省略号截断，
  * 而且 VIN 对「这辆车现在怎么样」没有信息量，只是占了半行。
+ *
+ * 差异二（2026-12-12）：右侧加入驻车与里程，二者来自状态页并入的数据。
+ * 驻车在上、里程在下，各自一行、右对齐：这样左侧两行文字（车名 / 状态）
+ * 与右侧两行文字（驻车 / 里程）上下对齐，不额外增加顶栏高度。
+ * 「行驶中」的橙点只表示「没在驻车」，不代表车正在动——车停着但没拉手刹
+ * 也会显示行驶中。
  */
 @Composable
 private fun HomeTopBar(
@@ -230,21 +265,95 @@ private fun HomeTopBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        TextButton(onClick = onRefresh, enabled = !loading) {
+        // 累计里程与驻车状态：与左侧两行逐行对齐（里程对车名行、驻车对状态行）。
+        // 里程是数字，放上面与车名同高更像「车牌号」的读数位；驻车状态
+        // 带彩色圆点，与左侧的在线圆点呼应。
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = snapshot.odometerKm?.let { "${it.toInt()} km" } ?: "— km",
+                fontSize = QQ3Type.Meta,
+                fontWeight = FontWeight.Medium,
+                color = if (snapshot.odometerKm == null) QQ3Colors.InkSecondary else QQ3Colors.Ink,
+                maxLines = 1,
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                QQ3Icon(
-                    IconKind.Refresh,
-                    if (loading) QQ3Colors.InkSecondary else QQ3Colors.Accent,
-                    size = 16.dp,
+                val parked = snapshot.parking
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when (parked) {
+                                true -> QQ3Colors.Success
+                                false -> QQ3Colors.Warning
+                                null -> QQ3Colors.Neutral
+                            },
+                        ),
                 )
                 Spacer(Modifier.size(4.dp))
                 Text(
-                    if (loading) "刷新中" else "刷新",
-                    fontSize = QQ3Type.Value,
-                    color = if (loading) QQ3Colors.InkSecondary else QQ3Colors.Accent,
+                    text = when (parked) {
+                        true -> "驻车中"
+                        false -> "行驶中"
+                        null -> "驻车未知"
+                    },
+                    fontSize = QQ3Type.Meta,
+                    color = if (parked == null) QQ3Colors.InkSecondary else QQ3Colors.Ink,
+                    maxLines = 1,
                 )
             }
         }
+        // 按钮宽度按较宽的「刷新中」占位：否则「刷新 → 刷新中」变宽时会把
+        // 左侧的里程 / 驻车状态往左挤，刷新完再弹回（真机连拍已证实）。
+        //
+        // 占位层必须是**与真实内容同结构的完整行**（图标 + 间距 + 文字），
+        // 而不能只放一段「刷新中」文字：静止态的真实内容（图标 + 「刷新」）
+        // 本身就比三字文字宽，只占文字时宽度由静止态决定，刷新中仍会变宽。
+        // 占位行用 alpha(0f) 保留尺寸、不画像素；两层都居中，图标位置不变。
+        TextButton(
+            onClick = onRefresh,
+            enabled = !loading,
+            modifier = Modifier.width(REFRESH_BUTTON_WIDTH),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                RefreshLabel(loading = true, placeholder = true)
+                RefreshLabel(loading = loading, placeholder = false)
+            }
+        }
+    }
+}
+
+/** 刷新按钮的固定宽度：按「图标 + 刷新中」的宽度留足，留白居中。 */
+private val REFRESH_BUTTON_WIDTH = 92.dp
+
+/**
+ * 刷新按钮的内容行：图标 + 文案。
+ *
+ * [placeholder] 为 true 时是占位层——永远按「刷新中」排版、用 alpha(0f) 隐藏，
+ * 只为把按钮宽度撑到最宽状态；见 [HomeTopBar] 里的说明。
+ */
+@Composable
+private fun RefreshLabel(loading: Boolean, placeholder: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = if (placeholder) Modifier.alpha(0f) else Modifier,
+    ) {
+        QQ3Icon(
+            IconKind.Refresh,
+            if (loading) QQ3Colors.InkSecondary else QQ3Colors.Accent,
+            size = 16.dp,
+        )
+        Spacer(Modifier.size(4.dp))
+        Text(
+            if (loading) "刷新中" else "刷新",
+            fontSize = QQ3Type.Value,
+            color = if (loading) QQ3Colors.InkSecondary else QQ3Colors.Accent,
+            maxLines = 1,
+        )
     }
 }
 
