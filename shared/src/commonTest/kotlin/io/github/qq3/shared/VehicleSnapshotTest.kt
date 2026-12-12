@@ -437,10 +437,82 @@ class ChargeMetricsTest {
     }
 
     @Test
+    fun batteryPowerIsVoltageTimesCurrent() {
+        // 快充实测：306.1 V × −59.3 A ≈ −18.2 kW（上报口径负=充电）
+        val charging = VehicleSnapshot.fromRaw(
+            raw("chargingFlag" to "1", "totalVoltage" to "306.1", "totalCurrent" to "-59.3")
+        )
+        assertEquals(306.1 * -59.3 / 1000, charging.batteryPowerKw!!, 1e-9)
+
+        // 停车开空调实测：298.6 V × 4.5 A ≈ 1.3 kW（正=放电），未充电同样可算
+        val idle = VehicleSnapshot.fromRaw(
+            raw("chargingFlag" to "3", "totalVoltage" to "298.6", "totalCurrent" to "4.5")
+        )
+        assertEquals(298.6 * 4.5 / 1000, idle.batteryPowerKw!!, 1e-9)
+    }
+
+    @Test
+    fun batteryPowerNeedsBothReadings() {
+        // 休眠时电压电流为 0（无读数）→ 功率同样无读数，不能显示成「0 kW」
+        val slept = VehicleSnapshot.fromRaw(
+            raw("chargingFlag" to "3", "totalVoltage" to "0.0", "totalCurrent" to "0.0")
+        )
+        assertNull(slept.batteryPowerKw)
+        // 只有电压没有电流也不算
+        assertNull(
+            VehicleSnapshot.fromRaw(
+                raw("totalVoltage" to "298.6", "totalCurrent" to "65535")
+            ).batteryPowerKw
+        )
+    }
+
+    @Test
     fun fastChargeRemainParsedSeparately() {
         val s = VehicleSnapshot.fromRaw(raw("remainingFastCharge" to "45"))
         assertEquals(45, s.fastChargeRemainMinutes)
         assertNull(s.chargeRemainMinutes)
+    }
+
+    // ---- 电池电压 / 电流（电池端读数，任意状态可读） ----
+
+    @Test
+    fun batteryVoltageAndCurrentReadWhenHighVoltageIsActive() {
+        // 2026-12-12 停车开空调实测（chargingFlag=3，未充电）：高压系统上电，
+        // 电池在输出 → 电压电流都有读数，与是否充电无关
+        val s = VehicleSnapshot.fromRaw(
+            raw("chargingFlag" to "3", "totalVoltage" to "298.6", "totalCurrent" to "4.5")
+        )
+        assertEquals(298.6, s.batteryVoltage)
+        assertEquals(4.5, s.batteryCurrent)
+    }
+
+    @Test
+    fun batteryVoltageAndCurrentZeroMeansNoReading() {
+        // 2026-12-12 停车未上电实测：两者都是 0.0，是高压系统休眠的无读数状态，
+        // 不能显示成「0 V / 0 A」
+        val s = VehicleSnapshot.fromRaw(
+            raw("chargingFlag" to "3", "totalVoltage" to "0.0", "totalCurrent" to "0.0")
+        )
+        assertNull(s.batteryVoltage)
+        assertNull(s.batteryCurrent, "未上电时的 0 是无读数，不是真实电流")
+    }
+
+    @Test
+    fun batteryCurrentKeepsReportedSign() {
+        // 直流快充实测 −59.3：充电为负；开空调实测 +4.5：放电为正。原样保留
+        val charging = VehicleSnapshot.fromRaw(
+            raw("chargingFlag" to "1", "totalVoltage" to "306.1", "totalCurrent" to "-59.3")
+        )
+        assertEquals(-59.3, charging.batteryCurrent, "不翻转符号、不取绝对值")
+    }
+
+    @Test
+    fun batteryVoltageAndCurrentRejectSentinelAndOutOfRange() {
+        assertNull(VehicleSnapshot.fromRaw(raw("totalVoltage" to "65535")).batteryVoltage)
+        assertNull(VehicleSnapshot.fromRaw(raw("totalVoltage" to "0")).batteryVoltage)
+        assertNull(VehicleSnapshot.fromRaw(raw("totalVoltage" to "-5")).batteryVoltage)
+        assertNull(VehicleSnapshot.fromRaw(raw("totalCurrent" to "65535")).batteryCurrent)
+        assertNull(VehicleSnapshot.fromRaw(raw("totalCurrent" to "5000")).batteryCurrent)
     }
 
     @Test
@@ -451,6 +523,9 @@ class ChargeMetricsTest {
         assertNull(s.fastChargeRemainMinutes)
         assertNull(s.fastCharging)
         assertNull(s.appointmentCharging)
+        assertNull(s.batteryVoltage)
+        assertNull(s.batteryCurrent)
+        assertNull(s.batteryPowerKw)
     }
 
     @Test

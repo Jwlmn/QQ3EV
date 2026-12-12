@@ -445,11 +445,11 @@ private fun BatteryBlock(snapshot: VehicleSnapshot) {
             )
             Spacer(Modifier.weight(1f))
             // 充电状态用胶囊标签：这是本卡最需要「一眼看到」的动态信息。
-            // 充电功率与剩余时间也塞进这个标签（而不是另起一行），
-            // 因为它们只在充电时才有值，正好与标签的出现时机重合。
+            // 功率也放在这个标签里（而不是另起一行）：功率 = 电压 × 电流，
+            // 高压系统上电后任何状态都有值；剩余时间则只在充电中追加。
             ChargingChip(
                 charging = snapshot.charging,
-                powerText = snapshot.chargePowerKw?.let { formatPower(it) },
+                powerText = snapshot.batteryPowerKw?.let { formatPower(it) },
                 remainText = (snapshot.fastChargeRemainMinutes ?: snapshot.chargeRemainMinutes)
                     ?.let { formatRemain(it) },
             )
@@ -478,14 +478,63 @@ private fun BatteryBlock(snapshot: VehicleSnapshot) {
             )
         }
 
-        // 充电功率与剩余时间不再单独占一行：它们改由电量百分比右侧的
-        // 充电标签承载（见 [ChargingChip]）。理由见下方 ChargingChip 注释。
+        // 电池电压 / 电流：固定一行，始终占位（与只在充电时才有内容的标签不同）。
+        // 这是电池端读数，不是桩端输出。车辆高压系统休眠时上报 0（无读数），
+        // 解析层已置 null，这里显示「—」而不是「0 V」。
+        Spacer(Modifier.height(QQ3Spacing.xs))
+        Row(Modifier.fillMaxWidth()) {
+            BatteryCell(
+                "电池电压",
+                snapshot.batteryVoltage?.let { formatVoltage(it) },
+                Modifier.weight(1f),
+            )
+            BatteryCell(
+                "电池电流",
+                snapshot.batteryCurrent?.let { formatCurrent(it) },
+                Modifier.weight(1f),
+            )
+        }
+
+        // 剩余时间不单独占一行：由电量百分比右侧的充电标签承载（见 [ChargingChip]）。
+        // 理由见下方 ChargingChip 注释。
     }
 }
 
-/** 功率显示：小于 10kW 保留一位小数，其余取整——避免「7.0 kW」这种虚假精度。 */
-internal fun formatPower(kw: Double): String =
-    if (kw < 10) "${((kw * 10).toInt() / 10.0)} kW" else "${kw.toInt()} kW"
+/**
+ * 功率显示：符号与上报相反（上报正=放电），即**耗电为负、充电为正**，与电流一致。
+ * 绝对值小于 10kW 保留一位小数，其余取整——避免「7.0 kW」这种虚假精度。
+ */
+internal fun formatPower(kw: Double): String {
+    val shown = -kw
+    val magnitude = kotlin.math.abs(shown)
+    val body = if (magnitude < 10) "${((magnitude * 10).toInt() / 10.0)}" else "${magnitude.toInt()}"
+    return if (shown < 0) "-$body kW" else "$body kW"
+}
+
+/**
+ * 电压显示：一位小数并去掉尾零——实测 306.1 V 需要小数，而 400 V 不写成「400.0」。
+ */
+internal fun formatVoltage(v: Double): String = "${formatReading(v)} V"
+
+/**
+ * 电流显示：一位小数，**符号与车辆上报相反**。
+ *
+ * 车辆上报的口径是正=放电（开空调 +4.5）、负=充电（快充 −59.3）。
+ * 界面按用户习惯反过来显示：**耗电为负、充电为正**。
+ * 翻转只发生在显示这一层，[VehicleSnapshot.batteryCurrent] 保留上报原值。
+ */
+internal fun formatCurrent(a: Double): String = "${formatReading(-a)} A"
+
+/** 一位小数并去掉尾零：306.1 保持不变，400 不写成「400.0」。 */
+private fun formatReading(value: Double): String {
+    val scaled = (value * 10).let { if (it >= 0) kotlin.math.floor(it + 0.5) else kotlin.math.ceil(it - 0.5) } .toLong()
+    val negative = scaled < 0
+    val absScaled = kotlin.math.abs(scaled)
+    val whole = absScaled / 10
+    val tenth = absScaled % 10
+    val body = if (tenth == 0L) "$whole" else "$whole.$tenth"
+    return if (negative && absScaled != 0L) "-$body" else body
+}
 
 /** 剩余时间显示：分钟数 → 「X 小时 Y 分」，不足 1 小时只显示分钟。 */
 internal fun formatRemain(minutes: Int): String {
@@ -528,15 +577,20 @@ private fun BatteryBar(percent: Int?, color: Color) {
  *
  * ## 为什么功率与剩余时间并进标签，而不是单独一行
  *
- * 它们只在**充电中**才有值，所以原先的做法是一行「充电功率 / 剩余充满」，
+ * 剩余时间只在**充电中**才有值，原先的做法是一行「充电功率 / 剩余充满」，
  * 充电时才凭空长出来——控制页因此多出约 91px。实测（2026-12-10 真机）
  * 本页在「未充电」时余量只剩约 39px，这一行一出现就刚好触发滚动，
  * 整页会跟着上移十几 dp，用户正在看的按钮位置发生位移。
  *
  * 并入标签后有几处收益：
  * - 高度恒定，充电与否都不影响布局（不再有「一充电就抖一下」）
- * - 三个信息本就是同一条因果链：**在充电** → 功率多少 → 还要多久
- * - 标签只在需要时才有内容，未充电时仍然只有一个「未充电」
+ * - 几个信息本就是同一条因果链：**是否在充电** → 功率多少 → 还要多久
+ *
+ * ## 功率在任何状态都显示
+ *
+ * 功率 = 电压 × 电流（电池端净功率），高压系统上电后未充电也有值，所以标签
+ * 在未充电时也会带上功率，例如「未充电 · -1.3 kW」。车辆休眠时电压电流无读数，
+ * 标签退回只有「未充电」。
  *
  * 标签内用 `·` 分隔并整体 `maxLines = 1`：极端字号下宁可标签变宽，
  * 也不换行撑高这一行（换行会再次引入高度变化）。
@@ -552,13 +606,10 @@ private fun ChargingChip(
         false -> "未充电"
         null -> "未知"
     }
-    // 只有真的在充电时才追加功率/剩余：未插枪时这两个值本就为 null，
-    // 但即便有残留值也不该在「未充电」标签里出现，避免自相矛盾。
-    val detail = if (charging == true) {
-        listOfNotNull(powerText, remainText).joinToString(" · ")
-    } else {
-        ""
-    }
+    // 功率任何状态都追加（未充电时是耗电功率）；剩余时间只在真的充电时追加——
+    // 未插枪时该值本就是 null，但即便有残留值也不该出现在「未充电」标签里。
+    val detail = listOfNotNull(powerText, if (charging == true) remainText else null)
+        .joinToString(" · ")
     val text = if (detail.isEmpty()) base else "$base · $detail"
     val tint = when (charging) {
         true -> QQ3Colors.Success

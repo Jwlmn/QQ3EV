@@ -1,5 +1,7 @@
 package io.github.qq3.shared
 
+import kotlin.math.abs
+
 /**
  * QQ3 车况快照。
  *
@@ -91,6 +93,36 @@ data class VehicleSnapshot(
      * 因此只在已知值上给结论（3=快充中、0=无），其他值返回 null 而不是猜。
      */
     val fastCharging: Boolean? = null,
+    /**
+     * 动力电池总电压（V），来源 `totalVoltage`。
+     *
+     * 与 [batteryCurrent] 一样是**电池端**读数，不是充电桩的输出电压。
+     *
+     * **2026-12-12 实测**：停车未上电（`chargingFlag=3`，空调关）为 `0.0`——
+     * 高压系统休眠时不上报读数，0 不是「电池没电」。停车开空调时为 `298.6`，
+     * 即只要高压系统上电就会上报，与是否充电无关。因此**不按充电状态门控**，
+     * 只把 0（及区间外的值）视为无读数。
+     */
+    val batteryVoltage: Double? = null,
+    /**
+     * 动力电池总电流（A），来源 `totalCurrent`，保留上报的原始符号。
+     *
+     * **符号（2026-12-12 两组实测对比）**：停车开空调（电池在输出）为 `+4.5`，
+     * 直流快充中为 `−59.3`。即**正=电池放电、负=电池充电**。这里保留原始符号，
+     * 不翻转也不取绝对值。
+     */
+    val batteryCurrent: Double? = null,
+    /**
+     * 电池功率（kW）= [batteryVoltage] × [batteryCurrent] / 1000，即**电池端净功率**。
+     *
+     * 符号沿用上报口径：**正=放电、负=充电**；界面显示时翻转为
+     * 「耗电为负、充电为正」（见 BatteryCards 的 `formatPower`）。
+     *
+     * 与 [chargePowerKw]（`instRegenPower`，桩端口径）不是同一个量：快充中
+     * 实测本值约 −18.2 kW，桩端约 25 kW。界面上的功率**任何状态都用本值**，
+     * 因为高压系统上电后随时可算，而 `instRegenPower` 未充电时恒为 0。
+     */
+    val batteryPowerKw: Double? = null,
     /** 预约充电状态，来源 `appointmentChargingStatus`；枚举含义未核实。 */
     val appointmentCharging: Boolean? = null,
     /** 纬度（**GCJ02**，服务端原生就是，未做转换；可直接画在高德地图上） */
@@ -154,6 +186,22 @@ data class VehicleSnapshot(
             val remain = valid(dbl("remainingCharge"))?.takeIf { it > 0 && it <= 24 * 60 }
             val fastRemain = valid(dbl("remainingFastCharge"))?.takeIf { it > 0 && it <= 24 * 60 }
 
+            // ---- 电池电压 / 电流：电池端读数，不参与充电功率计算（见上） ----
+            // 不按充电状态门控：实测停车开空调时同样上报（298.6 V / +4.5 A）。
+            // 但高压系统休眠时两者都是 0.0，那是无读数，不能显示成「0 V」。
+            // 区间外的值同样视为异常，不显示。
+            val batteryVoltage = valid(dbl("totalVoltage"))
+                ?.takeIf { it > 0.0 && it <= 1000.0 }
+            val batteryCurrent = valid(dbl("totalCurrent"))
+                ?.takeIf { it != 0.0 && abs(it) <= 1000.0 }
+
+            // ---- 电池功率：电压 × 电流（电池端净功率），电压或电流无读数时同样无读数 ----
+            val batteryPowerKw = if (batteryVoltage != null && batteryCurrent != null) {
+                batteryVoltage * batteryCurrent / 1000.0
+            } else {
+                null
+            }
+
             return VehicleSnapshot(
                 dataTime = str("time"),
                 online = str("online")?.let { it == "1" },
@@ -197,6 +245,9 @@ data class VehicleSnapshot(
                         else -> null
                     }
                 },
+                batteryVoltage = batteryVoltage,
+                batteryCurrent = batteryCurrent,
+                batteryPowerKw = batteryPowerKw,
                 appointmentCharging = str("appointmentChargingStatus")?.let { it != "0" },
                 // ⚠️ 车况的 lon/lat 已经是 GCJ02，**不要**再转。
                 // 实测（2026-12-09，车停红星美凯龙）：原值反查 AOI「红星美凯龙 4.27m」；
