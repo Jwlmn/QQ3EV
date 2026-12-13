@@ -109,4 +109,115 @@ class QQLoginTest {
         val c=client(h);c.loginQQSMS(phone,code);assertEquals(1,c.exportSession().app.length());assertFalse(c.exportSession().app.has("refreshToken"))
         assertEquals(vin,c.readNtspState(vin).getString("vin"));assertEquals(listOf(QQLoginProtocol.LOGIN_PATH,"/web/chery/car-service/v2/car-appsdk/getTspSdkToken","/asd/v1/rt/data"),h.paths);assertFalse(h.headers[2].containsKey("x-Rc-Pwd"))
     }
+
+    // ================= NTSP 控制密码 → 远程控制 token =================
+    //
+    // 流程照搬上游 chery-cloud-sdk v0.17.4 的捷途实现（JetourSTSP.verifyNTSPControlPassword）：
+    //   getPublicKey → RSA/PKCS1 加密 PIN → valid → jtwToken
+    // 用随机生成的合成密钥对做离线验证，不登录、不访问网络。
+
+    /** 合成密钥对（openssl 随机生成，仅测试用）。 */
+    private fun testKeys(): JSONObject = JSONObject(javaClass.getResourceAsStream("/ntsp_password_test_keys.json")!!.bufferedReader().use { it.readText() })
+
+    /** 用合成私钥解开请求里的 password 字段，验证「PIN 确实被公钥加密」。 */
+    private fun decryptWithTestKey(cipherB64: String): String {
+        val priv = java.util.Base64.getDecoder().decode(testKeys().getString("private_key_pkcs8_b64"))
+        val key = java.security.KeyFactory.getInstance("RSA").generatePrivate(java.security.spec.PKCS8EncodedKeySpec(priv))
+        val cipher = javax.crypto.Cipher.getInstance("RSA/ECB/PKCS1Padding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key)
+        return String(cipher.doFinal(java.util.Base64.getDecoder().decode(cipherB64)), Charsets.UTF_8)
+    }
+
+    private fun publicKeyResponse(): HTTPResponse = response("""{"code":"000000","body":{"publicKey":"${testKeys().getString("public_key_x509_b64")}"}}""")
+
+    @Test fun ntspPasswordPublicKeyRequestsChannelCodeWithoutCredential() {
+        val h=Fake(mutableListOf(publicKeyResponse()))
+        val c=client(h) // 构造时已 setControlCredential("old-control-credential")
+        val key=c.ntspPasswordPublicKey("chery")
+        assertEquals(2048,key.modulus.bitLength())
+        assertEquals(listOf("/asd/v1/password/getPublicKey"),h.paths)
+        // channelCode 原样发送
+        assertEquals("chery",h.bodies[0].getString("channelCode"))
+        // 取公钥只带 channelCode
+        assertEquals(1,h.bodies[0].length())
+        // 密码接口不携带 x-Rc-Pwd：上游明确「只有控制请求携带」
+        assertFalse(h.headers[0].containsKey("x-Rc-Pwd"))
+        // 签名头与普通 NTSP 请求同构
+        assertEquals("old-user",h.headers[0]["userId"]);assertEquals("old-sdk",h.headers[0]["Authorization"])
+        for(k in listOf("x-App-Id","timestamp","nonce","sign")) assertTrue(h.headers[0].containsKey(k))
+    }
+
+    @Test fun ntspPasswordVerifyEncryptsPinAndReturnsTokenWithoutStoringIt() {
+        val h=Fake(mutableListOf(publicKeyResponse(),response("""{"code":"000000","body":{"jtwToken":"synthetic-rc-token","expiresIn":1800000}}""")))
+        val c=client(h)
+        val r=c.verifyNtspControlPassword("123456","chery")
+        assertEquals(listOf("/asd/v1/password/getPublicKey","/asd/v1/password/valid"),h.paths)
+        assertEquals("synthetic-rc-token",r.token);assertEquals(1_800_000L,r.expiresInMs)
+        val body=h.bodies[1]
+        // tid = 当前 SDK 鉴权的 userId
+        assertEquals("old-user",body.getString("tid"))
+        assertEquals("chery",body.getString("channelCode"));assertEquals(0,body.getInt("type"))
+        val sent=body.getString("password")
+        // 关键：发出去的是密文，且能用公钥对应的私钥解回原 PIN
+        // 不得明文发送 PIN
+        assertNotEquals("123456",sent)
+        // 密文应能解回原始 PIN
+        assertEquals("123456",decryptWithTestKey(sent))
+        assertEquals(setOf("tid","channelCode","password","type"),body.keys().asSequence().toSet())
+        // token 只返回给调用方：不进会话、不自动挂到控制凭证上
+        assertFalse(c.exportSession().toJson().contains("synthetic-rc-token"))
+        val h2=Fake(mutableListOf(response("""{"code":"A00079"}""")))
+        val probe=CheryClient(Config.fromJson(File("src/main/assets/protocol_defaults.json").readText()),h2)
+        probe.importSession(c.exportSession())
+        probe.qqControl("LAAAAAAAAAAAAAAAA","lock")
+        // 验证密码不应自动设置控制凭证
+        assertFalse(h2.headers[0].containsKey("x-Rc-Pwd"))
+    }
+
+    @Test fun ntspPasswordVerifyKeepsServerMessageOnReject() {
+        // 服务端拒绝时，码在 CheryException.code，原话在 cause 里
+        val h=Fake(mutableListOf(publicKeyResponse(),response("""{"code":"A05111","message":"密码错误"}""")))
+        val c=client(h)
+        val e=assertThrows(CheryException::class.java){c.verifyNtspControlPassword("000000","chery")}
+        assertEquals("business",e.kind);assertEquals("A05111",e.code)
+        val reject=e.cause as NtspPasswordReject
+        assertEquals("A05111",reject.code);assertEquals("密码错误",reject.serverMessage)
+        // 原话不进异常消息本身（CheryException 的约定：消息不含服务端载荷）
+        assertFalse(e.message.orEmpty().contains("密码错误"))
+        // 被拒后不再发请求
+        assertEquals(2,h.paths.size)
+    }
+
+    @Test fun ntspPasswordRejectsBadChannelCodeBadKeyAndBadPinLocally() {
+        val h=Fake(mutableListOf(publicKeyResponse()))
+        val c=client(h)
+        // 非法 channelCode / PIN：本地拦截，不发请求
+        assertThrows(IllegalArgumentException::class.java){c.ntspPasswordPublicKey("bad code")}
+        assertThrows(IllegalArgumentException::class.java){c.verifyNtspControlPassword("","chery")}
+        assertThrows(IllegalArgumentException::class.java){c.verifyNtspControlPassword("含中文","chery")}
+        assertTrue(h.paths.isEmpty())
+        // 公钥残缺 / 位数异常：按协议错误处理，不拿它去加密
+        val bad=Fake(mutableListOf(response("""{"code":"000000","body":{"publicKey":"AAAA"}}""")))
+        assertEquals("protocol",assertThrows(CheryException::class.java){client(bad).ntspPasswordPublicKey("chery")}.kind)
+        val missing=Fake(mutableListOf(response("""{"code":"000000","body":{}}""")))
+        assertEquals("protocol",assertThrows(CheryException::class.java){client(missing).ntspPasswordPublicKey("chery")}.kind)
+    }
+
+    @Test fun ntspPasswordTokenValidityFollowsExpiresIn() {
+        // expiresIn 缺失 / 非法 → 0（只能用一次），不假定 30 分钟
+        for(body in listOf("""{"jtwToken":"t1"}""","""{"jtwToken":"t2","expiresIn":0}""","""{"jtwToken":"t3","expiresIn":"abc"}""","""{"jtwToken":"t4","expiresIn":-5}""","""{"jtwToken":"t5","expiresIn":604800001}""")) {
+            val h=Fake(mutableListOf(publicKeyResponse(),response("""{"code":"000000","body":$body}""")))
+            val got=client(h).verifyNtspControlPassword("123456","chery").expiresInMs
+            assertEquals(0L,got) // body=$body
+        }
+        // 数字字符串与数字均可
+        for(body in listOf("""{"jtwToken":"t6","expiresIn":"900000"}""","""{"jtwToken":"t7","expiresIn":900000}""")) {
+            val h=Fake(mutableListOf(publicKeyResponse(),response("""{"code":"000000","body":$body}""")))
+            val got=client(h).verifyNtspControlPassword("123456","chery").expiresInMs
+            assertEquals(900_000L,got) // body=$body
+        }
+        // 没有 jtwToken：协议错误
+        val h=Fake(mutableListOf(publicKeyResponse(),response("""{"code":"000000","body":{"expiresIn":1000}}""")))
+        assertEquals("protocol",assertThrows(CheryException::class.java){client(h).verifyNtspControlPassword("123456","chery")}.kind)
+    }
 }

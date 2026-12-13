@@ -82,6 +82,27 @@ data class CommandResult(val status: String, val result: String = "", val reason
 }
 /** Messages intentionally exclude server payloads and credentials. */
 class CheryException(val kind: String, val code: String = "", val ticket: CommandTicket? = null): Exception("Chery SDK: $kind${if(code.isEmpty()) "" else " ($code)"}")
+
+/**
+ * NTSP 控制密码接口的返回。
+ *
+ * [token] 是用来放进 `x-Rc-Pwd` 的远程控制 token，**不是控制密码**。
+ * 调用方只在内存中持有，不要写盘、导出或记日志。
+ *
+ * [expiresInMs] 是服务端给出的可复用时长（毫秒）。0 表示服务端未给出可信的有效期，
+ * 此时 token 只应供**下一次**控制请求使用一次——不假定为 30 分钟。
+ */
+data class NtspPasswordVerification(val token: String, val expiresInMs: Long)
+
+/**
+ * 控制密码接口被拒时服务端的原始回答。
+ *
+ * 只作为 [CheryException] 的 cause 附加，不进入异常消息本身：
+ * `CheryException` 的约定是消息不含服务端载荷，这样既不破坏该约定，
+ * 排查时又能拿到原话来区分「密码错误」与「channelCode 不对」。
+ */
+class NtspPasswordReject(val code: String, val serverMessage: String): Exception("NTSP password rejected ($code)")
+
 object ProtocolCrypto {
     private val random=SecureRandom()
     fun aes(text: String, key: ByteArray, iv: ByteArray): ByteArray {

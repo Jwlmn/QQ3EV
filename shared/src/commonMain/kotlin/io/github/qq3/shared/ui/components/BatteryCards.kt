@@ -61,6 +61,12 @@ import io.github.qq3.shared.ui.theme.QQ3Type
  * （`/asd/v1/rt/data` 未登记这两个键，`remainingCharge` 在实车样本里是 65535
  * 无效哨兵），解析层已把它们过滤成 null，这里「拿不到就不显示」，
  * 而不是显示一个假的 0。
+ *
+ * ## 为什么没有「停止 / 立即充电」开关
+ *
+ * 充电启停需要控制凭证，而 2026-12-13 带有效凭证实测仍被服务端以 `A08980` 拒绝
+ * （同一个凭证寻车能过）。一个点了必然失败、还要先输密码的按钮只会让人以为
+ * 密码输错了，所以不放进界面。结论见 `ControlAction` 的类注释。
  */
 @Composable
 fun BatteryCard(

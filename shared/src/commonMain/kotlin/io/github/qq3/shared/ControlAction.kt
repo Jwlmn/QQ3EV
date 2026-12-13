@@ -3,15 +3,28 @@ package io.github.qq3.shared
 /**
  * QQ3 可用的车控动作。
  *
- * 严格对应 SDK `qqControl(vin, action)` 的白名单——只有这 7 个动作在
- * QQ3 上做过实车核对。其他动作（寻车、立即充电）实测返回 A08980 无权限，
- * 因此不放进 UI。
+ * 前 7 个走 SDK `qqControl(vin, action)` 白名单，无需控制密码。
+ * 寻车**需要控制凭证**：不带凭证时被服务端以 `A08980 无操作权限` 拒绝，
+ * 带上由控制密码换来的 token（`x-Rc-Pwd`）才放行（2026-12-13 实车验证），
+ * 见 [requiresCredential]。
+ *
+ * ⚠️ **充电启停不在此列**：2026-12-13 带同一个有效凭证下发，开始/停止仍返回
+ * `A08980`——凭证本身没问题（寻车用它能过），是服务端对这一项单独不放行，
+ * 原因未知。上游在捷途上对「发动机停机」记录了同样的现象。一个点了必然失败、
+ * 还要先输密码的按钮只会让人以为密码错了，所以不放进界面。
  */
 enum class ControlAction(
     val wire: String,
     val label: String,
     /** 需二次确认：会真实改变车身物理状态（车锁、车窗） */
     val requiresConfirm: Boolean,
+    /**
+     * 需要控制密码：下发前必须先用密码换 token。
+     *
+     * 每次使用都要重新输入密码（不缓存 token、不保存密码），所以这类动作
+     * **不再额外弹确认框**——密码框本身就承担了二次确认的作用。
+     */
+    val requiresCredential: Boolean = false,
 ) {
     // 车锁与车窗的 5 个动作全部二次确认。
     //
@@ -25,6 +38,13 @@ enum class ControlAction(
     WINDOW_OPEN("window_open", "开窗", true),
     AIR_ON("air_on", "开空调 25℃", false),
     AIR_OFF("air_off", "关空调", false),
+
+    // ---- 需要控制密码的动作 ----
+    //
+    // 协议里的 `find_car` 有模式 1/2/3 三个取值，各自含义未核实。
+    // 这里固定用 1——2026-12-13 实车验证通过的就是它，不碰没验证过的值。
+    FIND_CAR("find_car", "寻车", false, requiresCredential = true),
+
     ;
 
     /**

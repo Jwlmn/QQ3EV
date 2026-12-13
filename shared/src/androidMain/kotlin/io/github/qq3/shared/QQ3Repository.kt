@@ -5,6 +5,7 @@ import io.github.cheryvehiclesdk.CheryException
 import io.github.cheryvehiclesdk.CommandResult
 import io.github.cheryvehiclesdk.CommandTicket
 import io.github.cheryvehiclesdk.Config
+import io.github.cheryvehiclesdk.NtspPasswordReject
 import io.github.cheryvehiclesdk.Session
 import org.json.JSONArray
 import org.json.JSONObject
@@ -490,8 +491,15 @@ class QQ3Repository(
      * - 提交不自动重试；网络异常转成 [CommandOutcome.Uncertain]，保留 seq。
      * - `accepted` 只代表受理，最终结果以回执为准。
      * - 车辆离线（online=0）时可能长时间无回执，UI 应提示用户。
+     *
+     * ⚠️ 需要控制密码的动作（[ControlAction.requiresCredential]）不能走本重载，
+     * 会直接返回失败而不是「不带凭证发出去」——那样只会得到误导性的
+     * `A08980 无操作权限`。请用带 [password] 的重载。
      */
     fun submit(vin: String, action: ControlAction, waitMillis: Long = 30_000): CommandOutcome {
+        if (action.requiresCredential) {
+            return CommandOutcome.Failed("", "credential-required", "该操作需要控制密码")
+        }
         val ticket: CommandTicket = try {
             client.qqControl(vin, action.wire)
         } catch (e: CheryException) {
@@ -504,6 +512,100 @@ class QQ3Repository(
             }
         }
         return resolve(ticket, waitMillis)
+    }
+
+    /**
+     * QQ 系列在 NTSP 密码接口上的渠道码。
+     *
+     * 上游 chery-cloud-sdk 为捷途用的是 `"jetour"`；QQ 系列实测（2026-12-13，
+     * QQ3 EV 车主账号）取公钥与校验密码均以 **`"chery"`** 通过。
+     */
+    private val qqChannelCode = "chery"
+
+    /**
+     * 提交一次**需要控制密码**的车控（目前只有寻车）。
+     *
+     * ## 流程
+     *
+     * 1. 取公钥（1 个请求）
+     * 2. 用公钥加密 PIN 并校验，换回远程控制 token（1 个请求）
+     * 3. 把 token 放进 `x-Rc-Pwd` 发出指令（1 个请求 + 回执轮询）
+     *
+     * 寻车已于 2026-12-13 实车验证：不带凭证 `A08980`，走本流程后受理并执行。
+     *
+     * ⚠️ 充电启停**不走本方法**：同日带同一个有效凭证实测，开始/停止仍返回
+     * `A08980`。凭证流程没问题（寻车用它通过），是服务端对该项单独不放行。
+     * 不做参数轮换或重试——上游明确「不应轮换枚举试发」。
+     *
+     * ## 凭证与密码的生命周期
+     *
+     * - **每次调用都重新输入密码**：不缓存 token、不保存密码。密码只用于第 2 步，
+     *   用完即不可达；token 只在第 3 步期间存在，`finally` 里一定清掉。
+   * - 不缓存意味着每条指令 3 个请求。这是有意的取舍：token 是实例级状态，
+   *   残留会让之后**所有**车控都带着它。
+     *
+     * ## 失败语义
+     *
+     * - 第 1、2 步被拒（密码错误、频率限制等）：返回 [CommandOutcome.Failed]，
+     *   [CommandOutcome.Failed.code] 是服务端码，`reason` 带服务端原话。
+     *   此时**指令没有发出**，车辆不会有任何动作。
+     * - 第 3 步的结果与普通车控一致。
+     * - 任何一步都不自动重试：密码错误的反复尝试可能触发服务端频率限制。
+     */
+    fun submit(
+        vin: String,
+        action: ControlAction,
+        password: String,
+        waitMillis: Long = 30_000,
+    ): CommandOutcome {
+        require(action.requiresCredential) { "${action.label} 不需要控制密码" }
+        if (password.isBlank()) return CommandOutcome.Failed("", "invalid-input", "请输入控制密码")
+
+        val token: String = try {
+            client.verifyNtspControlPassword(password, qqChannelCode).token
+        } catch (e: CheryException) {
+            return credentialFailure(e)
+        } catch (e: IllegalArgumentException) {
+            return CommandOutcome.Failed("", "invalid-input", "控制密码格式不正确")
+        }
+
+        // token 只在这一条指令期间挂在 client 上，无论成败都清掉。
+        client.setControlCredential(token)
+        return try {
+            when (action) {
+                ControlAction.FIND_CAR -> submitRaw(
+                    vin = vin,
+                    path = "/asc/v1/vc/findCar",
+                    // controlType 是协议里的 integer（不是字符串）。模式固定 1：
+                    // 2026-12-13 实车验证通过的就是它，1/2/3 各自含义未核实。
+                    params = JSONObject().put("controlType", 1),
+                    action = action.wire,
+                    waitMillis = waitMillis,
+                )
+                // 走到这里说明 requiresCredential 为 true 但上面没覆盖到：
+                // 属于新增动作时漏改，按不支持处理，不默默走无凭证路径。
+                else -> CommandOutcome.Failed("", "unsupported", "${action.label} 暂不支持")
+            }
+        } finally {
+            client.setControlCredential("")
+        }
+    }
+
+    /**
+      * 换 token 失败 → 结果。码与服务端原话都保留：这是用户判断
+      * 「密码错了」还是「操作太频繁」的唯一依据。
+      */
+    private fun credentialFailure(e: CheryException): CommandOutcome {
+        val reject = e.cause as? NtspPasswordReject
+        val code = reject?.code?.takeIf { it.isNotEmpty() } ?: e.code.ifEmpty { e.kind }
+        val reason = reject?.serverMessage?.takeIf { it.isNotBlank() }
+            ?: when (e.kind) {
+                "authentication" -> "登录已失效，请重新登录"
+                "protocol" -> "服务端响应异常，请稍后重试"
+                "http" -> "网络异常，请稍后重试"
+                else -> "控制密码验证失败"
+            }
+        return CommandOutcome.Failed("", code, reason)
     }
 
     /**

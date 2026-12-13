@@ -2,10 +2,14 @@ package io.github.cheryvehiclesdk
 
 import org.json.JSONObject
 import org.json.JSONArray
+import java.security.KeyFactory
+import java.security.interfaces.RSAPublicKey
+import java.security.spec.X509EncodedKeySpec
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Base64
 import java.util.UUID
+import javax.crypto.Cipher
 import javax.net.ssl.HttpsURLConnection
 
 class HTTPResponse(val status: Int, val body: String, val headers: Map<String,String> = emptyMap())
@@ -288,6 +292,152 @@ class CheryClient(config: Config,private val transport: HTTPTransport=NativeHTTP
         require(Regex("[A-HJ-NPR-Z0-9]{17}").matches(vin));if(!allowUnverified)throw CheryException("unsupported")
         return submitNtsp("charge_start_stop_control","/asc/v1/vc/chargeStartStopControl",JSONObject().put("controlType",if(enabled)"1" else "0"),vin)
     }
+
+    // ---------------- NTSP 控制密码 → 远程控制 token ----------------
+    //
+    // 背景：寻车、充电启停等动作不带凭证时返回 A08980「无操作权限」，而官方 App
+    // 做这些操作要输入**控制密码**。实测把明文密码放进 `x-Rc-Pwd` 得到 A05064，
+    // 说明该请求头承载的不是密码本身。上游 chery-cloud-sdk v0.17.4 为捷途实现了
+    // 完整流程（JetourSTSP.verifyNTSPControlPassword）：
+    //
+    //   POST /asd/v1/password/getPublicKey {channelCode}        → X509 RSA 公钥
+    //   RSA/PKCS1 加密 PIN，Base64
+    //   POST /asd/v1/password/valid {tid,channelCode,password,type:0}
+    //                                                            → jtwToken + expiresIn
+    //   把 jtwToken 作为 `x-Rc-Pwd` 随车控请求发出
+    //
+    // 两边的 NTSP 请求头与签名算法同源（`ProtocolCrypto.sign` 完全一致），区别只在
+    // `x-App-Id`、签名密钥与 `channelCode`。前两者本 SDK 已有，**`channelCode` 对
+    // QQ 系列的取值未知**（捷途为 "jetour"），因此由调用方显式传入、不设默认值。
+    //
+    // 请求头与签名一律走现有 [native]，不另写一套。
+
+    /**
+      * 取控制密码加密用的 RSA 公钥。**不涉及密码、不动车**，可单独用来探测
+      * [channelCode] 是否被服务端接受。
+      *
+      * @return 公钥对象；同时便于调用方确认位数（服务端应为 2048–4096 位）。
+      * @throws CheryException "business" 且 [CheryException.code] 为服务端码，表示该
+      *   channelCode 不被接受（或接口不可用）。
+      */
+    @Synchronized fun ntspPasswordPublicKey(channelCode: String): RSAPublicKey {
+        requireChannelCode(channelCode)
+        val encoded = ntspPasswordCall("/asd/v1/password/getPublicKey", JSONObject().put("channelCode", channelCode))
+            .opt("publicKey") as? String ?: throw CheryException("protocol")
+        return parseNtspPublicKey(encoded)
+    }
+
+    /**
+      * 用控制密码换取远程控制 token。
+      *
+      * **本方法不保存任何东西**：PIN 不落盘、不进会话，[NtspPasswordVerification.token]
+      * 只返回给调用方，由调用方决定何时经 [setControlCredential] 使用、以及何时清除。
+      * 上游同样规定 token 只存内存、不导出、不写日志。
+      *
+      * @param password 控制密码明文，1..64 个可打印 ASCII 字符（不假定为 6 位数字）。
+      * @throws CheryException "business"：服务端拒绝（密码错误、channelCode 不对、
+      *   频率限制等），具体看 [CheryException.code]。
+      */
+    @Synchronized fun verifyNtspControlPassword(password: String, channelCode: String): NtspPasswordVerification {
+        requireChannelCode(channelCode)
+        val bytes = password.toByteArray(Charsets.UTF_8)
+        require(bytes.isNotEmpty() && bytes.size <= 64 && password.all { it.code in 33..126 }) { "Invalid control password" }
+        val key = ntspPasswordPublicKey(channelCode)
+        val cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val encrypted = Base64.getEncoder().encodeToString(cipher.doFinal(bytes))
+        // tid = 当前 SDK 鉴权的 userId（与请求头 userId 同值），上游捷途实现一致
+        val body = JSONObject()
+            .put("tid", session.sdk.getString("userId"))
+            .put("channelCode", channelCode)
+            .put("password", encrypted)
+            .put("type", 0)
+        val result = ntspPasswordCall("/asd/v1/password/valid", body)
+        val token = result.opt("jtwToken") as? String
+            ?: throw CheryException("protocol")
+        if (token.isEmpty() || token.length > 4096 || token.any { it.code !in 33..126 }) throw CheryException("protocol")
+        return NtspPasswordVerification(token = token, expiresInMs = ntspCacheTtl(result.opt("expiresIn")))
+    }
+
+    /**
+      * 密码接口的原始调用。
+      *
+      * 不走 [native]：它在业务码非 000000 时只抛码、丢掉服务端原话，而排查时
+      * 「密码错误」与「channelCode 不对」只能靠原话区分。这里保留 code 与说明。
+      */
+    private fun ntspPasswordCall(path: String, body: JSONObject): JSONObject {
+        require(path == "/asd/v1/password/getPublicKey" || path == "/asd/v1/password/valid")
+        ensureSDK()
+        val stamp = System.currentTimeMillis().toString()
+        val nonce = UUID.randomUUID().toString().replace("-", "")
+        val headers = mutableMapOf(
+            "Content-Type" to "application/json",
+            "userId" to session.sdk.get("userId").toString(),
+            "Authorization" to session.sdk.getString("sdk_token"),
+            "x-App-Id" to config.get("brand"),
+            "x-App-Sys" to "Android",
+            "x-App-Sys-Version" to "33",
+            "x-Mobile-Model" to "Pixel 5",
+            "timestamp" to stamp,
+            "nonce" to nonce,
+            "sign" to ProtocolCrypto.sign(body, config.get("ntsp_app_secret"), nonce, stamp, config.get("brand")),
+        )
+        // 密码接口本身不带 x-Rc-Pwd：上游明确「只有控制请求携带」
+        val value = http("POST", config.get("ntsp_base").trimEnd('/') + path, headers, body.toString())
+        val code = value.optString("code")
+        if (code != "000000") {
+            val message = listOf("message", "msg", "description")
+                .firstNotNullOfOrNull { value.optString(it).takeIf { m -> m.isNotBlank() } } ?: ""
+            throw CheryException("business", if (code.isEmpty()) "protocol" else code)
+                .also { it.initCause(NtspPasswordReject(code, message)) }
+        }
+        val b = value.opt("body")
+        return when (b) {
+            null, JSONObject.NULL -> throw CheryException("protocol")
+            is JSONObject -> b
+            is String -> if (b.isBlank()) throw CheryException("protocol") else JSONObject(b)
+            else -> throw CheryException("protocol")
+        }
+    }
+
+    private fun requireChannelCode(channelCode: String) {
+        require(Regex("[A-Za-z0-9_-]{1,32}").matches(channelCode)) { "Invalid channel code" }
+    }
+
+    /**
+     * 解析服务端下发的 X509 公钥（Base64，可含空白）。
+     * 位数限定 2048–4096：既排除残缺响应，也避免对异常密钥做加密。
+     */
+    private fun parseNtspPublicKey(encoded: String): RSAPublicKey {
+        try {
+            if (encoded.length > 8192) throw CheryException("protocol")
+            val key = KeyFactory.getInstance("RSA").generatePublic(
+                X509EncodedKeySpec(Base64.getDecoder().decode(encoded.filterNot { it in " \t\r\n" }))
+            ) as RSAPublicKey
+            if (key.modulus.bitLength() !in 2048..4096) throw CheryException("protocol")
+            return key
+        } catch (e: CheryException) { throw e }
+        catch (_: Exception) { throw CheryException("protocol") }
+    }
+
+    /**
+     * 解析密码校验响应里的 `expiresIn`（可复用时长，毫秒）。
+     *
+     * 只接受明确的正整数（数字或纯数字字符串），上限 7 天。
+     * 缺失、非法、非正或超限时返回 0——即「只能用一次」，**不**默认成 30 分钟：
+     * 上游在捷途排查中发现，假定缓存期会让凭证在不知情的情况下过期。
+     */
+    private fun ntspCacheTtl(value: Any?): Long {
+        val parsed = when (value) {
+            is String -> if (Regex("[0-9]+").matches(value)) value.toLongOrNull() else null
+            is Number -> value.toDouble().let {
+                if (it.isFinite() && it > 0 && it <= 604_800_000 && it % 1.0 == 0.0) it.toLong() else null
+            }
+            else -> null
+        }
+        return parsed?.takeIf { it in 1..604_800_000L } ?: 0L
+    }
+
     private fun submitNtsp(action: String,path: String,params: JSONObject,vin: String): CommandTicket {
         ensureSDK(); lastSeq=maxOf(System.currentTimeMillis(),lastSeq+1)
         val ticket=CommandTicket(vin,vin+"-"+lastSeq,action)

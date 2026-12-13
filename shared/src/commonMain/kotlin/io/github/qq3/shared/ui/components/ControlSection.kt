@@ -47,8 +47,9 @@ import io.github.qq3.shared.ui.theme.QQ3Type
  * 分组依据仍是**作用对象**而非操作频率：车锁 2 个动作作用于全车门锁，
  * 车窗 3 个动作作用于四门车窗，靠左侧标签区分，不混在一排。
  *
- * 只包含 QQ3 实车验证过的动作。闪灯鸣笛、天窗、启动车辆等不可用功能
- * 一律不出现——避免造出大量禁用按钮。
+ * 只包含 QQ3 实车验证过的动作。天窗、启动车辆等不可用功能一律不出现——
+ * 避免造出大量禁用按钮。鸣笛闪灯（寻车）已于 2026-12-13 验证可用，但它
+ * **需要控制密码**，所以不走普通的二次确认路径。
  */
 @Composable
 fun ControlSection(
@@ -57,6 +58,13 @@ fun ControlSection(
     enabled: Boolean,
     onAction: (ControlAction) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * 「寻车」被点击。
+     *
+     * 寻车**需要控制密码**，所以不走 [onAction]：那条路径只有「直接发」和
+     * 「二次确认后发」两种，而寻车要先弹密码框。由 App 层接管。
+     */
+    onFindCar: () -> Unit = {},
     /**
      * 已下发、车端尚未回报的档位。
      *
@@ -95,6 +103,21 @@ fun ControlSection(
                 onClick = { trigger(ControlAction.UNLOCK) },
                 modifier = Modifier.weight(1f),
                 danger = true,
+            )
+            // 寻车挤在这一行，而不是独占一行：它只是一个一次性触发的按钮，
+            // 独占一行要吃掉约 70dp，正是控制页超出一屏的原因（2026-12-13 实测）。
+            // 和门锁同排也说得通——都是「车停在场子里」时做的事。
+            //
+            // 它需要控制密码，所以不走 trigger()（那条路只有「直接发」和
+            // 「二次确认后发」），而是交给 App 层弹密码框。
+            ControlButton(
+                icon = IconKind.Horn,
+                label = "鸣笛",
+                // 寻车没有「当前状态」，永远不高亮
+                active = false,
+                enabled = enabled && !busy,
+                onClick = onFindCar,
+                modifier = Modifier.weight(1f),
             )
         }
 

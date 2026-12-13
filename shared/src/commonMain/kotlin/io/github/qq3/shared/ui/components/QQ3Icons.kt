@@ -29,7 +29,7 @@ enum class IconKind {
     Snowflake, Wind, Hood, Plug, Tyre, Thermometer,
     Fire, Refresh, ChevronDown, ChevronUp, Car, Location,
     ChevronRight, Back, User, Settings, Gauge, Info,
-    Power,
+    Power, Horn,
 }
 
 @Composable
@@ -66,6 +66,7 @@ fun QQ3Icon(
             IconKind.Gauge -> drawGauge(this, tint, stroke)
             IconKind.Info -> drawInfo(this, tint, stroke)
             IconKind.Power -> drawPower(this, tint, stroke)
+            IconKind.Horn -> drawHorn(this, tint, stroke)
         }
     }
 }
@@ -473,5 +474,47 @@ private fun drawPower(d: DrawScope, c: Color, s: Stroke) {
         // 竖杠：从圆环缺口上方一直落到圆心（圆心 y=13.5），
         // 长度约占整幅高度的 44%，与常见电源图标比例一致。
         drawLine(c, Offset(px(12f), px(2.5f)), Offset(px(12f), px(13f)), s.width, StrokeCap.Round)
+    }
+}
+
+/**
+ * 喇叭（寻车 / 鸣笛）：左侧音箱 + 向右张开的喇叭口，右侧两道声波弧。
+ *
+ * 用一笔折线画出喇叭轮廓而不是拆成矩形加梯形：圆头粗线在拐角处自然衔接，
+ * 不会出现两个图形拼接时的接缝或粗细突变。
+ */
+private fun drawHorn(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        // 喇叭轮廓：小音箱（左）→ 上沿外扩到喇叭口 → 口部竖线 → 下沿收回音箱
+        val body = Path().apply {
+            moveTo(px(4f), px(9.5f))
+            lineTo(px(7.5f), px(9.5f))
+            lineTo(px(13f), px(5.5f))
+            lineTo(px(13f), px(18.5f))
+            lineTo(px(7.5f), px(14.5f))
+            lineTo(px(4f), px(14.5f))
+            close()
+        }
+        drawPath(body, c, style = s)
+
+        // 声波：两道同心弧，靠外的一道更短、更淡不到需要换色的程度，用长度区分层次
+        drawArc(
+            color = c,
+            startAngle = -50f,
+            sweepAngle = 100f,
+            useCenter = false,
+            topLeft = Offset(px(11.5f), px(6f)),
+            size = Size(px(10f), px(12f)),
+            style = s,
+        )
+        drawArc(
+            color = c,
+            startAngle = -42f,
+            sweepAngle = 84f,
+            useCenter = false,
+            topLeft = Offset(px(13.5f), px(3f)),
+            size = Size(px(15f), px(18f)),
+            style = s,
+        )
     }
 }

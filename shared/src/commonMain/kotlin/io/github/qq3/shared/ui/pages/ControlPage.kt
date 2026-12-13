@@ -95,6 +95,12 @@ fun ControlPage(
      * 语义是「意图」而非「事实」，见 App.kt 里 pendingWindowMode 的说明。
      */
     pendingWindowMode: WindowMode? = null,
+    /**
+     * 需要控制密码的动作被点击（寻车、充电启停）。
+     *
+     * 这类动作不走 [onAction]：要先弹密码框，由 App 层接管。
+     */
+    onCredentialAction: (ControlAction) -> Unit = {},
 ) {
     val airOn = snapshot.airOn == true
 
@@ -116,6 +122,7 @@ fun ControlPage(
             enabled = true,
             onAction = onAction,
             pendingWindowMode = pendingWindowMode,
+            onFindCar = { onCredentialAction(ControlAction.FIND_CAR) },
         )
 
         // ---- 空调 ∥ 预约充电 ----

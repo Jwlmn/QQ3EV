@@ -58,6 +58,7 @@ import io.github.qq3.shared.WindowMode
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import io.github.qq3.shared.ui.components.ControlPasswordDialog
 import io.github.qq3.shared.ui.components.HomeSkeleton
 import io.github.qq3.shared.ui.nav.NavState
 import io.github.qq3.shared.ui.nav.Route
@@ -319,9 +320,21 @@ private val controlFailureHints: Map<String, String> = mapOf(
     "11" to "车门未上锁，无法执行该操作",
 )
 
+/**
+ * 需要控制密码的动作，在密码框里展示的**后果说明**。
+ *
+ * 密码框同时就是二次确认，所以这段文字必须说清「这条指令会让车做什么」，
+ * 而不是泛泛的「确定要继续吗」。
+ */
+internal fun credentialWarning(action: ControlAction): String = when (action) {
+    ControlAction.FIND_CAR ->
+        "输入控制密码后，车辆会立即鸣笛并闪灯。" +
+            "请确认车辆所在位置适合鸣笛，且你要操作的就是这辆车。"
+    else -> "输入控制密码后，指令将下发到车辆。"
+}
+
 /** 把车控失败提示翻译得更友好；非已知码原样保留。 */
-internal fun friendlyControlFailure(code: String, reason: String): String {
-    val hint = controlFailureHints[code]
+internal fun friendlyControlFailure(code: String, reason: String): String {    val hint = controlFailureHints[code]
     return when {
         // 已知码 + 无服务端内文：用我们的固定译文
         hint != null && reason.isBlank() -> hint
@@ -1207,6 +1220,49 @@ private fun AppContent(
         }
     }
 
+    // ---- 需要控制密码的车控（寻车）----
+    //
+    // 这类动作点击后先弹密码框，而不是直接下发：服务端要用控制密码换一个
+    // 会过期的远程控制 token。每次都重新输入——不缓存 token、不保存密码。
+    //
+    // [pendingCredentialAction] 非空表示「密码框正开着，等用户为这个动作输密码」。
+    // 密码本身只存在于密码框内部，这里拿不到、也不该拿到。
+    var pendingCredentialAction by remember { mutableStateOf<ControlAction?>(null) }
+    var credentialBusy by remember { mutableStateOf(false) }
+
+    /**
+     * 密码框里点了「确认」：换 token 并下发那一条指令。
+     *
+     * [password] 用完即不可达（不存进任何状态），仓库层同样只把它用于换 token。
+     * 失败不自动重试：密码错误的反复尝试可能触发服务端频率限制。
+     */
+    fun submitWithCredential(password: String) {
+        val v = vehicle ?: return
+        val action = pendingCredentialAction ?: return
+        if (credentialBusy) return
+        credentialBusy = true
+        // 先关掉密码框：无论成败都不该让密码框带着「验证中」停在那里
+        pendingCredentialAction = null
+        scope.launch {
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    repo.submit(v.vin, action, password)
+                }
+                message = when (outcome) {
+                    is CommandOutcome.Success -> "${action.label}：执行成功"
+                    is CommandOutcome.Pending -> "${action.label}：已受理，回执超时（结果未知，请勿重复操作）"
+                    is CommandOutcome.Failed -> "${action.label}：失败 — ${friendlyControlFailure(outcome.code, outcome.reason)}"
+                    is CommandOutcome.Uncertain -> "${action.label}：结果不确定（${outcome.message}），请稍后刷新确认"
+                }
+                if (outcome is CommandOutcome.Success) reloadSnapshotQuietly()
+            } catch (e: Exception) {
+                message = "${action.label}：${friendlyError(e)}"
+            } finally {
+                credentialBusy = false
+            }
+        }
+    }
+
     // 首次进入已登录状态时自动加载。
     //
     // ⚠️ 必须放在 LaunchedEffect 里：直接写在组合体内会在失败后（loading 复位、
@@ -1263,7 +1319,7 @@ private fun AppContent(
         val started = pendingWindowSince
         while (true) {
             delay(PAGE_IDLE_RECHECK_MS)
-            if (System.currentTimeMillis() - started >= WINDOW_PENDING_TIMEOUT_MS) {
+           if (System.currentTimeMillis() - started >= WINDOW_PENDING_TIMEOUT_MS) {
                 pendingWindowMode = null
                 pendingWindowBaseMode = null
                 pendingWindowSince = 0L
@@ -1588,6 +1644,8 @@ private fun AppContent(
                             justCommandedAirOn = airCommandedOn,
                             airPendingTemperature = airPendingTemperature,
                             pendingWindowMode = pendingWindowMode,
+                            // 寻车：先弹密码框，不直接下发
+                            onCredentialAction = { pendingCredentialAction = it },
                             onTurnOnAir = { temp ->
                                 val v = vehicle ?: return@ControlPage
                                 // 立刻把「要下发的温度」压到显示层：车端执行完并回报
@@ -1747,15 +1805,25 @@ private fun AppContent(
               // 没躲状态栏；Toast 用 TopCenter 对齐就会贴到屏幕顶端，
               // 被状态栏（时间/电量那一行）盖住——2026-12-10 实测：
               // 空调下发失败的提示弹出来但用户看不见，等于没提示。
-              Toast(
-                  text = message,
-                  kind = message?.let { inferToastKind(it) } ?: ToastKind.Info,
-                  hazeState = contentState,
-                  modifier = Modifier
-                      .align(Alignment.TopCenter)
-                      .statusBarsPadding()
-                      .padding(top = QQ3Spacing.md),
-              )
+               Toast(
+                   text = message,
+                   kind = message?.let { inferToastKind(it) } ?: ToastKind.Info,
+                   hazeState = contentState,
+                   modifier = Modifier
+                       .align(Alignment.TopCenter)
+                       .statusBarsPadding()
+                       .padding(top = QQ3Spacing.md),
+               )
+               // 控制密码框：寻车 / 充电启停被点击后弹出。模态，挂在内容层之上。
+               pendingCredentialAction?.let { action ->
+                   ControlPasswordDialog(
+                       title = action.label,
+                       warning = credentialWarning(action),
+                       busy = credentialBusy,
+                       onSubmit = { submitWithCredential(it) },
+                       onDismiss = { if (!credentialBusy) pendingCredentialAction = null },
+                   )
+               }
             }
             }
         } else if (loggedIn && loading) {
