@@ -65,6 +65,20 @@ enum class ControlAction(
             else -> null
         }
 
+    /**
+     * 该动作执行成功后，车锁应当到达的状态；非车锁动作返回 null。
+     *
+     * 用途与 [windowTargetMode] 相同：下发被受理后立刻让按钮显示目标状态，
+     * 填补「指令已发、车端还没上报」的空档。真实状态仍以
+     * `VehicleSnapshot.doorLocked` 为准。
+     */
+    val doorLockTarget: Boolean?
+        get() = when (this) {
+            LOCK -> true
+            UNLOCK -> false
+            else -> null
+        }
+
     companion object {
         fun fromWire(wire: String): ControlAction? = entries.firstOrNull { it.wire == wire }
     }

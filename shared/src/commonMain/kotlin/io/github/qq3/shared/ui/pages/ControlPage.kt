@@ -96,6 +96,12 @@ fun ControlPage(
      */
     pendingWindowMode: WindowMode? = null,
     /**
+     * 车锁：已下发但车端尚未回报的意图；非空时按钮立即显示该状态并标注待上报。
+     *
+     * 语义与 [pendingWindowMode] 一致，见 App.kt 里 pendingDoorLocked 的说明。
+     */
+    pendingDoorLocked: Boolean? = null,
+    /**
      * 需要控制密码的动作被点击（寻车、充电启停）。
      *
      * 这类动作不走 [onAction]：要先弹密码框，由 App 层接管。
@@ -122,6 +128,7 @@ fun ControlPage(
             enabled = true,
             onAction = onAction,
             pendingWindowMode = pendingWindowMode,
+            pendingDoorLocked = pendingDoorLocked,
             onFindCar = { onCredentialAction(ControlAction.FIND_CAR) },
         )
 

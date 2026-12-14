@@ -706,6 +706,25 @@ private fun AppContent(
      */
     var pendingWindowBaseMode by remember { mutableStateOf<WindowMode?>(null) }
 
+    /**
+     * 车锁版 [pendingWindowMode]：已下发、车端尚未回报的上锁意图。
+     *
+     * `true` = 已下发上锁、`false` = 已下发解锁、`null` = 没有挂起的意图。
+     *
+     * 受理后立刻让按钮显示目标状态（否则要等 10 秒一轮的上报，用户看到的就是
+     * 「点了没反应」）。清除条件与车窗一致：
+     * 1. 车端回报值与意图一致 → 交还给真实状态；
+     * 2. 超过 [WINDOW_PENDING_TIMEOUT_MS] → 车辆离线或指令丢失时不能长期挂着；
+     * 3. 下发明确失败 → 由 [runAction] 的 Failed 分支清掉。
+     *
+     * 与车窗不同之处：车锁没有「四门不一致」的中间态，`doorLocked` 只有
+     * true / false / null 三种，所以不需要基准值——车端回报等于意图即算到位，
+     * 回报仍等于下发时的旧值就继续等，超时兜底。
+     */
+    var pendingDoorLocked by remember { mutableStateOf<Boolean?>(null) }
+    /** [pendingDoorLocked] 的起始时刻，用于超时回落。 */
+    var pendingDoorSince by remember { mutableStateOf(0L) }
+
     // 登录态
     // step 只区分「还没发短信」和「短信已发可登录」两态；图片验证码
     // 全程活在弹窗里，弹窗关闭即作废，不需要进状态机。
@@ -980,6 +999,21 @@ private fun AppContent(
                         airPendingTemperature = null
                     }
                     reloadSnapshotQuietly()
+                }
+                // 车锁：受理即显示目标状态，等车端上报后交还真实状态。
+                // 与车窗同一套规则：Failed 清掉（指令明确没被接受），
+                // Pending / Uncertain 保留（结果未知时不能断言「没动」）。
+                action.doorLockTarget?.let { target ->
+                    when (outcome) {
+                        is CommandOutcome.Success, is CommandOutcome.Pending, is CommandOutcome.Uncertain -> {
+                            pendingDoorLocked = target
+                            pendingDoorSince = System.currentTimeMillis()
+                        }
+                        is CommandOutcome.Failed -> {
+                            pendingDoorLocked = null
+                            pendingDoorSince = 0L
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 onDone("${action.label}：${friendlyError(e)}")
@@ -1328,6 +1362,31 @@ private fun AppContent(
         }
     }
 
+    // 车锁意图值：车端回报与意图一致时交还给真实状态。
+    // 回报仍等于旧值（与意图相反）说明车还没执行完，继续等；null（离线/字段缺失）
+    // 同样继续等，由下方超时兜底。
+    LaunchedEffect(snapshot?.doorLocked, pendingDoorLocked) {
+        val pending = pendingDoorLocked ?: return@LaunchedEffect
+        if (snapshot?.doorLocked == pending) {
+            pendingDoorLocked = null
+            pendingDoorSince = 0L
+        }
+    }
+
+    // 车锁意图值超时回落，理由同车窗。
+    LaunchedEffect(pendingDoorLocked, pendingDoorSince) {
+        if (pendingDoorLocked == null) return@LaunchedEffect
+        val started = pendingDoorSince
+        while (true) {
+            delay(PAGE_IDLE_RECHECK_MS)
+            if (System.currentTimeMillis() - started >= WINDOW_PENDING_TIMEOUT_MS) {
+                pendingDoorLocked = null
+                pendingDoorSince = 0L
+                return@LaunchedEffect
+            }
+        }
+    }
+
     // 车端上报值 → 本地「最后已知温度」。
     //
     // 为什么必须有这一步：`airTemperature` 过去只在用户点 ± 时被写，车端值
@@ -1644,6 +1703,7 @@ private fun AppContent(
                             justCommandedAirOn = airCommandedOn,
                             airPendingTemperature = airPendingTemperature,
                             pendingWindowMode = pendingWindowMode,
+                            pendingDoorLocked = pendingDoorLocked,
                             // 寻车：先弹密码框，不直接下发
                             onCredentialAction = { pendingCredentialAction = it },
                             onTurnOnAir = { temp ->
