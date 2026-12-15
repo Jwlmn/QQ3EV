@@ -1,4 +1,4 @@
-package io.github.cheryvehiclesdk
+package io.github.qq3.shared.api
 
 import org.json.JSONObject
 import java.io.File
@@ -36,7 +36,7 @@ class QQKickedSessionTest {
     }
 
     private fun client(h: Fake): CheryClient {
-        val c = CheryClient(Config.fromJson(File("src/main/assets/protocol_defaults.json").readText()), h)
+        val c = CheryClient(Config.bundled(), h)
         c.importSession(
             Session(
                 phone,

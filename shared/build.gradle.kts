@@ -31,8 +31,6 @@ kotlin {
                 // 用 repeatOnLifecycle + LocalLifecycleOwner。
                 // activity-compose 只传递引入 lifecycle-runtime，不含 compose 侧封装。
                 implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
-                // SDK 与 org.json：Android 平台自带 org.json，SDK 用 compileOnly 引用
-                implementation(project(":sdk"))
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
             }
         }
@@ -55,7 +53,6 @@ kotlin {
                 implementation("org.robolectric:robolectric:4.14.1")
                 implementation("androidx.test:core:1.6.1")
                 implementation("org.json:json:20240303")
-                implementation(project(":sdk"))
             }
         }
 

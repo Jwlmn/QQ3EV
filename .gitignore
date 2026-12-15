@@ -16,20 +16,8 @@ session.json
 # 高德开放平台密钥（Web JS key + 安全密钥，仅本机）
 secrets.properties
 
-# 验证码与临时状态
-captcha*.png
-.p0_state.json
-
 # 车图素材源（打包用裁切版在 shared/.../composeResources/drawable/）
 /Q*3*.png*
-
-# ---------- 上游 SDK 克隆（仅用于分析）----------
-repo/
-
-# ---------- Python 虚拟环境（分析用）----------
-.venv/
-__pycache__/
-*.pyc
 
 # ---------- IDE ----------
 .idea/

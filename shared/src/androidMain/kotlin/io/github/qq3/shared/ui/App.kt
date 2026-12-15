@@ -45,8 +45,8 @@ import android.content.Context
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import io.github.cheryvehiclesdk.CheryException
-import io.github.cheryvehiclesdk.QQLoginException
+import io.github.qq3.shared.api.CheryException
+import io.github.qq3.shared.api.QQLoginException
 import io.github.qq3.shared.CaptchaImage
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction

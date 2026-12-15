@@ -1,4 +1,4 @@
-package io.github.cheryvehiclesdk
+package io.github.qq3.shared.api
 
 import org.json.JSONArray
 import org.json.JSONObject

@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "chery-qq3"
 
-include(":sdk", ":shared", ":androidapp")
+include(":shared", ":androidapp")

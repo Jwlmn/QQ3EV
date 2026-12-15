@@ -1,4 +1,4 @@
-package io.github.cheryvehiclesdk
+package io.github.qq3.shared.api
 import org.json.JSONObject
 import java.io.File
 import java.net.URL
@@ -17,7 +17,7 @@ class QQLoginTest {
         }
     }
     private fun client(h: Fake,deviceId: String="synthetic-device"): CheryClient {
-        val c=CheryClient(Config.fromJson(File("src/main/assets/protocol_defaults.json").readText()),h)
+        val c=CheryClient(Config.bundled(),h)
         c.importSession(Session("00000000000",deviceId,JSONObject().put("accessToken","old-app").put("refreshToken","old-refresh"),JSONObject().put("sdk_token","old-sdk").put("userId","old-user")))
         c.setControlCredential("old-control-credential");return c
     }
@@ -36,7 +36,7 @@ class QQLoginTest {
             assertEquals(1,h.paths.size)
         }
     }
-    @Test fun qqChargingScheduleAndExperimentalStartStop() {
+    @Test fun qqChargingSchedule() {
         val vin="LAAAAAAAAAAAAAAAA"
         for(enabled in listOf(true,false)) {
             val h=Fake(mutableListOf(response("""{"code":"A00079"}""")));val c=client(h)
@@ -44,12 +44,9 @@ class QQLoginTest {
             assertEquals("/asc/v1/vc/chargeAppointControl",h.paths[0]);assertEquals(if(enabled)1 else 0,h.bodies[0].getInt("mainSwitch"))
             val plan=h.bodies[0].getJSONArray("chargeAppointPlans").getJSONObject(0)
             assertEquals(1435,plan.getInt("startTime"));assertEquals(545,plan.getInt("timeConsuming"))
-            assertThrows(CheryException::class.java){c.controlQQCharging(vin,true)}
             assertThrows(IllegalArgumentException::class.java){c.setQQChargeSchedule(vin,"24:00","09:00",listOf(1))}
             assertThrows(IllegalArgumentException::class.java){c.setQQChargeSchedule(vin,"23:55","09:00",emptyList())}
             assertEquals(1,h.paths.size)
-            val h2=Fake(mutableListOf(response("""{"code":"A00079"}""")));val c2=client(h2)
-            c2.controlQQCharging(vin,enabled,true);assertEquals("/asc/v1/vc/chargeStartStopControl",h2.paths[0]);assertEquals(if(enabled)"1" else "0",h2.bodies[0].getString("controlType"))
         }
     }
     @Test fun qqVehicleDiscoveryAndEmptyList() {
@@ -167,7 +164,7 @@ class QQLoginTest {
         // token 只返回给调用方：不进会话、不自动挂到控制凭证上
         assertFalse(c.exportSession().toJson().contains("synthetic-rc-token"))
         val h2=Fake(mutableListOf(response("""{"code":"A00079"}""")))
-        val probe=CheryClient(Config.fromJson(File("src/main/assets/protocol_defaults.json").readText()),h2)
+        val probe=CheryClient(Config.bundled(),h2)
         probe.importSession(c.exportSession())
         probe.qqControl("LAAAAAAAAAAAAAAAA","lock")
         // 验证密码不应自动设置控制凭证

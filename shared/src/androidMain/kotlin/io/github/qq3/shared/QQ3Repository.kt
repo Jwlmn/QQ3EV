@@ -1,12 +1,12 @@
 package io.github.qq3.shared
 
-import io.github.cheryvehiclesdk.CheryClient
-import io.github.cheryvehiclesdk.CheryException
-import io.github.cheryvehiclesdk.CommandResult
-import io.github.cheryvehiclesdk.CommandTicket
-import io.github.cheryvehiclesdk.Config
-import io.github.cheryvehiclesdk.NtspPasswordReject
-import io.github.cheryvehiclesdk.Session
+import io.github.qq3.shared.api.CheryClient
+import io.github.qq3.shared.api.CheryException
+import io.github.qq3.shared.api.CommandResult
+import io.github.qq3.shared.api.CommandTicket
+import io.github.qq3.shared.api.Config
+import io.github.qq3.shared.api.NtspPasswordReject
+import io.github.qq3.shared.api.Session
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -39,14 +39,13 @@ interface SessionStore {
  */
 class QQ3Repository(
     private val store: SessionStore,
-    config: Config = Config.bundled(),
     /**
      * 行程本地库。为 null 时退化为纯在线模式（不缓存、不落盘）——
      * 这样测试与「用户不想留痕」的场景都能显式关掉。
      */
     val tripStore: TripStore? = null,
 ) {
-    private val client = CheryClient(config)
+    private val client = CheryClient(Config.bundled())
 
     /**
      * 各 VIN 上次云端同步完成的时刻（毫秒）。
@@ -730,9 +729,6 @@ class QQ3Repository(
             else -> value
         }
     }
-
-    /** 查询既有票据的最终回执；不会重发命令。 */
-    fun queryResult(ticket: CommandTicket): CommandOutcome = resolve(ticket, 0)
 
     private fun resolve(ticket: CommandTicket, waitMillis: Long): CommandOutcome {
         val result: CommandResult = try {

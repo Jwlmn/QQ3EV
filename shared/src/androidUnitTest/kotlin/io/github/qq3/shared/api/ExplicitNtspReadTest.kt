@@ -1,4 +1,4 @@
-package io.github.cheryvehiclesdk
+package io.github.qq3.shared.api
 import java.io.File
 import java.net.URL
 import org.json.JSONObject
@@ -15,7 +15,7 @@ class ExplicitNtspReadTest {
         }
     }
     private fun client(h: HTTPTransport): CheryClient {
-        val c=CheryClient(Config.fromJson(File("src/main/assets/protocol_defaults.json").readText()),h)
+        val c=CheryClient(Config.bundled(),h)
         c.importSession(Session("00000000000",app=JSONObject().put("accessToken","fixture-app"),sdk=JSONObject().put("sdk_token","fixture-sdk").put("userId","fixture-user")))
         return c
     }
