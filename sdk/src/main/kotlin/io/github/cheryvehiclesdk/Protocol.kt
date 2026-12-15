@@ -21,24 +21,21 @@ class Config(val values: JSONObject) {
             fun read(name: String): String = Config::class.java.getResourceAsStream("/$name")
                 ?.bufferedReader()?.use { it.readText() }
                 ?: throw CheryException("config", name)
-            return Config(
-                JSONObject(read("protocol_defaults.json"))
-                    .put("stsp", JSONObject(read("stsp_defaults.json")))
-            )
+            return Config(JSONObject(read("protocol_defaults.json")))
         }
         fun fromJson(text: String): Config = Config(JSONObject(text))
     }
 }
 /** Contains credentials. Never log or store without platform secure storage. */
 class Session(var phone: String = "", var deviceId: String = UUID.randomUUID().toString(), var app: JSONObject = JSONObject(), var sdk: JSONObject = JSONObject()) {
-    fun toJson(): String = JSONObject().put("version",1).put("phone",phone).put("device_id",deviceId).put("app",filtered(app,listOf("accessToken","refreshToken","expireAt","refreshExpireAt"))).put("sdk",filtered(sdk,listOf("sdk_token","sdk_token_expire","sdk_refresh_token","sdk_refresh_token_expire","userId","dtspUserId","stspUserId","appSecret"))).toString()
+    fun toJson(): String = JSONObject().put("version",1).put("phone",phone).put("device_id",deviceId).put("app",filtered(app,listOf("accessToken","refreshToken","expireAt","refreshExpireAt"))).put("sdk",filtered(sdk,listOf("sdk_token","sdk_token_expire","userId"))).toString()
     private fun filtered(value: JSONObject,fields: List<String>): JSONObject { val out=JSONObject(); fields.forEach { if(value.has(it) && !value.isNull(it)) out.put(it,value.get(it)) }; return out }
     override fun toString(): String = "Session(<redacted>)"
     companion object {
         fun fromJson(text: String): Session { val v=JSONObject(text); return Session(v.optString("phone"),v.optString("device_id",UUID.randomUUID().toString()),v.optJSONObject("app") ?: JSONObject(),v.optJSONObject("sdk") ?: JSONObject()) }
     }
 }
-data class CommandTicket(val vin: String, val seq: String, val action: String, val accepted: Boolean = true, val platform: Int = 0)
+data class CommandTicket(val vin: String, val seq: String, val action: String, val accepted: Boolean = true)
 data class CommandResult(val status: String, val result: String = "", val reasons: JSONArray = JSONArray(), val message: String = "", val resultTime: String = "") {
     val resultCode: String get() = result
     companion object {

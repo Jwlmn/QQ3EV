@@ -46,9 +46,4 @@ class ExplicitNtspReadTest {
         val h=ReadHTTP("""{"code":"DENIED","message":"fixture denial"}""")
         val e=assertThrows(CheryException::class.java){client(h).readNtspState(vin)};assertEquals("business",e.kind);assertEquals("DENIED",e.code);assertEquals(1,h.calls.size)
     }
-    @Test fun originalStateStillUsesListAndPlatformGuard() {
-        val h=ReadHTTP("""{"status":200,"data":[{"vin":"$vin","platform":2}]}""")
-        val e=assertThrows(CheryException::class.java){client(h).state(vin)};assertEquals("unsupported",e.kind)
-        assertEquals(listOf("/web/chery/car-service/v2/car-manage/list"),h.calls)
-    }
 }

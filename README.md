@@ -215,7 +215,8 @@ Material 自带文字（`AlertDialog` 标题、`TextButton`、输入框标签）
 **Kotlin Multiplatform**，业务逻辑与 UI 分层组织：
 
 ```
-sdk/          纯 JVM 化的 chery-cloud-sdk（无 Android 依赖）
+sdk/          QQ3 EV 专用客户端（纯 JVM，仅保留 QQ 登录、NTSP 车况/控制/回执；
+              非 QQ3 的平台与接口已移除，需要新功能时查阅上游 chery-cloud-sdk）
 shared/       KMP 共享层
   commonMain/   平台无关：车况模型、控制动作、UI 组件
   androidMain/  Android 实现：仓库层、主界面、SQLite 本地库
@@ -339,10 +340,10 @@ Uncertain  网络中断/5xx，结果不确定
 ## 测试
 
 ```bash
-./gw --offline :sdk:test :shared:testDebugUnitTest   # 414 项测试
+./gw --offline :sdk:test :shared:testDebugUnitTest   # 362 项测试
 ```
 
-- `sdk`：89 项（上游合成向量，覆盖加密/签名/回执/边界；含 NTSP 控制密码
+- `sdk`：37 项（QQ3 路径的合成向量，覆盖加密/签名/回执/边界；含 NTSP 控制密码
   换 token 的 5 项——用随机生成的合成 RSA 密钥对离线验证 PIN 确被公钥加密、
   token 不进会话）
 - `shared`：325 项（车况解析、验证码渲染、行程存储与分页、服务端数据解析、
