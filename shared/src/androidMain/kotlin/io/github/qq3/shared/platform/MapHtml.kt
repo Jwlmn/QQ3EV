@@ -125,23 +125,87 @@ internal val TRIP_MAP_HTML_HEAD = """
     document.getElementById("loading").innerText = "地图加载失败：" + (e && e.message || e);
   });
 
-  // ---- 轨迹点标注（抽稀） ----
+  // ---- 轨迹点标注（按缩放级别自适应） ----
   //
   // 实测轨迹密度：259 点 / 38.0 km，相邻点间距中位 159 m（最小 15 m）。
-  // 详情页地图卡片 320dp 高、横跨 38 km 时约 42 m/px，点间距只有 ~3.8 px，
-  // 全量画 259 个点会连成一条粗线、反而看不清"点"。
-  // 因此按缩放级别抽稀：低缩放只标每 N 个点，放大后逐步露出全部。
-  // 阈值是按"屏幕上相邻点至少隔开 ~24 px"反推的，见 dotStepForZoom。
+  // 低缩放时全量画点会连成一条粗线；固定按序号跳着取（每 N 个点取一个）
+  // 又会跳过拐弯点，导致弯道处的点看起来"缺了一截"。
+  //
+  // 现在改为几何抽样：
+  // 1. 起点、终点始终保留；
+  // 2. 航向变化明显的拐弯点优先保留（累计转角达到阈值即保留）；
+  // 3. 普通点按"屏幕上至少隔开 ~16 px"控制密度——缩放越大，
+  //    每像素对应的米数越小，自然露出更多点，直到全部显示。
+  // 阈值见 DOT_GAP_PX / turnThresholdForZoom。
   var trackPath = null;
   var dots = [];
   var lastDotZoom = null;
 
-  function dotStepForZoom(zoom) {
-    if (zoom >= 17) return 1;   // 已能看清每一个点
-    if (zoom >= 15) return 3;
-    if (zoom >= 13) return 8;
-    if (zoom >= 11) return 16;
-    return 32;
+  // 屏幕上相邻普通点至少间隔的像素数（与缩放级别无关；
+  // 换成米后随 zoom 变化，因此低缩放点少、高缩放点多）。
+  var DOT_GAP_PX = 16;
+
+  // 保留拐弯点的累计转角阈值：低缩放更严格，放大后逐步放宽。
+  function turnThresholdForZoom(zoom) {
+    if (zoom >= 16) return 15;
+    if (zoom >= 13) return 25;
+    return 35;
+  }
+
+  // 两点间近似距离（米）。轨迹范围小，等距圆柱投影足够。
+  function distanceMeters(a, b) {
+    var lat = (a[1] + b[1]) * 0.5 * Math.PI / 180;
+    var dx = (b[0] - a[0]) * Math.cos(lat) * 111320;
+    var dy = (b[1] - a[1]) * 110540;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  // 在 b 点处的转角（度）：向量 a->b 与 b->c 的夹角。
+  function turnAngleDeg(a, b, c) {
+    var cosLat = Math.cos(b[1] * Math.PI / 180);
+    var v1x = (b[0] - a[0]) * cosLat;
+    var v1y = b[1] - a[1];
+    var v2x = (c[0] - b[0]) * cosLat;
+    var v2y = c[1] - b[1];
+    var n1 = Math.sqrt(v1x * v1x + v1y * v1y);
+    var n2 = Math.sqrt(v2x * v2x + v2y * v2y);
+    if (n1 === 0 || n2 === 0) return 0;
+    var dot = (v1x * v2x + v1y * v2y) / (n1 * n2);
+    dot = Math.max(-1, Math.min(1, dot));
+    return Math.acos(dot) * 180 / Math.PI;
+  }
+
+  // 按当前缩放级别挑选要显示的轨迹点下标。
+  function dotIndicesForZoom(zoom) {
+    var n = trackPath.length;
+    if (n <= 2) return n === 2 ? [0, 1] : [0];
+    // 放大到能逐点分辨后直接全量显示。
+    if (zoom >= 17) {
+      var all = [];
+      for (var j = 0; j < n; j++) all.push(j);
+      return all;
+    }
+    var midLat = trackPath[Math.floor(n / 2)][1];
+    // 256px 瓦片下 zoom 级每像素对应的米数。
+    var metersPerPx = 156543.03392 * Math.cos(midLat * Math.PI / 180) / Math.pow(2, zoom);
+    var minGap = DOT_GAP_PX * metersPerPx;
+    var turnDeg = turnThresholdForZoom(zoom);
+    var indices = [0];
+    var lastKept = 0;
+    for (var i = 1; i < n - 1; i++) {
+      var keep = distanceMeters(trackPath[lastKept], trackPath[i]) >= minGap;
+      // 拐弯点：即使离上一个已选点较近也保留，避免弯道被"拉直"。
+      if (!keep && turnAngleDeg(trackPath[i - 1], trackPath[i], trackPath[i + 1]) >= turnDeg) {
+        keep = true;
+      }
+      if (keep) {
+        indices.push(i);
+        lastKept = i;
+      }
+    }
+    var last = n - 1;
+    if (indices[indices.length - 1] !== last) indices.push(last);
+    return indices;
   }
 
   function clearDots() {
@@ -152,26 +216,11 @@ internal val TRIP_MAP_HTML_HEAD = """
   function refreshDots() {
     if (!map || !trackPath) return;
     clearDots();
-    var step = dotStepForZoom(map.getZoom());
+    var indices = dotIndicesForZoom(map.getZoom());
     var list = [];
-    for (var i = 0; i < trackPath.length; i += step) {
+    for (var k = 0; k < indices.length; k++) {
       list.push(new AMap.CircleMarker({
-        center: trackPath[i],
-        radius: 3,
-        fillColor: "#FFFFFF",
-        fillOpacity: 1,
-        strokeColor: "#3366FF",
-        strokeWeight: 2,
-        bubble: true,
-        zIndex: 120,
-      }));
-    }
-    // 末点单独补一枚：按 step 跳着取时经常取不到终点，
-    // 而不带点位信息的"最后一个点"恰好是用户最关心的位置。
-    var last = trackPath.length - 1;
-    if (last >= 0 && last % step !== 0) {
-      list.push(new AMap.CircleMarker({
-        center: trackPath[last],
+        center: trackPath[indices[k]],
         radius: 3,
         fillColor: "#FFFFFF",
         fillOpacity: 1,
