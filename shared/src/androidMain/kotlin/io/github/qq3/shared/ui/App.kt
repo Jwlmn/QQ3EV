@@ -129,7 +129,7 @@ private const val AIR_DEBOUNCE_MS = 600L
 private const val LOAD_MORE_MIN_MS = 500L
 
 /**
- * 行驶记录的展示顺序：日期倒序，同一天内开始时刻倒序。
+ * 行程记录的展示顺序：日期倒序，同一天内开始时刻倒序。
  *
  * 与 [TripStore.loadTripsPage] 的 SQL 排序（`day DESC, start_time DESC`）一致。
  * 两处必须同序，否则「云端合并后重排」与「分页取回」会得到不同顺序，
@@ -492,7 +492,7 @@ private fun AppContent(
      * 避免用户照着捏造的默认值保存、把车端设置覆盖掉。
      */
     var chargeDraft by remember { mutableStateOf<ChargeSchedule?>(null) }
-    // 行驶记录
+    // 行程记录
     var tripSettings by remember { mutableStateOf<TripSettings?>(null) }
     var trips by remember { mutableStateOf<List<TripEntry>>(emptyList()) }
     /** 行程 id → 地名。key 形如 "1182952456675524608:start" / ":end" */
@@ -1137,7 +1137,7 @@ private fun AppContent(
     }
 
     /**
-     * 进入行驶记录页时的首屏加载。
+     * 进入行程记录页时的首屏加载。
      *
      * ## 为什么改成两段式
      *

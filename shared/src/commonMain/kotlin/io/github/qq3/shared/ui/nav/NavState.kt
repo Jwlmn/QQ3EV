@@ -5,7 +5,7 @@ import io.github.qq3.shared.ui.components.IconKind
 /**
  * 底部导航的 Tab。
  *
- * 「爱车」是概览与入口，「控制」是操作，「行程」是行驶记录，「我的」是账号与设置。
+ * 「爱车」是概览与入口，「控制」是操作，「行程」是行程记录，「我的」是账号与设置。
  *
  * 没有独立的「状态」Tab（2026-12-12 删除）：开关状态、驻车与累计里程已并入
  * 爱车页，单独一页只是重复同一份快照。
@@ -20,7 +20,7 @@ enum class Tab(
     /** 6 个控制动作 + 空调 + 电量与预约充电（全部内联） */
     CONTROL("控制", IconKind.Lock),
 
-    /** 行驶记录：行程列表 + 单次轨迹（三级页） */
+    /** 行程记录：行程列表 + 单次轨迹（三级页） */
     TRIP("行程", IconKind.Location),
 
     PROFILE("我的", IconKind.User),
@@ -36,11 +36,11 @@ sealed interface Route {
     data object Control : Route
     data object Profile : Route
 
-    /** 行驶记录列表（Tab 根页面，见 [Tab.TRIP]） */
+    /** 行程记录列表（Tab 根页面，见 [Tab.TRIP]） */
     data object Trip : Route
 
     /**
-     * 单次行程轨迹（三级页，从行驶记录列表点击进入）。
+     * 单次行程轨迹（三级页，从行程记录列表点击进入）。
      *
      * [id] 是服务端行程 id；用它定位要展示的那一段。
      * 返回时回到 [Trip] 列表页（见 NavState.back 的两级回退）。
@@ -92,7 +92,7 @@ data class NavState(
     /**
      * 返回。
      *
-     * 只有「行程详情」有真正的上级页面（行驶记录列表），单独处理；
+     * 只有「行程详情」有真正的上级页面（行程记录列表），单独处理；
      * 其余二级页一律回当前 Tab 的根页面。
      */
     fun back(): NavState = copy(

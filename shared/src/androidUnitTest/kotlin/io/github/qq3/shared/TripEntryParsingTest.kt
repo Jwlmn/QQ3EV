@@ -9,7 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 行驶记录列表项解析回归测试。
+ * 行程记录列表项解析回归测试。
  *
  * 回归背景（真机实测 2026-12-09）：
  * - `/asd/v1/vehicle/drive/record/day` 的参数名是 **`day`**，传 `date` 会报 A13105。

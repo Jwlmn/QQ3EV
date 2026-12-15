@@ -250,7 +250,7 @@ class QQ3Repository(
         return outcome
     }
 
-    // ---------------- 行驶记录 ----------------
+    // ---------------- 行程记录 ----------------
 
     /** 行程记录开关状态（只读）。 */
     fun readTripSettings(vin: String): TripSettings {

@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         val amapSecurity = getString(
             resources.getIdentifier("amap_web_security_js_code_injected", "string", packageName),
         )
-        // 「Web 服务」类型 key：行驶记录起终点地名反查（与 JS key 类型不同，不可互换）
+        // 「Web 服务」类型 key：行程记录起终点地名反查（与 JS key 类型不同，不可互换）
         val amapRest = getString(
             resources.getIdentifier("amap_rest_key_injected", "string", packageName),
         )

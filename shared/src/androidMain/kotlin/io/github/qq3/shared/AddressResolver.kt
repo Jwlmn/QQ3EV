@@ -6,7 +6,7 @@ import java.net.URI
 import java.net.URLEncoder
 
 /**
- * 坐标 → 地名（反向地理编码），用于行驶记录的「起始地 → 结束地」。
+ * 坐标 → 地名（反向地理编码），用于行程记录的「起始地 → 结束地」。
  *
  * 为什么必须做这一步：车厂服务端只给 `startPlace`/`endPlace` 的 `"lon,lat"`，
  * 六端 SDK 都没有地址字段（见 repo/docs/trip-records.md），地名只能客户端反查。

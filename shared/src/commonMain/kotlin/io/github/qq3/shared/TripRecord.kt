@@ -11,9 +11,9 @@ package io.github.qq3.shared
  * 两个接口同名字段含义相反，解析时必须分开处理。
  */
 data class TripSummary(
-    /** 行驶时长（分钟） */
+    /** 行程时长（分钟） */
     val durationMinutes: Int?,
-    /** 行驶距离（km） */
+    /** 行程距离（km） */
     val distanceKm: Double?,
 ) {
     companion object {
@@ -128,7 +128,7 @@ data class TripSettings(
 }
 
 /**
- * 单次行程条目（行驶记录列表的一项）。
+ * 单次行程条目（行程记录列表的一项）。
  *
  * 来源：`/asd/v1/vehicle/drive/record/day`（参数名 `day`，形如 "2026-12-09"）。
  * 实测一天最多两段（早晚通勤），每段自带起终点坐标与起止时刻。

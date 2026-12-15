@@ -54,7 +54,7 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
- * 行驶记录列表页。
+ * 行程记录列表页。
  *
  * 每项展示：日期 + 起止时刻 + 「起始地 → 结束地」+ 距离/时长，点击进入轨迹页。
  *
@@ -194,7 +194,7 @@ fun TripPage(
     ) {
         item(key = "topbar") {
             PageTopBar(
-                title = "行驶记录",
+                title = "行程记录",
                 subtitle = when {
                     syncing -> "正在同步…"
                     settings?.enabled == true -> "记录已开启"
@@ -231,7 +231,7 @@ fun TripPage(
         }
 
         // 不再加「行程记录」二级标题：本页只有记录列表这一个内容块，
-        // 顶栏标题「行驶记录」已说明页面身份，日期分组本身又承担了分组作用，
+        // 顶栏标题「行程记录」已说明页面身份，日期分组本身又承担了分组作用，
         // 再挂一行标题纯属重复，还多占 26dp。
         if (trips.isEmpty() && !loading) {
             item(key = "empty") {

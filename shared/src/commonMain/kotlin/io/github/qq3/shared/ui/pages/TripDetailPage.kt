@@ -41,7 +41,7 @@ private fun trackJsonOf(track: TripTrack): String = track.points.joinToString(
 ) { p -> """{"lon":${p.lon},"lat":${p.lat}}""" }
 
 /**
- * 单次行程的轨迹详情页（从行驶记录列表点击进入）。
+ * 单次行程的轨迹详情页（从行程记录列表点击进入）。
  *
  * 展示：起止时刻 + 起终点地名 + 距离/时长 + 轨迹地图。
  * 地图由平台 actual（TripTrackMap）内嵌 WebView 渲染高德 JS API。
@@ -110,12 +110,12 @@ fun TripDetailPage(
                 Row(Modifier.fillMaxWidth()) {
                     Metric(
                         value = formatDistance(trip.mileageKm),
-                        label = "行驶距离",
+                        label = "行程距离",
                         modifier = Modifier.weight(1f),
                     )
                     Metric(
                         value = formatDuration(trip.durationMinutes),
-                        label = "行驶时长",
+                        label = "行程时长",
                         modifier = Modifier.weight(1f),
                     )
                     Metric(
@@ -132,7 +132,7 @@ fun TripDetailPage(
         // 地图上的拖动/双指缩放因此完全归高德，页面不再分走手势。
         if (trip.hasTrack && amapKey.isNotBlank()) {
             SectionCard(
-                title = "行驶轨迹",
+                title = "行程轨迹",
                 modifier = Modifier.weight(1f),
                 bleedContent = true,
             ) {
