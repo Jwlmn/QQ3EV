@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,7 @@ import io.github.qq3.shared.ui.components.SectionCard
 import io.github.qq3.shared.ui.components.SwitchStateRow
 import io.github.qq3.shared.ui.components.TitleTone
 import io.github.qq3.shared.ui.components.glassCardSurface
+import io.github.qq3.shared.ui.components.hairlineBorder
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -50,7 +53,8 @@ import org.jetbrains.compose.resources.imageResource
 /**
  * 爱车（首页）：纯展示，**不滚动，一屏放完**。
  *
- * 不承载任何操作入口——所有功能通过底部导航直达。
+ * 唯一操作入口是地图右上角的「导航到车」图标：点击调起系统地图选择器，
+ * 其余功能仍通过底部导航直达。
  *
  * ## 一屏约束（2026-12-11 用户硬性要求）
  *
@@ -96,6 +100,7 @@ fun HomePage(
     amapKey: String,
     amapSecurityJsCode: String,
     onRefresh: () -> Unit,
+    onNavigateToCar: () -> Unit,
 ) {
     // 快照坐标缺失（定位关闭/无效哨兵）或未配置高德 key 时不显示地图。
     // 这种情况没有地图来吃剩余高度，由底部的 Spacer(weight(1f)) 兜底。
@@ -201,24 +206,48 @@ fun HomePage(
                     }
                 },
             ) {
-                VehicleLocationMap(
-                    amapKey = amapKey,
-                    securityJsCode = amapSecurityJsCode,
-                    pointJson = pointJson!!,
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                    fallback = {
-                        Box(
-                            Modifier.fillMaxWidth().fillMaxHeight(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                "地图加载中…",
-                                fontSize = QQ3Type.Label,
-                                color = QQ3Colors.InkSecondary,
-                            )
-                        }
-                    },
-                )
+                // 地图撑满卡片内容区，导航图标浮在地图右上角（「距我 X」正下方）。
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    VehicleLocationMap(
+                        amapKey = amapKey,
+                        securityJsCode = amapSecurityJsCode,
+                        pointJson = pointJson!!,
+                        modifier = Modifier.fillMaxSize(),
+                        fallback = {
+                            Box(
+                                Modifier.fillMaxWidth().fillMaxHeight(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "地图加载中…",
+                                    fontSize = QQ3Type.Label,
+                                    color = QQ3Colors.InkSecondary,
+                                )
+                            }
+                        },
+                    )
+                    // 纯图标、无文字：36dp 圆角方块 + 白底 + 发丝描边，
+                    // 与顶栏刷新按钮同一套尺寸语言；浮在地图上必须有实底，
+                    // 否则地图瓦片颜色会让图标时隐时现。
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(QQ3Spacing.sm)
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(QQ3Shapes.Small))
+                            .background(QQ3Colors.Surface)
+                            .hairlineBorder(RoundedCornerShape(QQ3Shapes.Small))
+                            .semantics { contentDescription = "导航到车" }
+                            .clickable(onClickLabel = "导航到车", onClick = onNavigateToCar),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        QQ3Icon(
+                            IconKind.Navigate,
+                            QQ3Colors.Accent,
+                            size = 18.dp,
+                        )
+                    }
+                }
             }
         } else {
             Spacer(Modifier.weight(1f))

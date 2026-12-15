@@ -41,7 +41,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -422,6 +425,31 @@ private fun isNetworkAvailable(context: Context): Boolean {
 }
 
 /**
+ * 调起系统地图选择器导航到车。
+ *
+ * 坐标是车况自带的 **GCJ02**（见 [io.github.qq3.shared.GeoCoord]），
+ * 国内地图 App 的 `geo:` 均按 GCJ02 解析，不需要再转换。
+ *
+ * 用 `geo:纬度,经度?q=纬度,经度`：`q` 让地图以该点作为目的地搜索/标注，
+ * 不带 `q` 时部分地图只把坐标当作地图中心而不进入导航。
+ * 直接 `startActivity` + 捕获 [ActivityNotFoundException]，不做
+ * `resolveActivity` 预判：Android 11+ 包可见性下预判需要额外的 `<queries>`，
+ * 而隐式启动本身不需要。
+ */
+private fun openMapChooser(context: Context, lat: Double, lon: Double): Boolean {
+    if (!lat.isFinite() || !lon.isFinite()) return false
+    val coords = "$lat,$lon"
+    val geo = Uri.parse("geo:$coords?q=$coords")
+    val chooser = Intent.createChooser(Intent(Intent.ACTION_VIEW, geo), "选择地图")
+    return try {
+        context.startActivity(chooser)
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    }
+}
+
+/**
  * 应用根组合。
  *
  * 二级页顶栏不显示返回按钮：用系统边缘内滑手势返回，显式按钮多余且占空间。
@@ -448,6 +476,7 @@ private fun AppContent(
     amapRestKey: String,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
     var vehicle by remember { mutableStateOf<Vehicle?>(null) }
@@ -1662,6 +1691,15 @@ private fun AppContent(
                             amapKey = amapKey,
                             amapSecurityJsCode = amapSecurityJsCode,
                             onRefresh = { refresh() },
+                            onNavigateToCar = {
+                                val lon = snapshot?.longitude
+                                val lat = snapshot?.latitude
+                                if (lon != null && lat != null) {
+                                    if (!openMapChooser(context, lat, lon)) {
+                                        message = "无法打开地图应用"
+                                    }
+                                }
+                            },
                         )
 
                         Route.Control -> ControlPage(

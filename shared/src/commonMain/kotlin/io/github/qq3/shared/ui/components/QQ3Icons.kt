@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -29,7 +30,7 @@ enum class IconKind {
     Snowflake, Wind, Hood, Plug, Tyre, Thermometer,
     Fire, Refresh, ChevronDown, ChevronUp, Car, Location,
     ChevronRight, Back, User, Settings, Gauge, Info,
-    Power, Horn,
+    Power, Horn, Navigate,
 }
 
 @Composable
@@ -67,6 +68,7 @@ fun QQ3Icon(
             IconKind.Info -> drawInfo(this, tint, stroke)
             IconKind.Power -> drawPower(this, tint, stroke)
             IconKind.Horn -> drawHorn(this, tint, stroke)
+            IconKind.Navigate -> drawNavigate(this, tint, stroke)
         }
     }
 }
@@ -516,5 +518,24 @@ private fun drawHorn(d: DrawScope, c: Color, s: Stroke) {
             size = Size(px(15f), px(18f)),
             style = s,
         )
+    }
+}
+
+/**
+ * 导航：指向右上方的箭头（纸飞机 / 导航指针）。
+ *
+ * 与其它图标同一套圆头粗线，但拐角用 [StrokeJoin.Round]：箭头的三个尖角
+ * 如果按默认尖角拼接，粗线会在顶点处挤出小毛刺；圆角更贴合本项目的圆润风格。
+ */
+private fun drawNavigate(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val p = Path().apply {
+            moveTo(px(3f), px(11f))
+            lineTo(px(21f), px(3f))
+            lineTo(px(13f), px(21f))
+            lineTo(px(11f), px(13f))
+            close()
+        }
+        drawPath(p, c, style = Stroke(width = s.width, cap = s.cap, join = StrokeJoin.Round))
     }
 }
