@@ -18,9 +18,15 @@ class AirParamsTest {
 
     @Test
     fun temperatureRangeCoversComfortZone() {
-        // 常见车型空调区间
-        assertEquals(16, QQ3Repository.MIN_TEMP)
-        assertEquals(30, QQ3Repository.MAX_TEMP)
+        // 车机面板 LO / HI 对应 15 / 31（2026-12-17 实车回读确认）
+        assertEquals(15, QQ3Repository.MIN_TEMP)
+        assertEquals(31, QQ3Repository.MAX_TEMP)
+        assertEquals(15, AirTemperature.LO)
+        assertEquals(31, AirTemperature.HI)
+        // 端点显示与车机面板一致的 LO / HI，中间仍显示数字
+        assertEquals("LO", AirTemperature.label(QQ3Repository.MIN_TEMP))
+        assertEquals("HI", AirTemperature.label(QQ3Repository.MAX_TEMP))
+        assertEquals("24", AirTemperature.label(24))
         // 默认值应落在区间内
         val default = 24
         assertTrue(default in QQ3Repository.MIN_TEMP..QQ3Repository.MAX_TEMP)
@@ -31,16 +37,18 @@ class AirParamsTest {
         fun clampTemp(v: Int) = v.coerceIn(QQ3Repository.MIN_TEMP, QQ3Repository.MAX_TEMP)
 
         // 越界向下
-        assertEquals(16, clampTemp(10))
-        assertEquals(16, clampTemp(0))
-        assertEquals(16, clampTemp(-5))
+        assertEquals(15, clampTemp(10))
+        assertEquals(15, clampTemp(0))
+        assertEquals(15, clampTemp(-5))
         // 越界向上
-        assertEquals(30, clampTemp(35))
-        assertEquals(30, clampTemp(99))
+        assertEquals(31, clampTemp(35))
+        assertEquals(31, clampTemp(99))
         // 区间内保持
         assertEquals(24, clampTemp(24))
+        assertEquals(15, clampTemp(15))
         assertEquals(16, clampTemp(16))
         assertEquals(30, clampTemp(30))
+        assertEquals(31, clampTemp(31))
     }
 
     @Test

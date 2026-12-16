@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.ChargeSchedule
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.VehicleSnapshot
@@ -27,8 +28,8 @@ import io.github.qq3.shared.ui.components.PageTitle
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
-/** 温度可选范围。协议未定义，与仓库层本地钳制保持一致。 */
-private val TEMP_RANGE = 16..30
+/** 温度可选范围（15=LO、31=HI），与仓库层本地钳制保持一致。 */
+private val TEMP_RANGE = AirTemperature.LO..AirTemperature.HI
 
 /**
  * 远程控制页：车身控制 / （空调 + 预约充电）/ 电量，三块全部内联。

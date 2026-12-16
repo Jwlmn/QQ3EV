@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -34,15 +35,10 @@ import io.github.qq3.shared.ui.theme.QQ3Type
  * - **数字本身不可输入**，只能点两侧加减。协议对温度只定义了「字符串」，
  *   没有登记合法取值范围与非法值行为；让用户手打「LO」「abc」「99」
  *   再在本地纠正，是把一个无法验证的输入面直接暴露给车端。
- * - 区间取 16–30℃，与 [io.github.qq3.shared.QQ3Repository] 的本地钳制一致。
+ * - 区间取 15–31℃，与 [io.github.qq3.shared.QQ3Repository] 的本地钳制一致；
+ *   两端对应车机面板的 `LO` / `HI`（2026-12-17 实车回读确认 15/31）。
  * - 到达上下限时对应按钮变灰，而不是继续点击后静默无反应——
  *   用户要能看出「已经到头了」，而不是以为点击没生效。
- *
- * ⚠️ 已知待办：实车空调面板在 16℃ 以下/30℃ 以上还有 LO / HI 两个档位。
- * 协议 `air` 端点上存在 `rapidCold` / `rapidHeat` 两个字符串字段，
- * 但**取值编码与「是否为 LO/HI 的云端表达」均未验证**（无 enum、
- * 无 observed_values、live_verified=false），因此这里先不接入。
- * 等实车取样确认编码后，在 [onLo]/[onHi] 位置补上即可。
  */
 @Composable
 fun TemperatureStepper(
@@ -67,6 +63,8 @@ fun TemperatureStepper(
     val numberSize = if (compact) QQ3Type.Metric else QQ3Type.Display
     val unitSize = QQ3Type.Value
     val buttonSize = if (compact) 36.dp else 44.dp
+    val extreme = value == AirTemperature.LO || value == AirTemperature.HI
+    val label = AirTemperature.label(value)
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -86,20 +84,22 @@ fun TemperatureStepper(
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    value.toString(),
+                    label,
                     fontSize = numberSize,
                     fontWeight = FontWeight.Bold,
                     color = accent,
                 )
-                Text(
-                    "℃",
-                    fontSize = unitSize,
-                    color = accent,
-                    modifier = Modifier.padding(bottom = if (compact) 2.dp else 6.dp, start = 2.dp),
-                )
+                if (!extreme) {
+                    Text(
+                        "℃",
+                        fontSize = unitSize,
+                        color = accent,
+                        modifier = Modifier.padding(bottom = if (compact) 2.dp else 6.dp, start = 2.dp),
+                    )
+                }
             }
             // 区间小字在紧凑模式下去掉：一行已经有三处信息（模式/数字/按钮），
-            // 16–30℃ 属于「第一次用需要、之后不看」的说明，省掉这 14dp。
+            // 15–31℃ 属于「第一次用需要、之后不看」的说明，省掉这 14dp。
             if (!compact) {
                 Text(
                     "${range.first} – ${range.last}℃",

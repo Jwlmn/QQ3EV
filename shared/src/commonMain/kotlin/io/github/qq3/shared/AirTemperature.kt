@@ -29,6 +29,23 @@ object AirTemperature {
     /** 没有任何车端数据、用户也还没调过时的初值：舒适区中点。 */
     const val DEFAULT = 24
 
+    /** 车机面板的 LO 档；2026-12-17 实车回读确认为 15。 */
+    const val LO = 15
+
+    /** 车机面板的 HI 档；2026-12-17 实车回读确认为 31。 */
+    const val HI = 31
+
+    /**
+     * 温度显示文本：两端用与车机面板一致的 `LO` / `HI`，其余返回数字。
+     *
+     * 单位 `℃` 由调用方在非端点时自行追加。
+     */
+    fun label(temperature: Int): String = when (temperature) {
+        LO -> "LO"
+        HI -> "HI"
+        else -> temperature.toString()
+    }
+
     /**
      * 车端上报值是否应当回写成本地「最后已知温度」。
      *

@@ -628,7 +628,8 @@ class QQ3Repository(
      * 说明车端要求显式时长，此时应补回 `times` 而不是改成猜一个「足够大」的值。
      *
      * ⚠️ 温度范围协议未定义，这里做本地兜底钳制 [MIN_TEMP, MAX_TEMP]，
-     * 避免把明显越界的值发给服务端。
+     * 避免把明显越界的值发给服务端。2026-12-17 实车回读确认车机面板的
+     * LO / HI 对应 15 / 31，因此范围取 15–31。
      *
      * 注意：协议里**没有风量字段**，因此不提供风量设置。
      */
@@ -687,11 +688,11 @@ class QQ3Repository(
      * 见 TripTrackParsingTest。
      */
     companion object {
-        /** 温度下限：多数车型空调最低 16℃ */
-        const val MIN_TEMP = 16
+        /** 温度下限：对应车机面板 LO（实车回读为 15） */
+        const val MIN_TEMP = AirTemperature.LO
 
-        /** 温度上限：多数车型空调最高 30℃ */
-        const val MAX_TEMP = 30
+        /** 温度上限：对应车机面板 HI（实车回读为 31） */
+        const val MAX_TEMP = AirTemperature.HI
 
         /**
          * 空调请求里 `airType` 的固定值。
