@@ -238,6 +238,9 @@ androidapp/   Android 外壳（Compose + Keystore）
 
 > 构建请使用项目自带的 `./gw` 包装器：它会自动探测 JDK，避免
 > `Unable to locate a Java Runtime`。
+>
+> 单测依赖 Robolectric 4.14.1，需 JDK 21；JDK 27 可构建 APK，但运行 Robolectric 单测会报
+> `Unsupported class file major version`。
 
 ### 构建与运行
 
@@ -291,6 +294,14 @@ release.key.alias=qq3
 - release 的 SHA1 → 天地图控制台「发布版SHA1」
 
 包名是 `io.github.qq3.android`。如果更换 keystore 或签名，记得回天地图控制台更新对应的 SHA1。
+
+### 地图（天地图）
+
+- WebView 地图使用天地图 JavaScript API 4.0，Key 类型为「浏览器端」，配置项：`tianditu.web.key`
+- 起终点地名反查使用天地图逆地理编码 Web 服务，Key 类型为「Android平台」，配置项：`tianditu.android.key`
+- 两个 Key 都只放在本地 `secrets.properties`，不入库
+
+坐标约定：领域模型保持 GCJ02，展示到天地图/调用逆地理编码前在边界转为 WGS84。
 
 ---
 

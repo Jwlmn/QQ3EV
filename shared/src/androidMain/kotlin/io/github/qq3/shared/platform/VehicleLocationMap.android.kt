@@ -19,8 +19,7 @@ import androidx.compose.ui.viewinterop.AndroidView
  */
 @Composable
 internal fun AndroidVehicleLocationMap(
-    amapKey: String,
-    securityJsCode: String,
+    tiandituKey: String,
     pointJson: String,
     modifier: Modifier,
     fallback: @Composable () -> Unit,
@@ -40,8 +39,8 @@ internal fun AndroidVehicleLocationMap(
                         }
                     }
                     loadDataWithBaseURL(
-                        null,
-                        buildTripMapHtmlOf(amapKey, securityJsCode),
+                        "https://api.tianditu.gov.cn/",
+                        buildTripMapHtmlOf(tiandituKey),
                         "text/html",
                         "utf-8",
                         null,

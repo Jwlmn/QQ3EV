@@ -97,17 +97,18 @@ fun HomePage(
     vehicle: Vehicle,
     snapshot: VehicleSnapshot,
     loading: Boolean,
-    amapKey: String,
-    amapSecurityJsCode: String,
+    tiandituWebKey: String,
     onRefresh: () -> Unit,
     onNavigateToCar: () -> Unit,
 ) {
-    // 快照坐标缺失（定位关闭/无效哨兵）或未配置高德 key 时不显示地图。
+    // 快照坐标缺失（定位关闭/无效哨兵）或未配置天地图 key 时不显示地图。
     // 这种情况没有地图来吃剩余高度，由底部的 Spacer(weight(1f)) 兜底。
     val pointJson = if (snapshot.longitude != null && snapshot.latitude != null) {
-        """{"lon":${snapshot.longitude},"lat":${snapshot.latitude}}"""
+        // 车况坐标是 GCJ02；天地图使用 WGS84/CGCS2000，在展示边界转换。
+        val p = GeoCoord.gcj02ToWgs84(snapshot.longitude, snapshot.latitude)
+        """{"lon":${p.lon},"lat":${p.lat}}"""
     } else null
-    val showMap = pointJson != null && amapKey.isNotBlank()
+    val showMap = pointJson != null && tiandituWebKey.isNotBlank()
 
     // 手机当前位置（WGS84）：只在爱车页可见、App 在前台时取。
     // 与车算距离时在 GeoCoord 里对齐坐标系（手机转 GCJ02，车况已是 GCJ02）。
@@ -209,9 +210,8 @@ fun HomePage(
                 // 地图撑满卡片内容区，导航图标浮在地图右上角（「距我 X」正下方）。
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     VehicleLocationMap(
-                        amapKey = amapKey,
-                        securityJsCode = amapSecurityJsCode,
-                        pointJson = pointJson!!,
+                        tiandituKey = tiandituWebKey,
+                        pointJson = pointJson,
                         modifier = Modifier.fillMaxSize(),
                         fallback = {
                             Box(

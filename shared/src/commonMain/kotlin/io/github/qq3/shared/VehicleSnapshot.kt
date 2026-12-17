@@ -125,7 +125,7 @@ data class VehicleSnapshot(
     val batteryPowerKw: Double? = null,
     /** 预约充电状态，来源 `appointmentChargingStatus`；枚举含义未核实。 */
     val appointmentCharging: Boolean? = null,
-    /** 纬度（**GCJ02**，服务端原生就是，未做转换；可直接画在高德地图上） */
+    /** 纬度（**GCJ02**，服务端原生就是，未做转换；天地图展示前转 WGS84） */
     val latitude: Double? = null,
     /** 经度（**GCJ02**，同上） */
     val longitude: Double? = null,

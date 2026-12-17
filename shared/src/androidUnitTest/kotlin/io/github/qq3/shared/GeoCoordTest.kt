@@ -83,6 +83,35 @@ class GeoCoordTest {
         assertEquals(lat, gcj.lat)
     }
 
+    /** GCJ02 → WGS84 应与正向转换互为逆运算（天地图展示/反查前使用）。 */
+    @Test
+    fun gcj02ToWgs84RoundTrips() {
+        val wgsLon = 116.913185
+        val wgsLat = 38.276943
+        val gcj = GeoCoord.wgs84ToGcj02(wgsLon, wgsLat)
+        val back = GeoCoord.gcj02ToWgs84(gcj.lon, gcj.lat)
+        assertEquals(wgsLon, back.lon, 1e-7)
+        assertEquals(wgsLat, back.lat, 1e-7)
+    }
+
+    /** 车况坐标（GCJ02）转回 WGS84 后应回到车厂原始 WGS84 附近。 */
+    @Test
+    fun vehicleGcj02ToWgs84() {
+        val back = GeoCoord.gcj02ToWgs84(117.316094, 38.360814)
+        assertEquals(117.3098139725706, back.lon, 1e-7)
+        assertEquals(38.36007250606722, back.lat, 1e-7)
+    }
+
+    /** 境外坐标反向转换也不加偏。 */
+    @Test
+    fun outsideChinaGcj02ToWgs84IsUnchanged() {
+        val lon = -122.4194
+        val lat = 37.7749
+        val wgs = GeoCoord.gcj02ToWgs84(lon, lat)
+        assertEquals(lon, wgs.lon)
+        assertEquals(lat, wgs.lat)
+    }
+
     /** null 坐标安全透传，不抛异常。 */
     @Test
     fun nullCoordinatesAreSafe() {

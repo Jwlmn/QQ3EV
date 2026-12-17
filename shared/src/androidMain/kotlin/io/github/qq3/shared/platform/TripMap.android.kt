@@ -13,16 +13,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * Android 端高德轨迹地图：系统 WebView + 内联 HTML。
+ * Android 端天地图轨迹地图：系统 WebView + 内联 HTML。
  *
  * 不依赖任何 WebView 库——Android 系统 WebView 原生可用。
  * 页面加载完成后通过 evaluateJavascript 注入轨迹；
- * key/安全密钥内联在 HTML（buildTripMapHtmlOf，jvmCommon MapHtml.kt）。
+ * key 内联在 HTML（buildTripMapHtmlOf，MapHtml.kt）。
  */
 @Composable
 internal fun AndroidTripTrackMap(
-    amapKey: String,
-    securityJsCode: String,
+    tiandituKey: String,
     trackJson: String,
     modifier: Modifier,
     fallback: @Composable () -> Unit,
@@ -42,8 +41,10 @@ internal fun AndroidTripTrackMap(
                         }
                     }
                     loadDataWithBaseURL(
-                        /* baseUrl = */ null,
-                        /* data = */ buildTripMapHtmlOf(amapKey, securityJsCode),
+                        // 给 WebView 一个天地图域名作为文档来源，避免 about:blank
+                        // 导致相对资源和浏览器端 Key 校验异常。
+                        /* baseUrl = */ "https://api.tianditu.gov.cn/",
+                        /* data = */ buildTripMapHtmlOf(tiandituKey),
                         /* mimeType = */ "text/html",
                         /* encoding = */ "utf-8",
                         /* historyUrl = */ null,

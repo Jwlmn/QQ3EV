@@ -25,16 +25,14 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val repo = (application as QQ3App).repo
-        // 高德 key：构建期由 secrets.properties 注入 resValue（gitignored，不入库）
-        val amapKey = getString(
-            resources.getIdentifier("amap_web_key_injected", "string", packageName),
+        // 天地图 key：构建期由 secrets.properties 注入 resValue（gitignored，不入库）
+        // Web Key：浏览器端类型，WebView 里的 JS API 4.0 地图
+        val tiandituWebKey = getString(
+            resources.getIdentifier("tianditu_web_key_injected", "string", packageName),
         )
-        val amapSecurity = getString(
-            resources.getIdentifier("amap_web_security_js_code_injected", "string", packageName),
-        )
-        // 「Web 服务」类型 key：行程记录起终点地名反查（与 JS key 类型不同，不可互换）
-        val amapRest = getString(
-            resources.getIdentifier("amap_rest_key_injected", "string", packageName),
+        // Android Key：Android 平台类型，行程记录起终点地名反查
+        val tiandituAndroidKey = getString(
+            resources.getIdentifier("tianditu_android_key_injected", "string", packageName),
         )
         setContent {
             // 主题由 App() 内部的 QQ3Theme 提供
@@ -42,9 +40,8 @@ class MainActivity : ComponentActivity() {
             App(
                 repo,
                 AndroidNotifier(this),
-                amapKey = amapKey,
-                amapSecurityJsCode = amapSecurity,
-                amapRestKey = amapRest,
+                tiandituWebKey = tiandituWebKey,
+                tiandituAndroidKey = tiandituAndroidKey,
             )
         }
     }

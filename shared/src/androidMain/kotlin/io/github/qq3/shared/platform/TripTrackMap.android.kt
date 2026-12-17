@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 /**
- * Android 实现：系统 WebView 加载内联 HTML + 高德 JS API 2.0。
+ * Android 实现：系统 WebView 加载内联 HTML + 天地图 JS API 4.0。
  *
  * HTML 随 key 变化重建（loadDataWithBaseURL，无本地文件依赖）；
  * 轨迹点约 251 个，通过 evaluateJavascript 注入。
@@ -12,22 +12,20 @@ import androidx.compose.ui.Modifier
  */
 @Composable
 actual fun TripTrackMap(
-    amapKey: String,
-    securityJsCode: String,
+    tiandituKey: String,
     trackJson: String,
     modifier: Modifier,
     fallback: @Composable () -> Unit,
 ) {
-    AndroidTripTrackMap(amapKey, securityJsCode, trackJson, modifier, fallback)
+    AndroidTripTrackMap(tiandituKey, trackJson, modifier, fallback)
 }
 
 @Composable
 actual fun VehicleLocationMap(
-    amapKey: String,
-    securityJsCode: String,
+    tiandituKey: String,
     pointJson: String,
     modifier: Modifier,
     fallback: @Composable () -> Unit,
 ) {
-    AndroidVehicleLocationMap(amapKey, securityJsCode, pointJson, modifier, fallback)
+    AndroidVehicleLocationMap(tiandituKey, pointJson, modifier, fallback)
 }

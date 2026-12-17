@@ -21,7 +21,9 @@ import kotlin.math.sqrt
  * | `/drive/record/day` | `startPlace` / `endPlace` | **WGS84** | ✅ 需要 |
  * | `/drive/record/day` | `points[]` | **GCJ02** | ❌ 不需要 |
  *
- * 高德地图只认 GCJ02。把 WGS84 直接画上去会整体偏移约 500 米。
+ * 领域模型统一保留 GCJ02（车厂轨迹/车况原生坐标）。展示到天地图
+ * （CGCS2000，接近 WGS84）时，在边界用 [gcj02ToWgs84] 转回去；
+ * 把 WGS84 直接画到高德系地图会整体偏移约 500 米，反之亦然。
  *
  * ## 两条硬证据（都是反查 AOI 距离）
  *
@@ -45,9 +47,9 @@ import kotlin.math.sqrt
  *
  * ## 约定
  *
- * 转换**只在数据边界做一次**（目前只有 `TripEntry.fromRaw`），
- * 之后整条链路（领域模型、UI、地图 HTML）拿到的都是 GCJ02，
- * 地图层不再做任何坐标变换。
+ * WGS84 → GCJ02 转换**只在数据边界做一次**（`TripEntry.fromRaw`），
+ * 之后整条链路（领域模型、UI）拿到的都是 GCJ02。
+ * 天地图展示/逆地理编码前再用 [gcj02ToWgs84] 转回 WGS84，同样只在边界做一次。
  *
  * 算法为标准近似式，与高德官方 `assistant/coordinate/convert` 接口对比：
  * 经度误差 < 2e-7 度（约 2 厘米），可忽略。
@@ -81,6 +83,24 @@ object GeoCoord {
     fun wgs84ToGcj02(lon: Double?, lat: Double?): TrackPoint? {
         if (lon == null || lat == null) return null
         return wgs84ToGcj02(lon, lat)
+    }
+
+    /**
+     * GCJ02 坐标转回 WGS84（天地图/CGCS2000 使用）。
+     *
+     * 领域模型仍保持 GCJ02（车厂轨迹/车况原生坐标），只在天地图边界转回。
+     * 采用迭代反解：每轮用 [wgs84ToGcj02] 正向计算并修正误差。
+     */
+    fun gcj02ToWgs84(lon: Double, lat: Double): TrackPoint {
+        if (outOfChina(lon, lat)) return TrackPoint(lon, lat)
+        var wgsLon = lon
+        var wgsLat = lat
+        repeat(4) {
+            val gcj = wgs84ToGcj02(wgsLon, wgsLat)
+            wgsLon -= (gcj.lon - lon)
+            wgsLat -= (gcj.lat - lat)
+        }
+        return TrackPoint(wgsLon, wgsLat)
     }
 
     /**

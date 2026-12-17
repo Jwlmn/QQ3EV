@@ -458,12 +458,11 @@ private fun openMapChooser(context: Context, lat: Double, lon: Double): Boolean 
 fun App(
     repo: QQ3Repository,
     notifier: Notifier? = null,
-    amapKey: String = "",
-    amapSecurityJsCode: String = "",
-    amapRestKey: String = "",
+    tiandituWebKey: String = "",
+    tiandituAndroidKey: String = "",
 ) {
     QQ3Theme {
-        AppContent(repo, notifier, amapKey, amapSecurityJsCode, amapRestKey)
+        AppContent(repo, notifier, tiandituWebKey, tiandituAndroidKey)
     }
 }
 
@@ -471,9 +470,8 @@ fun App(
 private fun AppContent(
     repo: QQ3Repository,
     notifier: Notifier?,
-    amapKey: String,
-    amapSecurityJsCode: String,
-    amapRestKey: String,
+    tiandituWebKey: String,
+    tiandituAndroidKey: String,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -526,7 +524,7 @@ private fun AppContent(
     /** 本地缓存统计（我的页展示）；null 表示未启用本地库 */
     var cacheStats by remember { mutableStateOf<TripStoreStats?>(null) }
     /** 反向地理编码器（坐标 → 地名）；key 为空时自动禁用 */
-    val addressResolver = remember { AddressResolver(amapRestKey, placeStore = repo.tripStore) }
+    val addressResolver = remember { AddressResolver(tiandituAndroidKey, placeStore = repo.tripStore) }
     var loading by remember { mutableStateOf(false) }
     /**
      * 车况读取的串行锁。
@@ -1688,8 +1686,7 @@ private fun AppContent(
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
                             loading = loading,
-                            amapKey = amapKey,
-                            amapSecurityJsCode = amapSecurityJsCode,
+                            tiandituWebKey = tiandituWebKey,
                             onRefresh = { refresh() },
                             onNavigateToCar = {
                                 val lon = snapshot?.longitude
@@ -1868,8 +1865,7 @@ private fun AppContent(
                                     trip = entry,
                                     startName = placeNames["${entry.id}:start"],
                                     endName = placeNames["${entry.id}:end"],
-                                    amapKey = amapKey,
-                                    amapSecurityJsCode = amapSecurityJsCode,
+                                    tiandituWebKey = tiandituWebKey,
                                     showBack = false,
                                     onBack = { nav = nav.back() },
                                 )

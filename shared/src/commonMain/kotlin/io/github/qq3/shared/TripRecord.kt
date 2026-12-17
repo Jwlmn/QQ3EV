@@ -63,7 +63,7 @@ data class TripDetail(
 /**
  * 单个轨迹点（十进制度，**GCJ02**）。
  *
- * 约定：进入领域模型的坐标统一是 GCJ02（高德系）。
+ * 约定：进入领域模型的坐标统一是 GCJ02（车厂轨迹/车况原生坐标）。
  * 服务端 `points[]` 原生就是 GCJ02；`startPlace`/`endPlace` 与车况 `lon`/`lat`
  * 是 WGS84，已在各自的 `fromRaw` 里转好，见 [GeoCoord] 的实测证据。
  *
@@ -137,7 +137,7 @@ data class TripSettings(
  * - [startTime] / [endTime]：服务端原始 `"yyyy-MM-dd HH:mm:ss"`，展示时只取时分。
  * - [startPoint] / [endPoint]：**已转换为 GCJ02** 的起终点坐标。
  *   服务端 `startPlace`/`endPlace` 是 WGS84，在 [fromRaw] 里已转换，
- *   下游可直接用于高德地图与地名反查。
+ *   下游可直接用于外部地图跳转；天地图展示/地名反查前再在边界转 WGS84。
  * - [mileageKm]：距离（km）。注意同接口的 `distance` 是**分钟**，别弄反。
  * - [track]：该段轨迹（服务端 `points[]` 本来就是 GCJ02，未做转换）；点数 < 2 视为无轨迹。
  */

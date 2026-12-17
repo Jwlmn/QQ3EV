@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.qq3.shared.GeoCoord
 import io.github.qq3.shared.TripEntry
 import io.github.qq3.shared.TripTrack
 import io.github.qq3.shared.formatDistance
@@ -38,13 +39,17 @@ private fun trackJsonOf(track: TripTrack): String = track.points.joinToString(
     prefix = "[",
     postfix = "]",
     separator = ",",
-) { p -> """{"lon":${p.lon},"lat":${p.lat}}""" }
+) { p ->
+    // 领域模型是 GCJ02；天地图使用 WGS84/CGCS2000，在序列化边界转换。
+    val wgs = GeoCoord.gcj02ToWgs84(p.lon, p.lat)
+    """{"lon":${wgs.lon},"lat":${wgs.lat}}"""
+}
 
 /**
  * 单次行程的轨迹详情页（从行程记录列表点击进入）。
  *
  * 展示：起止时刻 + 起终点地名 + 距离/时长 + 轨迹地图。
- * 地图由平台 actual（TripTrackMap）内嵌 WebView 渲染高德 JS API。
+ * 地图由平台 actual（TripTrackMap）内嵌 WebView 渲染天地图 JS API。
  *
  * ⚠️ 布局必须保持「地图不在任何可滚动容器里」。
  * 早期版本整页套 `verticalScroll`、地图卡片在里面，实测（Android 17 /
@@ -60,8 +65,7 @@ fun TripDetailPage(
     trip: TripEntry,
     startName: String?,
     endName: String?,
-    amapKey: String,
-    amapSecurityJsCode: String,
+    tiandituWebKey: String,
     showBack: Boolean,
     onBack: () -> Unit,
 ) {
@@ -129,8 +133,8 @@ fun TripDetailPage(
 
         // ---- 轨迹地图 ----
         // weight(1f)：吃掉剩余高度，且**直接**挂在本 Column 下（无滚动祖先）。
-        // 地图上的拖动/双指缩放因此完全归高德，页面不再分走手势。
-        if (trip.hasTrack && amapKey.isNotBlank()) {
+        // 地图上的拖动/双指缩放因此完全归地图，页面不再分走手势。
+        if (trip.hasTrack && tiandituWebKey.isNotBlank()) {
             SectionCard(
                 title = "行程轨迹",
                 modifier = Modifier.weight(1f),
@@ -138,8 +142,7 @@ fun TripDetailPage(
             ) {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     TripTrackMap(
-                        amapKey = amapKey,
-                        securityJsCode = amapSecurityJsCode,
+                        tiandituKey = tiandituWebKey,
                         trackJson = trackJsonOf(trip.track),
                         modifier = Modifier.fillMaxSize(),
                         fallback = {
@@ -157,7 +160,7 @@ fun TripDetailPage(
                     )
                 }
             }
-        } else if (amapKey.isBlank()) {
+        } else if (tiandituWebKey.isBlank()) {
             Text(
                 "未配置地图密钥，无法显示轨迹",
                 fontSize = QQ3Type.Label,

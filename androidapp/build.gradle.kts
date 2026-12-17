@@ -29,22 +29,23 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // AGP 9 起 resValue 需要显式开启（用于注入高德 key）
+    // AGP 9 起 resValue 需要显式开启（用于注入天地图 key）
     buildFeatures {
         compose = true
         resValues = true
     }
 
-    // 从本地 secrets.properties（gitignored）读取高德 key，注入 resValue。
+    // 从本地 secrets.properties（gitignored）读取天地图 key，注入 resValue。
     // secrets.properties 不存在时用占位符，构建仍可通过（地图显示"加载失败"）。
     val secretsFile = rootProject.file("secrets.properties")
     val secrets = Properties().apply {
         if (secretsFile.exists()) secretsFile.inputStream().use { load(it) }
     }
-    val amapKey = secrets.getProperty("amap.web.key") ?: "PLACEHOLDER_AMAP_KEY"
-    val amapSecurity = secrets.getProperty("amap.web.securityJsCode") ?: "PLACEHOLDER_AMAP_SECURITY"
-    // 高德「Web 服务」key：反向地理编码（行驶记录起终点地名）。与 JS API key 不可互换。
-    val amapRest = secrets.getProperty("amap.web.restKey") ?: ""
+    // 天地图 Key（本地 secrets.properties，不入库）：
+    // - Web Key：WebView 里的 JS API 4.0 地图（浏览器端类型）
+    // - Android Key：App 原生逆地理编码（Android 平台类型）
+    val tiandituWebKey = secrets.getProperty("tianditu.web.key") ?: ""
+    val tiandituAndroidKey = secrets.getProperty("tianditu.android.key") ?: ""
 
     // Release 签名：路径/密码从本地 secrets.properties 读取，不入库。
     // 查看 SHA1：./gw :androidapp:signingReport
@@ -59,9 +60,8 @@ android {
         releaseKeyAlias.isNotBlank()
 
     defaultConfig {
-        resValue("string", "amap_web_key_injected", amapKey)
-        resValue("string", "amap_web_security_js_code_injected", amapSecurity)
-        resValue("string", "amap_rest_key_injected", amapRest)
+        resValue("string", "tianditu_web_key_injected", tiandituWebKey)
+        resValue("string", "tianditu_android_key_injected", tiandituAndroidKey)
     }
 
     signingConfigs {

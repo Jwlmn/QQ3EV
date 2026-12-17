@@ -6,7 +6,13 @@ plugins {
 }
 
 kotlin {
-    androidTarget()
+    androidTarget {
+        // 与根 build.gradle.kts 的 Versions.jvmTarget 保持一致；否则 Kotlin 2.4
+        // 会按当前 JDK 默认值产出更高版本字节码，Robolectric 无法加载。
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
+    }
 
     sourceSets {
         val commonMain by getting {
