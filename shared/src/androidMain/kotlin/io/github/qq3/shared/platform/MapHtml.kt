@@ -39,10 +39,37 @@ internal val TRIP_MAP_HTML_HEAD = """
   .return-btn.show { display:flex; }
   .return-btn:active { background:#F2F4F7; }
   .return-btn svg { display:block; }
+  /* 普通地图 / 卫星混合地图切换按钮（左上角） */
+  #btn-maptype { position:fixed; left:8px; top:8px; width:36px; height:36px; padding:0; margin:0;
+                 border-radius:8px; background:#FFFFFF; border:1px solid #E4E7EC;
+                 box-shadow:0 1px 3px rgba(16,24,40,0.12);
+                 display:flex; align-items:center; justify-content:center; z-index:1000;
+                 -webkit-tap-highlight-color:transparent; cursor:pointer; }
+  #btn-maptype:active { background:#F2F4F7; }
+  #btn-maptype svg { display:block; }
 </style>
 </head>
 <body>
 <div id="container"></div>
+<button id="btn-maptype" type="button" title="切换到卫星地图" aria-label="切换到卫星地图">
+  <svg id="icon-sat" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24">
+    <g transform="rotate(-45 12 12)">
+      <rect x="9" y="7.5" width="6" height="9" rx="1.6" fill="#2563EB"/>
+      <rect x="2.5" y="9" width="5" height="6" rx="1" fill="#2563EB"/>
+      <rect x="16.5" y="9" width="5" height="6" rx="1" fill="#2563EB"/>
+      <rect x="7.5" y="11" width="1.5" height="2" fill="#2563EB"/>
+      <rect x="15" y="11" width="1.5" height="2" fill="#2563EB"/>
+    </g>
+    <path d="M16 4.5c1.9.8 3.5 2.4 4.3 4.3" fill="none" stroke="#2563EB"
+          stroke-width="1.8" stroke-linecap="round"/>
+  </svg>
+  <svg id="icon-map" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24"
+       style="display:none">
+    <path d="M3 6.5L8.5 4.5L15.5 7L21 5V17.5L15.5 19.5L8.5 17L3 19V6.5Z"
+          fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M8.5 4.5V17M15.5 7V19.5" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/>
+  </svg>
+</button>
 <div id="return-btns">
   <button id="btn-track" class="return-btn" type="button" title="回到整条轨迹" aria-label="回到整条轨迹">
     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24">
@@ -102,8 +129,10 @@ internal val TRIP_MAP_HTML_HEAD = """
   var btnStart = null;
   var btnEnd = null;
   var btnTrack = null;
+  var btnMapType = null;
   var returnBtnsBound = false;
   var trackBounds = null;
+  var mapType = "normal"; // normal：普通矢量；hybrid：卫星混合（带路网地名）
 
   // 容器高度兜底：即使 CSS 的 100%/vh 被 WebView 解析成 0，
   // 也用 window.innerHeight 直接写死像素高度，保证地图有绘制区域。
@@ -195,6 +224,29 @@ internal val TRIP_MAP_HTML_HEAD = """
     }
   }
 
+  function updateMapTypeButton() {
+    var hybrid = mapType === "hybrid";
+    var satIcon = document.getElementById("icon-sat");
+    var mapIcon = document.getElementById("icon-map");
+    if (satIcon) satIcon.style.display = hybrid ? "none" : "block";
+    if (mapIcon) mapIcon.style.display = hybrid ? "block" : "none";
+    if (btnMapType) {
+      var label = hybrid ? "切换到普通地图" : "切换到卫星地图";
+      btnMapType.title = label;
+      btnMapType.setAttribute("aria-label", label);
+    }
+  }
+
+  function toggleMapType() {
+    if (!map) return;
+    var hybrid = mapType !== "hybrid";
+    var type = hybrid ? window.TMAP_HYBRID_MAP : window.TMAP_NORMAL_MAP;
+    if (!type || typeof map.setMapType !== "function") return;
+    mapType = hybrid ? "hybrid" : "normal";
+    map.setMapType(type);
+    updateMapTypeButton();
+  }
+
   function bindReturnButtons() {
     if (returnBtnsBound) return;
     btnCar = document.getElementById("btn-car");
@@ -202,6 +254,7 @@ internal val TRIP_MAP_HTML_HEAD = """
     btnStart = document.getElementById("btn-start");
     btnEnd = document.getElementById("btn-end");
     btnTrack = document.getElementById("btn-track");
+    btnMapType = document.getElementById("btn-maptype");
     if (!btnCar || !btnMy || !btnStart || !btnEnd || !btnTrack) return;
     returnBtnsBound = true;
     btnCar.addEventListener("click", function(e) {
@@ -229,6 +282,12 @@ internal val TRIP_MAP_HTML_HEAD = """
       if (e && e.stopPropagation) e.stopPropagation();
       flyToTrack();
     });
+    if (btnMapType) {
+      btnMapType.addEventListener("click", function(e) {
+        if (e && e.stopPropagation) e.stopPropagation();
+        toggleMapType();
+      });
+    }
   }
 
   // 当前缩放级别下 1 像素约等于多少米。
@@ -301,6 +360,7 @@ internal val TRIP_MAP_HTML_HEAD = """
     }
     document.getElementById("loading").style.display = "none";
     bindReturnButtons();
+    updateMapTypeButton();
     map.addEventListener("zoomend", function() {
       if (trackPath) {
         var z = map.getZoom();
