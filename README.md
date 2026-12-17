@@ -257,6 +257,41 @@ androidapp/   Android 外壳（Compose + Keystore）
 
 产物位置：`androidapp/build/outputs/apk/debug/androidapp-debug.apk`
 
+### 签名与 SHA1
+
+Release 签名从本地 `secrets.properties` 读取（该文件已被 `.gitignore` 忽略，不要提交）：
+
+```properties
+release.keystore.path=/Users/liwenlu/chery-release.jks
+release.keystore.password=<你的 keystore 密码>
+release.key.alias=qq3
+# key 密码与 keystore 密码相同时可省略
+# release.key.password=<你的 key 密码>
+```
+
+未配置时 release 构建保持未签名，debug 构建不受影响。
+
+查看 SHA1：
+
+```bash
+# 推荐：同时显示 debug 和 release 的 SHA1
+./gw :androidapp:signingReport
+```
+
+也可以直接对 keystore 查询（会提示输入密码）：
+
+```bash
+/opt/homebrew/opt/openjdk/bin/keytool -list -v \
+  -keystore ~/chery-release.jks -alias qq3 | grep -i 'SHA1:'
+```
+
+对应关系：
+
+- debug 的 SHA1 → 天地图控制台「开发版SHA1」
+- release 的 SHA1 → 天地图控制台「发布版SHA1」
+
+包名是 `io.github.qq3.android`。如果更换 keystore 或签名，记得回天地图控制台更新对应的 SHA1。
+
 ---
 
 ## 关键实现说明

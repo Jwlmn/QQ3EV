@@ -46,15 +46,47 @@ android {
     // 高德「Web 服务」key：反向地理编码（行驶记录起终点地名）。与 JS API key 不可互换。
     val amapRest = secrets.getProperty("amap.web.restKey") ?: ""
 
+    // Release 签名：路径/密码从本地 secrets.properties 读取，不入库。
+    // 查看 SHA1：./gw :androidapp:signingReport
+    val releaseKeystorePath = secrets.getProperty("release.keystore.path")
+        ?: (System.getProperty("user.home") + "/chery-release.jks")
+    val releaseKeystoreFile = file(releaseKeystorePath)
+    val releaseStorePassword = secrets.getProperty("release.keystore.password")
+    val releaseKeyAlias = secrets.getProperty("release.key.alias") ?: "qq3"
+    val releaseKeyPassword = secrets.getProperty("release.key.password") ?: releaseStorePassword
+    val releaseSigningReady = releaseKeystoreFile.isFile &&
+        !releaseStorePassword.isNullOrBlank() &&
+        releaseKeyAlias.isNotBlank()
+
     defaultConfig {
         resValue("string", "amap_web_key_injected", amapKey)
         resValue("string", "amap_web_security_js_code_injected", amapSecurity)
         resValue("string", "amap_rest_key_injected", amapRest)
     }
 
+    signingConfigs {
+        if (releaseSigningReady) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (releaseSigningReady) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                logger.warn(
+                    "Release signing is not configured: set release.keystore.password " +
+                        "in secrets.properties and ensure the keystore exists. " +
+                        "Release APK will be unsigned.",
+                )
+            }
         }
     }
 }
