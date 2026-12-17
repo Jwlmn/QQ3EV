@@ -44,6 +44,26 @@ internal val TRIP_MAP_HTML_HEAD = """
 <body>
 <div id="container"></div>
 <div id="return-btns">
+  <button id="btn-track" class="return-btn" type="button" title="回到整条轨迹" aria-label="回到整条轨迹">
+    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24">
+      <path d="M4 17L9 10L14 14L20 6" fill="none" stroke="#2563EB" stroke-width="2.4"
+            stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="4" cy="17" r="2.2" fill="#34C759"/>
+      <circle cx="20" cy="6" r="2.2" fill="#FF3B30"/>
+    </svg>
+  </button>
+  <button id="btn-start" class="return-btn" type="button" title="回到起点" aria-label="回到起点">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
+      <path d="M6 21V3" stroke="#34C759" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M7.5 4.2H19L16.4 8.4L19 12.6H7.5Z" fill="#34C759"/>
+    </svg>
+  </button>
+  <button id="btn-end" class="return-btn" type="button" title="回到终点" aria-label="回到终点">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
+      <path d="M6 21V3" stroke="#FF3B30" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M7.5 4.2H19L16.4 8.4L19 12.6H7.5Z" fill="#FF3B30"/>
+    </svg>
+  </button>
   <button id="btn-car" class="return-btn" type="button" title="回到车辆位置" aria-label="回到车辆位置">
     <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 32 32">
       <rect x="2" y="15" width="28" height="9" rx="3" fill="#2563EB"/>
@@ -79,7 +99,11 @@ internal val TRIP_MAP_HTML_HEAD = """
   var myIcon = null;
   var btnCar = null;
   var btnMy = null;
+  var btnStart = null;
+  var btnEnd = null;
+  var btnTrack = null;
   var returnBtnsBound = false;
+  var trackBounds = null;
 
   // 容器高度兜底：即使 CSS 的 100%/vh 被 WebView 解析成 0，
   // 也用 window.innerHeight 直接写死像素高度，保证地图有绘制区域。
@@ -121,11 +145,29 @@ internal val TRIP_MAP_HTML_HEAD = """
 
   // 对应标记不在当前视野内时显示返回按钮；标记已在视野内或不存在时隐藏。
   function updateReturnButtons() {
-    if (!btnCar || !btnMy) return;
+    if (!btnCar || !btnMy || !btnStart || !btnEnd || !btnTrack) return;
     var showCar = !!(map && carMarker && !inView(carMarker.getLngLat()));
     var showMy = !!(map && myMarker && !inView(myMarker.getLngLat()));
+    var showStart = false;
+    var showEnd = false;
+    var showTrack = false;
+    if (map && trackPath && trackPath.length >= 2) {
+      var last = trackPath.length - 1;
+      showStart = !inView(new T.LngLat(trackPath[0][0], trackPath[0][1]));
+      showEnd = !inView(new T.LngLat(trackPath[last][0], trackPath[last][1]));
+      if (trackBounds) {
+        var b = map.getBounds();
+        var sw = b.getSouthWest();
+        var ne = b.getNorthEast();
+        showTrack = !(trackBounds.minLng >= sw.lng && trackBounds.maxLng <= ne.lng &&
+                      trackBounds.minLat >= sw.lat && trackBounds.maxLat <= ne.lat);
+      }
+    }
     btnCar.className = "return-btn" + (showCar ? " show" : "");
     btnMy.className = "return-btn" + (showMy ? " show" : "");
+    btnStart.className = "return-btn" + (showStart ? " show" : "");
+    btnEnd.className = "return-btn" + (showEnd ? " show" : "");
+    btnTrack.className = "return-btn" + (showTrack ? " show" : "");
   }
 
   // 平滑平移到目标标记；目标在视野外时用 Tw:true 强制走动画，避免瞬移。
@@ -141,11 +183,26 @@ internal val TRIP_MAP_HTML_HEAD = """
     map.panTo(lnglat, zoom, { duration: duration, Tw: true });
   }
 
+  // 回到整条轨迹：优先用天地图内置飞行动画（平移 + 缩放），失败则直接适配视野。
+  function flyToTrack() {
+    if (!map || !trackPath || trackPath.length < 2) return;
+    var lnglats = trackPath.map(function(p) { return new T.LngLat(p[0], p[1]); });
+    if (typeof map.wO === "function") {
+      // 内置飞行动画 duration 单位为 10ms，60 ≈ 600ms
+      map.wO(lnglats, { duration: 60 });
+    } else {
+      map.setViewport(lnglats);
+    }
+  }
+
   function bindReturnButtons() {
     if (returnBtnsBound) return;
     btnCar = document.getElementById("btn-car");
     btnMy = document.getElementById("btn-my");
-    if (!btnCar || !btnMy) return;
+    btnStart = document.getElementById("btn-start");
+    btnEnd = document.getElementById("btn-end");
+    btnTrack = document.getElementById("btn-track");
+    if (!btnCar || !btnMy || !btnStart || !btnEnd || !btnTrack) return;
     returnBtnsBound = true;
     btnCar.addEventListener("click", function(e) {
       if (e && e.stopPropagation) e.stopPropagation();
@@ -154,6 +211,23 @@ internal val TRIP_MAP_HTML_HEAD = """
     btnMy.addEventListener("click", function(e) {
       if (e && e.stopPropagation) e.stopPropagation();
       if (myMarker) panToMarker(myMarker.getLngLat());
+    });
+    btnStart.addEventListener("click", function(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (trackPath && trackPath.length >= 2) {
+        panToMarker(new T.LngLat(trackPath[0][0], trackPath[0][1]));
+      }
+    });
+    btnEnd.addEventListener("click", function(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (trackPath && trackPath.length >= 2) {
+        var p = trackPath[trackPath.length - 1];
+        panToMarker(new T.LngLat(p[0], p[1]));
+      }
+    });
+    btnTrack.addEventListener("click", function(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      flyToTrack();
     });
   }
 
@@ -359,6 +433,14 @@ internal val TRIP_MAP_HTML_HEAD = """
     // 坐标已是 WGS84（Kotlin 侧从 GCJ02 转好），这里直接用，不要再纠偏
     var path = points.map(function(p) { return [p.lon, p.lat]; });
     trackPath = path;
+    var minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    for (var ti = 0; ti < path.length; ti++) {
+      if (path[ti][0] < minLng) minLng = path[ti][0];
+      if (path[ti][0] > maxLng) maxLng = path[ti][0];
+      if (path[ti][1] < minLat) minLat = path[ti][1];
+      if (path[ti][1] > maxLat) maxLat = path[ti][1];
+    }
+    trackBounds = { minLng: minLng, maxLng: maxLng, minLat: minLat, maxLat: maxLat };
     var lnglats = path.map(function(p) { return new T.LngLat(p[0], p[1]); });
 
     var line = new T.Polyline(lnglats, {
@@ -387,6 +469,7 @@ internal val TRIP_MAP_HTML_HEAD = """
     overlays = [line, start, end];
 
     refreshDots();
+    updateReturnButtons();
     fitViewWhenReady(lnglats);
   };
 
@@ -399,6 +482,7 @@ internal val TRIP_MAP_HTML_HEAD = """
     if (ok) {
       map.setViewport(target);
       refreshDots();
+      updateReturnButtons();
       return;
     }
     if (tries > 40) return;
