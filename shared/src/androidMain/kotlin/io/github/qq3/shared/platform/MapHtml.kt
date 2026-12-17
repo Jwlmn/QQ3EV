@@ -28,10 +28,42 @@ internal val TRIP_MAP_HTML_HEAD = """
   #container { position:fixed; top:0; right:0; bottom:0; left:0; margin:0; padding:0; }
   #loading { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
              font:14px -apple-system,sans-serif; color:#666; }
+  /* 车辆 / 手机标记不在视野内时显示的返回按钮（右下角竖排） */
+  #return-btns { position:fixed; right:8px; bottom:8px; display:flex; flex-direction:column;
+                 align-items:flex-end; gap:8px; z-index:1000; pointer-events:none; }
+  .return-btn { display:none; width:36px; height:36px; padding:0; margin:0;
+                border-radius:8px; background:#FFFFFF; border:1px solid #E4E7EC;
+                box-shadow:0 1px 3px rgba(16,24,40,0.12);
+                align-items:center; justify-content:center; pointer-events:auto;
+                -webkit-tap-highlight-color:transparent; cursor:pointer; }
+  .return-btn.show { display:flex; }
+  .return-btn:active { background:#F2F4F7; }
+  .return-btn svg { display:block; }
 </style>
 </head>
 <body>
 <div id="container"></div>
+<div id="return-btns">
+  <button id="btn-car" class="return-btn" type="button" title="回到车辆位置" aria-label="回到车辆位置">
+    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 32 32">
+      <rect x="2" y="15" width="28" height="9" rx="3" fill="#2563EB"/>
+      <path d="M8 15L11 8.5C11.4 7.6 12.2 7 13.2 7H19.5C20.5 7 21.3 7.6 21.7 8.5L24.5 15Z" fill="#2563EB"/>
+      <path d="M12.3 9.4H15.7V14H10.5L12.3 9.4Z" fill="#FFFFFF"/>
+      <path d="M16.9 9.4H18.8C19.2 9.4 19.6 9.6 19.8 10L21.3 14H16.9V9.4Z" fill="#FFFFFF"/>
+      <circle cx="9" cy="24" r="3" fill="#2563EB"/>
+      <circle cx="9" cy="24" r="1.2" fill="#FFFFFF"/>
+      <circle cx="23" cy="24" r="3" fill="#2563EB"/>
+      <circle cx="23" cy="24" r="1.2" fill="#FFFFFF"/>
+    </svg>
+  </button>
+  <button id="btn-my" class="return-btn" type="button" title="回到我的位置" aria-label="回到我的位置">
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 30 30">
+      <rect x="10.2" y="6.5" width="9.6" height="17" rx="2.2" fill="#12B76A"/>
+      <rect x="11.7" y="8.6" width="6.6" height="11" rx="0.8" fill="#FFFFFF"/>
+      <circle cx="15" cy="21.4" r="0.9" fill="#FFFFFF"/>
+    </svg>
+  </button>
+</div>
 <div id="loading">地图加载中…</div>
 <script src="https://api.tianditu.gov.cn/api?v=4.0&tk=%TIANDITU_KEY%"></script>
 <script>
@@ -45,6 +77,9 @@ internal val TRIP_MAP_HTML_HEAD = """
   var carIcon = null;
   var myMarker = null;
   var myIcon = null;
+  var btnCar = null;
+  var btnMy = null;
+  var returnBtnsBound = false;
 
   // 容器高度兜底：即使 CSS 的 100%/vh 被 WebView 解析成 0，
   // 也用 window.innerHeight 直接写死像素高度，保证地图有绘制区域。
@@ -68,6 +103,7 @@ internal val TRIP_MAP_HTML_HEAD = """
     fitContainer();
     if (!map) return;
     map.checkResize();
+    updateReturnButtons();
     var line = overlays[0];
     if (line && line.getLngLats) {
       var path = line.getLngLats();
@@ -81,6 +117,44 @@ internal val TRIP_MAP_HTML_HEAD = """
     if (carMarker && !inView(carMarker.getLngLat())) {
       map.centerAndZoom(carMarker.getLngLat(), map.getZoom());
     }
+  }
+
+  // 对应标记不在当前视野内时显示返回按钮；标记已在视野内或不存在时隐藏。
+  function updateReturnButtons() {
+    if (!btnCar || !btnMy) return;
+    var showCar = !!(map && carMarker && !inView(carMarker.getLngLat()));
+    var showMy = !!(map && myMarker && !inView(myMarker.getLngLat()));
+    btnCar.className = "return-btn" + (showCar ? " show" : "");
+    btnMy.className = "return-btn" + (showMy ? " show" : "");
+  }
+
+  // 平滑平移到目标标记；目标在视野外时用 Tw:true 强制走动画，避免瞬移。
+  function panToMarker(lnglat) {
+    if (!map || !lnglat) return;
+    var zoom = map.getZoom();
+    var size = map.getSize();
+    var cp = map.lngLatToContainerPoint(lnglat);
+    var dx = cp.x - size.x / 2;
+    var dy = cp.y - size.y / 2;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    var duration = Math.min(0.8, Math.max(0.35, dist / 1200));
+    map.panTo(lnglat, zoom, { duration: duration, Tw: true });
+  }
+
+  function bindReturnButtons() {
+    if (returnBtnsBound) return;
+    btnCar = document.getElementById("btn-car");
+    btnMy = document.getElementById("btn-my");
+    if (!btnCar || !btnMy) return;
+    returnBtnsBound = true;
+    btnCar.addEventListener("click", function(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (carMarker) panToMarker(carMarker.getLngLat());
+    });
+    btnMy.addEventListener("click", function(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (myMarker) panToMarker(myMarker.getLngLat());
+    });
   }
 
   // 当前缩放级别下 1 像素约等于多少米。
@@ -152,13 +226,19 @@ internal val TRIP_MAP_HTML_HEAD = """
       map.centerAndZoom(new T.LngLat(116.397, 39.909), 13);
     }
     document.getElementById("loading").style.display = "none";
+    bindReturnButtons();
     map.addEventListener("zoomend", function() {
-      if (!trackPath) return;
-      var z = map.getZoom();
-      if (z === lastDotZoom) return;
-      lastDotZoom = z;
-      refreshDots();
+      if (trackPath) {
+        var z = map.getZoom();
+        if (z !== lastDotZoom) {
+          lastDotZoom = z;
+          refreshDots();
+        }
+      }
+      updateReturnButtons();
     });
+    map.addEventListener("move", updateReturnButtons);
+    map.addEventListener("moveend", updateReturnButtons);
     window.addEventListener("resize", resizeMap);
     if (window.__pendingTrack) window.renderTrack(window.__pendingTrack);
     if (window.__pendingMy) window.renderMyLocation(window.__pendingMy);
@@ -333,7 +413,11 @@ internal val TRIP_MAP_HTML_HEAD = """
     if (!map || !p || p.lon == null || p.lat == null) return;
     // 坐标已是 WGS84（Kotlin 侧从 GCJ02 转好），直接用
     var pos = new T.LngLat(p.lon, p.lat);
-    if (carMarker) { carMarker.setLngLat(pos); return; }
+    if (carMarker) {
+      carMarker.setLngLat(pos);
+      updateReturnButtons();
+      return;
+    }
     if (!carIcon) carIcon = makeCarIcon();
     carMarker = new T.Marker(pos, {
       title: "爱车位置",
@@ -341,6 +425,7 @@ internal val TRIP_MAP_HTML_HEAD = """
     });
     map.addOverLay(carMarker);
     map.centerAndZoom(pos, POINT_ZOOM);
+    updateReturnButtons();
   };
 
   // 手机当前位置（首页）：绿色手机图标 Marker，与车辆图钉同时显示。
@@ -350,18 +435,24 @@ internal val TRIP_MAP_HTML_HEAD = """
       if (myMarker) {
         map.removeOverLay(myMarker);
         myMarker = null;
+        updateReturnButtons();
       }
       return;
     }
     // 手机定位来自系统 Location，本身就是 WGS84，直接用
     var pos = new T.LngLat(p.lon, p.lat);
-    if (myMarker) { myMarker.setLngLat(pos); return; }
+    if (myMarker) {
+      myMarker.setLngLat(pos);
+      updateReturnButtons();
+      return;
+    }
     if (!myIcon) myIcon = makeMyLocationIcon();
     myMarker = new T.Marker(pos, {
       title: "我的位置",
       icon: myIcon
     });
     map.addOverLay(myMarker);
+    updateReturnButtons();
   };
 
   // 本页收到的坐标一律是 WGS84：Kotlin 侧在展示边界已把 GCJ02 转回。
