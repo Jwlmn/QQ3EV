@@ -467,20 +467,29 @@ internal val TRIP_MAP_HTML_HEAD = """
     var indices = dotIndicesForZoom(map.getZoom());
     for (var k = 0; k < indices.length; k++) {
       var idx = indices[k];
-      // 起终点由单独的圆点绘制，避免被抽稀点盖住。
+      // 首尾点最后绘制，保证颜色不被相邻抽稀点盖住。
       if (idx === 0 || idx === n - 1) continue;
-      var p = trackPath[idx];
-      var dot = pixelCircle(p[0], p[1], 3, {
-        color: "#3366FF",
-        weight: 2,
-        opacity: 1,
-        fillColor: "#FFFFFF",
-        fillOpacity: 1
-      });
-      map.addOverLay(dot);
-      dots.push(dot);
+      addTrackDot(idx, "#FFFFFF", "#3366FF", 3);
+    }
+    // 首尾点用颜色和尺寸区分：起点绿色、终点红色，比普通点略大。
+    if (n >= 2) {
+      addTrackDot(0, "#34C759", "#FFFFFF", 5);
+      addTrackDot(n - 1, "#FF3B30", "#FFFFFF", 5);
     }
     lastDotZoom = map.getZoom();
+  }
+
+  function addTrackDot(idx, fillColor, strokeColor, radiusPx) {
+    var p = trackPath[idx];
+    var dot = pixelCircle(p[0], p[1], radiusPx, {
+      color: strokeColor,
+      weight: 2,
+      opacity: 1,
+      fillColor: fillColor,
+      fillOpacity: 1
+    });
+    map.addOverLay(dot);
+    dots.push(dot);
   }
 
   window.renderTrack = function(points) {
@@ -510,23 +519,7 @@ internal val TRIP_MAP_HTML_HEAD = """
     });
     map.addOverLay(line);
 
-    var start = pixelCircle(path[0][0], path[0][1], 6, {
-      color: "#FFFFFF",
-      weight: 2,
-      opacity: 1,
-      fillColor: "#34C759",
-      fillOpacity: 1
-    });
-    var end = pixelCircle(path[path.length - 1][0], path[path.length - 1][1], 6, {
-      color: "#FFFFFF",
-      weight: 2,
-      opacity: 1,
-      fillColor: "#FF3B30",
-      fillOpacity: 1
-    });
-    map.addOverLay(start);
-    map.addOverLay(end);
-    overlays = [line, start, end];
+    overlays = [line];
 
     refreshDots();
     updateReturnButtons();
