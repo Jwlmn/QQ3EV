@@ -233,14 +233,13 @@ androidapp/   Android 外壳（Compose + Keystore）
 
 ### 环境要求
 
-- JDK 21
+- JDK 21+（已验证 JDK 27）
 - Android SDK（`compileSdk 36`）
 
 > 构建请使用项目自带的 `./gw` 包装器：它会自动探测 JDK，避免
 > `Unable to locate a Java Runtime`。
 >
-> 单测依赖 Robolectric 4.14.1，需 JDK 21；JDK 27 可构建 APK，但运行 Robolectric 单测会报
-> `Unsupported class file major version`。
+> 单测使用 Robolectric 4.18.1，已在 JDK 27 下验证通过。
 
 ### 构建与运行
 

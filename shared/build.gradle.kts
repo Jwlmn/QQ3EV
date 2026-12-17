@@ -56,7 +56,9 @@ kotlin {
         val androidUnitTest by getting {
             dependencies {
                 implementation(kotlin("test"))
-                implementation("org.robolectric:robolectric:4.14.1")
+                // 4.18.1 使用 ASM 9.11.1，可读取 JDK 27 的 class 文件；
+                // 4.14.1 在 Java 27 下会报 Unsupported class file major version。
+                implementation("org.robolectric:robolectric:4.18.1")
                 implementation("androidx.test:core:1.6.1")
                 implementation("org.json:json:20240303")
             }
@@ -81,7 +83,22 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.jvmArgs("-Xmx2g") }
+            all {
+                it.jvmArgs(
+                    "-Xmx2g",
+                    // Robolectric 在 Java 17+ 需要访问 JDK 内部 API，官方要求：
+                    // https://robolectric.org/getting-started/#running-with-java-17-and-higher
+                    "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                    "--add-opens=java.base/java.util=ALL-UNNAMED",
+                    "--add-opens=java.base/java.io=ALL-UNNAMED",
+                    "--add-opens=java.base/java.net=ALL-UNNAMED",
+                    "--add-opens=java.base/java.security=ALL-UNNAMED",
+                    "--add-opens=java.base/java.text=ALL-UNNAMED",
+                    "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                    "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+                    "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+                )
+            }
         }
     }
 }
