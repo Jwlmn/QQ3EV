@@ -113,6 +113,10 @@ fun HomePage(
     // 手机当前位置（WGS84）：只在爱车页可见、App 在前台时取。
     // 与车算距离时在 GeoCoord 里对齐坐标系（手机转 GCJ02，车况已是 GCJ02）。
     val phoneLocation = rememberPhoneLocation(active = showMap)
+    // 手机定位是系统原生 WGS84，与天地图一致，不需要坐标转换。
+    val myPointJson = phoneLocation?.let {
+        """{"lon":${it.lon},"lat":${it.lat}}"""
+    }
     val distanceMeters = GeoCoord.phoneToCarMeters(
         phoneLon = phoneLocation?.lon,
         phoneLat = phoneLocation?.lat,
@@ -212,6 +216,7 @@ fun HomePage(
                     VehicleLocationMap(
                         tiandituKey = tiandituWebKey,
                         pointJson = pointJson,
+                        myPointJson = myPointJson,
                         modifier = Modifier.fillMaxSize(),
                         fallback = {
                             Box(

@@ -43,6 +43,8 @@ internal val TRIP_MAP_HTML_HEAD = """
   var lastDotZoom = null;
   var carMarker = null;
   var carIcon = null;
+  var myMarker = null;
+  var myIcon = null;
 
   // 容器高度兜底：即使 CSS 的 100%/vh 被 WebView 解析成 0，
   // 也用 window.innerHeight 直接写死像素高度，保证地图有绘制区域。
@@ -93,14 +95,50 @@ internal val TRIP_MAP_HTML_HEAD = """
     return new T.Circle(lnglat, radius, opts);
   }
 
+  // 统一的白色气泡外框：圆角气泡 + 底部小尖角（尖角尖端在 (18,42)）。
+  function bubbleSvg(inner) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="42" viewBox="0 0 36 42">' +
+      '<defs><filter id="bs" x="-30%" y="-20%" width="160%" height="170%">' +
+      '<feDropShadow dx="0" dy="1.2" stdDeviation="1.4" flood-color="#101828" flood-opacity="0.22"/>' +
+      '</filter></defs>' +
+      '<path d="M9 1H27C31.42 1 35 4.58 35 9V25C35 29.42 31.42 33 27 33H22.5L18 42L13.5 33H9C4.58 33 1 29.42 1 25V9C1 4.58 4.58 1 9 1Z" ' +
+      'fill="#FFFFFF" stroke="#D0D5DD" stroke-width="1.2" stroke-linejoin="round" filter="url(#bs)"/>' +
+      inner + '</svg>';
+    return svg;
+  }
+
   function makeCarIcon() {
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32">' +
-      '<path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0z" fill="#3366FF"/>' +
-      '<circle cx="12" cy="12" r="4" fill="#FFFFFF"/></svg>';
+    // 白气泡 + 蓝色车辆侧面剪影（车顶/车窗/车轮都自己画）。
+    var car = '<g transform="translate(7.12 5.44) scale(0.68)">' +
+      '<rect x="2" y="15" width="28" height="9" rx="3" fill="#2563EB"/>' +
+      '<path d="M8 15L11 8.5C11.4 7.6 12.2 7 13.2 7H19.5C20.5 7 21.3 7.6 21.7 8.5L24.5 15Z" fill="#2563EB"/>' +
+      '<path d="M12.3 9.4H15.7V14H10.5L12.3 9.4Z" fill="#FFFFFF"/>' +
+      '<path d="M16.9 9.4H18.8C19.2 9.4 19.6 9.6 19.8 10L21.3 14H16.9V9.4Z" fill="#FFFFFF"/>' +
+      '<circle cx="9" cy="24" r="3" fill="#2563EB"/>' +
+      '<circle cx="9" cy="24" r="1.2" fill="#FFFFFF"/>' +
+      '<circle cx="23" cy="24" r="3" fill="#2563EB"/>' +
+      '<circle cx="23" cy="24" r="1.2" fill="#FFFFFF"/>' +
+      '</g>';
+    var svg = bubbleSvg(car);
     return new T.Icon({
       iconUrl: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg),
-      iconSize: new T.Point(24, 32),
-      iconAnchor: new T.Point(12, 32)
+      iconSize: new T.Point(36, 42),
+      iconAnchor: new T.Point(18, 42)
+    });
+  }
+
+  function makeMyLocationIcon() {
+    // 白气泡 + 绿色手机剪影（与车辆气泡区分）。
+    var phone = '<g transform="translate(0.75 -0.25) scale(1.15)">' +
+      '<rect x="10.2" y="6.5" width="9.6" height="17" rx="2.2" fill="#12B76A"/>' +
+      '<rect x="11.7" y="8.6" width="6.6" height="11" rx="0.8" fill="#FFFFFF"/>' +
+      '<circle cx="15" cy="21.4" r="0.9" fill="#FFFFFF"/>' +
+      '</g>';
+    var svg = bubbleSvg(phone);
+    return new T.Icon({
+      iconUrl: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg),
+      iconSize: new T.Point(36, 42),
+      iconAnchor: new T.Point(18, 42)
     });
   }
 
@@ -123,6 +161,7 @@ internal val TRIP_MAP_HTML_HEAD = """
     });
     window.addEventListener("resize", resizeMap);
     if (window.__pendingTrack) window.renderTrack(window.__pendingTrack);
+    if (window.__pendingMy) window.renderMyLocation(window.__pendingMy);
     if (window.__pendingPoint) window.renderPoint(window.__pendingPoint);
   }
 
@@ -304,6 +343,27 @@ internal val TRIP_MAP_HTML_HEAD = """
     map.centerAndZoom(pos, POINT_ZOOM);
   };
 
+  // 手机当前位置（首页）：绿色手机图标 Marker，与车辆图钉同时显示。
+  window.renderMyLocation = function(p) {
+    if (!map) return;
+    if (!p || p.lon == null || p.lat == null) {
+      if (myMarker) {
+        map.removeOverLay(myMarker);
+        myMarker = null;
+      }
+      return;
+    }
+    // 手机定位来自系统 Location，本身就是 WGS84，直接用
+    var pos = new T.LngLat(p.lon, p.lat);
+    if (myMarker) { myMarker.setLngLat(pos); return; }
+    if (!myIcon) myIcon = makeMyLocationIcon();
+    myMarker = new T.Marker(pos, {
+      title: "我的位置",
+      icon: myIcon
+    });
+    map.addOverLay(myMarker);
+  };
+
   // 本页收到的坐标一律是 WGS84：Kotlin 侧在展示边界已把 GCJ02 转回。
   // 这里**不做任何坐标变换**，否则会二次偏移。
   // load 完成前的注入先暂存
@@ -316,6 +376,11 @@ internal val TRIP_MAP_HTML_HEAD = """
   window.renderPoint = function(p) {
     if (!map) { window.__pendingPoint = p; return; }
     _origRenderPoint(p);
+  };
+  var _origRenderMy = window.renderMyLocation;
+  window.renderMyLocation = function(p) {
+    if (!map) { window.__pendingMy = p; return; }
+    _origRenderMy(p);
   };
 
   try {

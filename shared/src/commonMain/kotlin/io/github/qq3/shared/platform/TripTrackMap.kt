@@ -29,11 +29,14 @@ expect fun TripTrackMap(
  * 复用同一天地图 HTML 模板；单点模式：Marker + zoom 16 居中。
  * [pointJson] 为 `{"lon":..,"lat":..}` JSON 对象字符串，null 时整卡隐藏由调用方处理。
  * 传入的 [pointJson] 坐标已由调用方从 GCJ02 转为 WGS84（天地图使用）。
+ * [myPointJson] 为手机当前位置（已是 WGS84），非空时在地图上显示手机图标；
+ * 为 null 时移除该标记。
  */
 @Composable
 expect fun VehicleLocationMap(
     tiandituKey: String,
     pointJson: String,
+    myPointJson: String? = null,
     modifier: Modifier = Modifier,
     fallback: @Composable () -> Unit,
 )

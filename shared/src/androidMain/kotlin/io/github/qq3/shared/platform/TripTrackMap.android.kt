@@ -24,8 +24,9 @@ actual fun TripTrackMap(
 actual fun VehicleLocationMap(
     tiandituKey: String,
     pointJson: String,
+    myPointJson: String?,
     modifier: Modifier,
     fallback: @Composable () -> Unit,
 ) {
-    AndroidVehicleLocationMap(tiandituKey, pointJson, modifier, fallback)
+    AndroidVehicleLocationMap(tiandituKey, pointJson, myPointJson, modifier, fallback)
 }

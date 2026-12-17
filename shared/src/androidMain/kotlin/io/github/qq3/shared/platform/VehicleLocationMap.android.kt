@@ -21,6 +21,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 internal fun AndroidVehicleLocationMap(
     tiandituKey: String,
     pointJson: String,
+    myPointJson: String?,
     modifier: Modifier,
     fallback: @Composable () -> Unit,
 ) {
@@ -49,6 +50,11 @@ internal fun AndroidVehicleLocationMap(
             },
             update = { web ->
                 if (pageReady) {
+                    if (myPointJson != null) {
+                        web.evaluateJavascript("window.renderMyLocation($myPointJson);", null)
+                    } else {
+                        web.evaluateJavascript("window.renderMyLocation(null);", null)
+                    }
                     web.evaluateJavascript("window.renderPoint($pointJson);", null)
                 }
             },
