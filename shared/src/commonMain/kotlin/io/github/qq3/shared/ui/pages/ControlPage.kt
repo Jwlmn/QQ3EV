@@ -25,6 +25,7 @@ import io.github.qq3.shared.ui.components.BatteryCard
 import io.github.qq3.shared.ui.components.ChargeScheduleCard
 import io.github.qq3.shared.ui.components.ControlSection
 import io.github.qq3.shared.ui.components.PageTitle
+import io.github.qq3.shared.ui.components.QQ3PullRefresh
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 
@@ -72,6 +73,8 @@ private val TEMP_RANGE = AirTemperature.LO..AirTemperature.HI
 fun ControlPage(
     snapshot: VehicleSnapshot,
     busy: Boolean,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
     onAction: (ControlAction) -> Unit,
     airTemperature: Int,
     onAirTemperatureChange: (Int) -> Unit,
@@ -111,78 +114,84 @@ fun ControlPage(
 ) {
     val airOn = snapshot.airOn == true
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(QQ3Colors.Canvas)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = QQ3Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
+    QQ3PullRefresh(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
     ) {
-        // 大标题：标「我在哪一页」。底部导航标签只有 10sp 且在最下沿，
-        // 视线在内容区时几乎不参与识别，顶部需要一个锚点。
-        PageTitle("远程控制")
-
-        ControlSection(
-            snapshot = snapshot,
-            busy = busy,
-            enabled = true,
-            onAction = onAction,
-            pendingWindowMode = pendingWindowMode,
-            pendingDoorLocked = pendingDoorLocked,
-            onFindCar = { onCredentialAction(ControlAction.FIND_CAR) },
-        )
-
-        // ---- 空调 ∥ 预约充电 ----
-        //
-        // IntrinsicSize.Max：两张卡按内容里较高的那张等高。不用它的话，
-        // 左侧空调卡（标题/状态/温度三行）会比右侧预约卡矮一截，
-        // 卡片底边错位在并排布局里非常显眼。
-        Row(
+        Column(
             Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
+                .fillMaxSize()
+                .background(QQ3Colors.Canvas)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = QQ3Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
         ) {
-            AirControlBlock(
-                airOn = airOn,
-                temperature = airTemperature,
-                temperatureRange = TEMP_RANGE,
+            // 大标题：标「我在哪一页」。底部导航标签只有 10sp 且在最下沿，
+            // 视线在内容区时几乎不参与识别，顶部需要一个锚点。
+            PageTitle("远程控制")
+
+            ControlSection(
+                snapshot = snapshot,
                 busy = busy,
                 enabled = true,
-                onTemperatureChange = onAirTemperatureChange,
-                onToggle = {
-                    // 开 → 用当前温度下发；关 → 走 AIR_OFF 白名单动作
-                    if (airOn) onAction(ControlAction.AIR_OFF)
-                    else onTurnOnAir(airTemperature)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                dataAgeMinutes = dataAgeMinutes,
-                justCommandedOn = justCommandedAirOn,
-                pendingTemperature = airPendingTemperature,
+                onAction = onAction,
+                pendingWindowMode = pendingWindowMode,
+                pendingDoorLocked = pendingDoorLocked,
+                onFindCar = { onCredentialAction(ControlAction.FIND_CAR) },
             )
 
-            ChargeScheduleCard(
-                draft = chargeDraft,
-                // 传 chargeSaving 而不是全局 busy：保存回执最长 30 秒，
-                // 用 busy 会连带禁用时间加减，用户会以为界面卡死了。
-                busy = chargeSaving,
-                dirty = chargeDraftDirty,
-                onDraftChange = onChargeDraftChange,
-                onSave = onSaveChargeSchedule,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            )
+            // ---- 空调 ∥ 预约充电 ----
+            //
+            // IntrinsicSize.Max：两张卡按内容里较高的那张等高。不用它的话，
+            // 左侧空调卡（标题/状态/温度三行）会比右侧预约卡矮一截，
+            // 卡片底边错位在并排布局里非常显眼。
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
+            ) {
+                AirControlBlock(
+                    airOn = airOn,
+                    temperature = airTemperature,
+                    temperatureRange = TEMP_RANGE,
+                    busy = busy,
+                    enabled = true,
+                    onTemperatureChange = onAirTemperatureChange,
+                    onToggle = {
+                        // 开 → 用当前温度下发；关 → 走 AIR_OFF 白名单动作
+                        if (airOn) onAction(ControlAction.AIR_OFF)
+                        else onTurnOnAir(airTemperature)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    dataAgeMinutes = dataAgeMinutes,
+                    justCommandedOn = justCommandedAirOn,
+                    pendingTemperature = airPendingTemperature,
+                )
+
+                ChargeScheduleCard(
+                    draft = chargeDraft,
+                    // 传 chargeSaving 而不是全局 busy：保存回执最长 30 秒，
+                    // 用 busy 会连带禁用时间加减，用户会以为界面卡死了。
+                    busy = chargeSaving,
+                    dirty = chargeDraftDirty,
+                    onDraftChange = onChargeDraftChange,
+                    onSave = onSaveChargeSchedule,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+
+            // ---- 电量：整行 ----
+            BatteryCard(snapshot = snapshot)
+
+            // 尾部不再加留白：内容区本来就止于导航栏上方（见 App 的 Column +
+            // weight(1f)），导航栏还有一条 1dp 发丝线做分隔。再垫 8dp 只会在
+            // 页面放得下时白占高度、放不下时推进滚动距离，没有收益。
         }
-
-        // ---- 电量：整行 ----
-        BatteryCard(snapshot = snapshot)
-
-        // 尾部不再加留白：内容区本来就止于导航栏上方（见 App 的 Column +
-        // weight(1f)），导航栏还有一条 1dp 发丝线做分隔。再垫 8dp 只会在
-        // 页面放得下时白占高度、放不下时推进滚动距离，没有收益。
     }
 }

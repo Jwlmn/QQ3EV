@@ -2,6 +2,9 @@ package io.github.qq3.shared.ui.pages
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +37,7 @@ import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.platform.rememberPhoneLocation
 import io.github.qq3.shared.ui.components.CarTyreView
 import io.github.qq3.shared.ui.components.IconKind
+import io.github.qq3.shared.ui.components.QQ3PullRefresh
 import io.github.qq3.shared.ui.components.QQ3Icon
 import io.github.qq3.shared.ui.components.DEFAULT_CAR_IMAGE_ASPECT
 import io.github.qq3.shared.ui.components.SectionCard
@@ -96,7 +100,7 @@ import org.jetbrains.compose.resources.imageResource
 fun HomePage(
     vehicle: Vehicle,
     snapshot: VehicleSnapshot,
-    loading: Boolean,
+    refreshing: Boolean,
     tiandituWebKey: String,
     onRefresh: () -> Unit,
     onNavigateToCar: () -> Unit,
@@ -129,140 +133,148 @@ fun HomePage(
     // ② 内置图随包发布、首帧即出，不依赖网络与解码失败降级。
     val carImage: ImageBitmap = imageResource(Res.drawable.car_qq3_side)
 
-    Column(
-        Modifier
+    QQ3PullRefresh(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier
             .fillMaxSize()
-            .background(QQ3Colors.Canvas)
-            .padding(horizontal = QQ3Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
+            .background(QQ3Colors.Canvas),
     ) {
-        Spacer(Modifier.height(QQ3Spacing.sm))
-
-        // ---- 顶栏 ----
-        HomeTopBar(
-            vehicle = vehicle,
-            snapshot = snapshot,
-            loading = loading,
-            onRefresh = onRefresh,
-        )
-
-        // ---- 车图 + 读数 + 四轮胎压（一张卡）----
         Column(
             Modifier
-                .fillMaxWidth()
-                .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
-                .padding(QQ3Spacing.md),
+                .fillMaxSize()
+                // 首页内容固定一屏、不产生实际滚动；这里挂一个零消耗的
+                // scrollable，只为了把下拉手势转成嵌套滚动事件交给
+                // QQ3PullRefresh 处理（布局与高度分配保持原样）。
+                .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+                .padding(horizontal = QQ3Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
         ) {
-            CarTyreView(
-                carImage = carImage,
-                tyreAlarms = snapshot.tyreAlarms,
-                imageAspectRatio = DEFAULT_CAR_IMAGE_ASPECT,
-            )
-
             Spacer(Modifier.height(QQ3Spacing.sm))
 
-            // 读数行与胎压行之间用一条发丝线分隔：两行都是「四个并排的格子」，
-            // 没有线的话分不清哪一行是读数、哪一行是胎压。
-            Box(
+            // ---- 顶栏 ----
+            HomeTopBar(
+                vehicle = vehicle,
+                snapshot = snapshot,
+            )
+
+            // ---- 车图 + 读数 + 四轮胎压（一张卡）----
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
-                    .background(QQ3Colors.Hairline),
-            )
-
-            Spacer(Modifier.height(QQ3Spacing.sm))
-
-            KeyMetrics(snapshot = snapshot)
-
-            Spacer(Modifier.height(QQ3Spacing.sm))
-
-            // 开关状态行与读数行之间同样用发丝线分隔：两行都是并排格子，
-            // 线上「够不够用」，线下「门窗空调是否妥当」。
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(QQ3Colors.Hairline),
-            )
-
-            Spacer(Modifier.height(QQ3Spacing.sm))
-
-            SwitchStateRow(snapshot = snapshot)
-        }
-
-        // ---- 当前位置小地图：吃掉剩余高度 ----
-        if (showMap) {
-            SectionCard(
-                title = "当前位置",
-                titleTone = TitleTone.Muted,
-                leadingIcon = IconKind.Location,
-                bleedContent = true,
-                modifier = Modifier.weight(1f),
-                // 距离放在标题行右侧，不另起一行：首页一屏约束下地图没有余量。
-                // 拿不到距离（未授权 / 还没定位）时什么都不显示，不占位。
-                trailing = distanceMeters?.let { meters ->
-                    {
-                        Text(
-                            text = "距我 ${GeoCoord.formatDistance(meters)}",
-                            fontSize = QQ3Type.Meta,
-                            color = QQ3Colors.InkSecondary,
-                            maxLines = 1,
-                        )
-                    }
-                },
+                    .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card))
+                    .padding(QQ3Spacing.md),
             ) {
-                // 地图撑满卡片内容区，导航图标浮在地图右上角（「距我 X」正下方）。
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    VehicleLocationMap(
-                        tiandituKey = tiandituWebKey,
-                        pointJson = pointJson,
-                        myPointJson = myPointJson,
-                        modifier = Modifier.fillMaxSize(),
-                        fallback = {
-                            Box(
-                                Modifier.fillMaxWidth().fillMaxHeight(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    "地图加载中…",
-                                    fontSize = QQ3Type.Label,
-                                    color = QQ3Colors.InkSecondary,
-                                )
-                            }
-                        },
-                    )
-                    // 纯图标、无文字：36dp 圆角方块 + 白底 + 发丝描边，
-                    // 与顶栏刷新按钮同一套尺寸语言；浮在地图上必须有实底，
-                    // 否则地图瓦片颜色会让图标时隐时现。
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(QQ3Spacing.sm)
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(QQ3Shapes.Small))
-                            .background(QQ3Colors.Surface)
-                            .hairlineBorder(RoundedCornerShape(QQ3Shapes.Small))
-                            .semantics { contentDescription = "导航到车" }
-                            .clickable(onClickLabel = "导航到车", onClick = onNavigateToCar),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        QQ3Icon(
-                            IconKind.Navigate,
-                            QQ3Colors.Accent,
-                            size = 18.dp,
+                CarTyreView(
+                    carImage = carImage,
+                    tyreAlarms = snapshot.tyreAlarms,
+                    imageAspectRatio = DEFAULT_CAR_IMAGE_ASPECT,
+                )
+
+                Spacer(Modifier.height(QQ3Spacing.sm))
+
+                // 读数行与胎压行之间用一条发丝线分隔：两行都是「四个并排的格子」，
+                // 没有线的话分不清哪一行是读数、哪一行是胎压。
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(QQ3Colors.Hairline),
+                )
+
+                Spacer(Modifier.height(QQ3Spacing.sm))
+
+                KeyMetrics(snapshot = snapshot)
+
+                Spacer(Modifier.height(QQ3Spacing.sm))
+
+                // 开关状态行与读数行之间同样用发丝线分隔：两行都是并排格子，
+                // 线上「够不够用」，线下「门窗空调是否妥当」。
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(QQ3Colors.Hairline),
+                )
+
+                Spacer(Modifier.height(QQ3Spacing.sm))
+
+                SwitchStateRow(snapshot = snapshot)
+            }
+
+            // ---- 当前位置小地图：吃掉剩余高度 ----
+            if (showMap) {
+                SectionCard(
+                    title = "当前位置",
+                    titleTone = TitleTone.Muted,
+                    leadingIcon = IconKind.Location,
+                    bleedContent = true,
+                    modifier = Modifier.weight(1f),
+                    // 距离放在标题行右侧，不另起一行：首页一屏约束下地图没有余量。
+                    // 拿不到距离（未授权 / 还没定位）时什么都不显示，不占位。
+                    trailing = distanceMeters?.let { meters ->
+                        {
+                            Text(
+                                text = "距我 ${GeoCoord.formatDistance(meters)}",
+                                fontSize = QQ3Type.Meta,
+                                color = QQ3Colors.InkSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                    },
+                ) {
+                    // 地图撑满卡片内容区，导航图标浮在地图右上角（「距我 X」正下方）。
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        VehicleLocationMap(
+                            tiandituKey = tiandituWebKey,
+                            pointJson = pointJson,
+                            myPointJson = myPointJson,
+                            modifier = Modifier.fillMaxSize(),
+                            fallback = {
+                                Box(
+                                    Modifier.fillMaxWidth().fillMaxHeight(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "地图加载中…",
+                                        fontSize = QQ3Type.Label,
+                                        color = QQ3Colors.InkSecondary,
+                                    )
+                                }
+                            },
                         )
+                        // 纯图标、无文字：36dp 圆角方块 + 白底 + 发丝描边，
+                        // 与顶栏按钮同一套尺寸语言；浮在地图上必须有实底，
+                        // 否则地图瓦片颜色会让图标时隐时现。
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(QQ3Spacing.sm)
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(QQ3Shapes.Small))
+                                .background(QQ3Colors.Surface)
+                                .hairlineBorder(RoundedCornerShape(QQ3Shapes.Small))
+                                .semantics { contentDescription = "导航到车" }
+                                .clickable(onClickLabel = "导航到车", onClick = onNavigateToCar),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            QQ3Icon(
+                                IconKind.Navigate,
+                                QQ3Colors.Accent,
+                                size = 18.dp,
+                            )
+                        }
                     }
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
-        } else {
-            Spacer(Modifier.weight(1f))
         }
     }
 }
 
 /**
- * 顶栏：车名 + 驻车状态（圆点 + 文字）为第一行；「在线/离线 · 时间」为第二行；
- * 刷新按钮在最右。
+ * 顶栏：车名 + 驻车状态（圆点 + 文字）为第一行；「在线/离线 · 时间」为第二行。
  *
  * 与上一版的差异一：VIN 不再拼进状态行。原来一行是
  * 「离线 · 最后在线 12-11 14:24 · ****4447」，窄屏上会被省略号截断，
@@ -270,7 +282,7 @@ fun HomePage(
  *
  * 差异二（2026-12-12）：驻车状态接在车名后面，来自并入的状态页数据。
  * 它原来在顶栏右侧，现移到这里——车名与「停没停」都是一眼要看的，
- * 放在同一行最顺，右侧也腾出来给了刷新图标。累计里程则移到了
+ * 放在同一行最顺。累计里程则移到了
  * 「我的」页的「当前车辆」卡：里程属于车辆档案，首页顶栏不放。
  *
  * 车名后面原有的在线圆点已去掉，圆点改给驻车状态：一行里只留一个圆点，
@@ -284,12 +296,9 @@ fun HomePage(
 private fun HomeTopBar(
     vehicle: Vehicle,
     snapshot: VehicleSnapshot,
-    loading: Boolean,
-    onRefresh: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // 左侧文字列吃 weight(1f)：状态行可能较长，让列自己承担剩余宽度，
-        // 刷新按钮就永远压不到、也挪不了位。
+        // 左侧文字列吃 weight(1f)：状态行可能较长，让列自己承担剩余宽度。
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -348,25 +357,6 @@ private fun HomeTopBar(
                 color = QQ3Colors.InkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.size(QQ3Spacing.sm))
-        // 纯图标刷新按钮，样式与行程页顶栏一致（36dp 圆角方块 + 18dp 图标）。
-        // 原来是「图标 + 刷新」文字按钮，宽度随文案变化，曾把左侧的
-        // 里程 / 驻车状态挤动；只剩图标后宽度恒定，不再需要占位定宽。
-        // 与行程页的一处差别：刷新中图标变灰，否则点了没有任何反馈
-        // （行程页有「正在同步…」副标题承担这个反馈，首页没有）。
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(QQ3Shapes.Small))
-                .clickable(enabled = !loading, onClick = onRefresh),
-            contentAlignment = Alignment.Center,
-        ) {
-            QQ3Icon(
-                IconKind.Refresh,
-                if (loading) QQ3Colors.InkSecondary else QQ3Colors.Accent,
-                size = 18.dp,
             )
         }
     }

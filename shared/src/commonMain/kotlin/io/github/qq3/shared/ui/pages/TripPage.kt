@@ -47,6 +47,7 @@ import io.github.qq3.shared.formatDuration
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.QQ3Icon
+import io.github.qq3.shared.ui.components.QQ3PullRefresh
 import io.github.qq3.shared.ui.components.glassCardSurface
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
@@ -86,6 +87,8 @@ fun TripPage(
     hasMore: Boolean,
     /** 云端同步中（不阻塞列表，只在顶栏提示） */
     syncing: Boolean,
+    /** 下拉刷新进行中（驱动刷新指示器） */
+    refreshing: Boolean,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenTrip: (TripEntry) -> Unit,
@@ -179,114 +182,109 @@ fun TripPage(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(QQ3Colors.Canvas)
-            .nestedScroll(loadMoreConnection),
-        contentPadding = PaddingValues(
-            start = QQ3Spacing.md,
-            end = QQ3Spacing.md,
-            bottom = QQ3Spacing.xl,
-        ),
-        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
+    QQ3PullRefresh(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
     ) {
-        item(key = "topbar") {
-            PageTopBar(
-                title = "行程记录",
-                subtitle = when {
-                    syncing -> "正在同步…"
-                    settings?.enabled == true -> "记录已开启"
-                    settings?.enabled == false -> "记录已关闭"
-                    else -> "记录状态未知"
-                },
-                // Tab 根页面：没有上级页面，不显示返回按钮
-                showBack = false,
-                onBack = {},
-                trailing = {
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(QQ3Shapes.Small))
-                            .clickable(onClick = onRefresh),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        QQ3Icon(IconKind.Refresh, QQ3Colors.Accent, size = 18.dp)
-                    }
-                },
-            )
-        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(QQ3Colors.Canvas)
+                .nestedScroll(loadMoreConnection),
+            contentPadding = PaddingValues(
+                start = QQ3Spacing.md,
+                end = QQ3Spacing.md,
+                bottom = QQ3Spacing.xl,
+            ),
+            verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
+        ) {
+            item(key = "topbar") {
+                PageTopBar(
+                    title = "行程记录",
+                    subtitle = when {
+                        syncing -> "正在同步…"
+                        settings?.enabled == true -> "记录已开启"
+                        settings?.enabled == false -> "记录已关闭"
+                        else -> "记录状态未知"
+                    },
+                    // Tab 根页面：没有上级页面，不显示返回按钮
+                    showBack = false,
+                    onBack = {},
+                )
+            }
 
-        if (loading && trips.isEmpty()) {
-            item(key = "loading") {
-                Row(
-                    Modifier.fillMaxWidth().height(120.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(color = QQ3Colors.Accent)
+            if (loading && trips.isEmpty()) {
+                item(key = "loading") {
+                    Row(
+                        Modifier.fillMaxWidth().height(120.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(color = QQ3Colors.Accent)
+                    }
                 }
             }
-        }
 
-        // 不再加「行程记录」二级标题：本页只有记录列表这一个内容块，
-        // 顶栏标题「行程记录」已说明页面身份，日期分组本身又承担了分组作用，
-        // 再挂一行标题纯属重复，还多占 26dp。
-        if (trips.isEmpty() && !loading) {
-            item(key = "empty") {
-                Text(
-                    "暂无行程记录",
-                    fontSize = QQ3Type.Label,
-                    color = QQ3Colors.InkSecondary,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            // 不再加「行程记录」二级标题：本页只有记录列表这一个内容块，
+            // 顶栏标题「行程记录」已说明页面身份，日期分组本身又承担了分组作用，
+            // 再挂一行标题纯属重复，还多占 26dp。
+            if (trips.isEmpty() && !loading) {
+                item(key = "empty") {
+                    Text(
+                        "暂无行程记录",
+                        fontSize = QQ3Type.Label,
+                        color = QQ3Colors.InkSecondary,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-        }
 
-        // 按日期分组：同一天的多次行程收在同一个日期标题下
-        items(grouped.entries.toList(), key = { it.key }) { (day, dayTrips) ->
-            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
-                Text(
-                    day,
-                    fontSize = QQ3Type.Label,
-                    fontWeight = FontWeight.Medium,
-                    color = QQ3Colors.InkSecondary,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card)),
-                ) {
-                    dayTrips.forEachIndexed { index, trip ->
-                        if (index > 0) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = QQ3Spacing.md)
-                                    .height(1.dp)
-                                    .background(QQ3Colors.SurfaceMuted),
+            // 按日期分组：同一天的多次行程收在同一个日期标题下
+            items(grouped.entries.toList(), key = { it.key }) { (day, dayTrips) ->
+                Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                    Text(
+                        day,
+                        fontSize = QQ3Type.Label,
+                        fontWeight = FontWeight.Medium,
+                        color = QQ3Colors.InkSecondary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .glassCardSurface(RoundedCornerShape(QQ3Shapes.Card)),
+                    ) {
+                        dayTrips.forEachIndexed { index, trip ->
+                            if (index > 0) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = QQ3Spacing.md)
+                                        .height(1.dp)
+                                        .background(QQ3Colors.SurfaceMuted),
+                                )
+                            }
+                            TripRow(
+                                trip = trip,
+                                startName = placeNames["${trip.id}:start"],
+                                endName = placeNames["${trip.id}:end"],
+                                onClick = { onOpenTrip(trip) },
                             )
                         }
-                        TripRow(
-                            trip = trip,
-                            startName = placeNames["${trip.id}:start"],
-                            endName = placeNames["${trip.id}:end"],
-                            onClick = { onOpenTrip(trip) },
-                        )
                     }
                 }
             }
-        }
 
-        // 页脚：加载态 / 提示 / 已到底
-        item(key = "footer") {
-            TripListFooter(
-                hasMore = hasMore,
-                loadingMore = loadingMore,
-                isEmpty = trips.isEmpty(),
-            )
+            // 页脚：加载态 / 提示 / 已到底
+            item(key = "footer") {
+                TripListFooter(
+                    hasMore = hasMore,
+                    loadingMore = loadingMore,
+                    isEmpty = trips.isEmpty(),
+                )
+            }
         }
     }
 }

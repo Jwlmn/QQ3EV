@@ -521,11 +521,21 @@ private fun AppContent(
     /** 云端同步进行中（顶部细进度提示用；不阻塞列表渲染）。 */
     var tripSyncing by remember { mutableStateOf(false) }
 
+    /** 行程列表下拉刷新进行中（只由用户下拉触发，驱动刷新指示器）。 */
+    var tripRefreshing by remember { mutableStateOf(false) }
+
     /** 本地缓存统计（我的页展示）；null 表示未启用本地库 */
     var cacheStats by remember { mutableStateOf<TripStoreStats?>(null) }
     /** 反向地理编码器（坐标 → 地名）；key 为空时自动禁用 */
     val addressResolver = remember { AddressResolver(tiandituAndroidKey, placeStore = repo.tripStore) }
     var loading by remember { mutableStateOf(false) }
+    /**
+     * 车况下拉刷新进行中。
+     *
+     * 与 [loading] 分开：loading 还被登录/首次加载使用，
+     * 而下拉指示器只应该由用户主动触发的刷新驱动。
+     */
+    var snapshotRefreshing by remember { mutableStateOf(false) }
     /**
      * 车况读取的串行锁。
      *
@@ -814,6 +824,8 @@ private fun AppContent(
         tripHasMore = false
         tripLoadingMore = false
         tripSyncing = false
+        tripRefreshing = false
+        snapshotRefreshing = false
         placeNames = emptyMap()
         loadError = null
         loadErrorNeedsLogin = false
@@ -922,17 +934,25 @@ private fun AppContent(
         }
     }
 
-    fun refresh() {
+    /**
+     * 手动刷新车况（下拉刷新）。
+     *
+     * @param withChargeSchedule 控制页需要同时刷新预约充电计划。
+     *   若用户正在编辑且草稿与车端计划不同，只更新车端计划，保留用户草稿。
+     */
+    fun refresh(withChargeSchedule: Boolean = false) {
         val v = vehicle ?: return
+        // 已有刷新在飞时忽略重复触发（下拉手势可能连续回调）
+        if (snapshotRefreshing) return
         // 手动刷新也开高频窗口：用户点刷新就是想看数字变
         markUserAction()
         scope.launch {
+            snapshotRefreshing = true
+            message = null
             // 手动刷新排队等前一次读完：用户点了就该有结果，
             // 不能像自动同步那样直接丢弃。
-            snapshotMutex.withLock {
-                loading = true
-                message = null
-                try {
+            try {
+                snapshotMutex.withLock {
                     val prev = snapshot
                     val next = withContext(Dispatchers.IO) { repo.readSnapshot(v.vin) }
                     snapshot = next
@@ -941,14 +961,34 @@ private fun AppContent(
                     if (notifier != null) {
                         AlertDetector.diff(prev, next).forEach { notifier.notify(it) }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (isAuthFailure(e)) dropSession(authReason(e))
-                    else message = "读取车况失败：${friendlyError(e)}"
-                } finally {
-                    loading = false
                 }
+                if (withChargeSchedule) {
+                    val scheduleResult = runCatching {
+                        withContext(Dispatchers.IO) { repo.readChargeSchedule(v.vin) }
+                    }
+                    scheduleResult.getOrNull()?.let { schedule ->
+                        // 草稿与旧车端计划不同 = 用户有未保存修改，不能被刷新覆盖。
+                        val dirty = chargeDraft != null &&
+                            !chargeDraft!!.sameEditableFieldsAs(
+                                chargeSchedule?.normalizedForEditing()
+                            )
+                        chargeSchedule = schedule
+                        if (!dirty) chargeDraft = schedule.normalizedForEditing()
+                    }
+                    scheduleResult.exceptionOrNull()?.let { e ->
+                        if (isAuthFailure(e)) dropSession(authReason(e))
+                        else if (message == null) {
+                            message = "读取预约计划失败：${friendlyError(e)}"
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isAuthFailure(e)) dropSession(authReason(e))
+                else message = "读取车况失败：${friendlyError(e)}"
+            } finally {
+                snapshotRefreshing = false
             }
         }
     }
@@ -1105,7 +1145,7 @@ private fun AppContent(
 
         // 首装 / 刚清过缓存：本地原先是空的，同步后才有了数据。
         // 这条分支必须单独处理——否则「合并」无从谈起，用户会停在
-        // 「暂无行程记录」上，得手动点刷新才能看到刚同步下来的行程。
+        // 「暂无行程记录」上，得下拉刷新才能看到刚同步下来的行程。
         if (trips.isEmpty()) {
             if (fresh.items.isEmpty()) return
             trips = fresh.items
@@ -1665,7 +1705,7 @@ private fun AppContent(
                     // 进入行程页时按需加载一次。
                     //
                     // 用 tripSettings 是否为空做守卫：Tab 来回切换不会重复拉取
-                    // （切走再切回时 tripSettings 已有值）。想强制刷新走页面上的刷新按钮。
+                    // （切走再切回时 tripSettings 已有值）。想强制刷新走行程页下拉刷新。
                     androidx.compose.runtime.LaunchedEffect(nav.route) {
                         if (nav.route == Route.Trip && tripSettings == null && !tripLoading) {
                             loadTripData()
@@ -1685,7 +1725,7 @@ private fun AppContent(
                         Route.Home -> HomePage(
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
-                            loading = loading,
+                            refreshing = snapshotRefreshing,
                             tiandituWebKey = tiandituWebKey,
                             onRefresh = { refresh() },
                             onNavigateToCar = {
@@ -1702,6 +1742,8 @@ private fun AppContent(
                         Route.Control -> ControlPage(
                             snapshot = snapshot!!,
                             busy = busy,
+                            refreshing = snapshotRefreshing,
+                            onRefresh = { refresh(withChargeSchedule = true) },
                             onAction = { runAction(it) },
                             airTemperature = airTemperature,
                             onAirTemperatureChange = {
@@ -1821,9 +1863,12 @@ private fun AppContent(
                             loadingMore = tripLoadingMore,
                             hasMore = tripHasMore,
                             syncing = tripSyncing,
+                            refreshing = tripRefreshing,
                             onRefresh = {
                                 val v = vehicle ?: return@TripPage
+                                if (tripSyncing) return@TripPage
                                 scope.launch {
+                                    tripRefreshing = true
                                     tripSyncing = true
                                     try {
                                         tripSettings = runCatching {
@@ -1845,6 +1890,7 @@ private fun AppContent(
                                         message = "读取行程失败：${friendlyError(e)}"
                                     } finally {
                                         tripSyncing = false
+                                        tripRefreshing = false
                                     }
                                 }
                             },
