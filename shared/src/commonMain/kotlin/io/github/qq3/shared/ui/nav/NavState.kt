@@ -49,6 +49,35 @@ sealed interface Route {
 }
 
 /**
+ * 每个 Tab 的根页面。
+ *
+ * 滑动切换 Tab 或点击底部导航时，都回到目标 Tab 的根页面。
+ * 二级页不在这里，它们通过 [ownerTab] 归属到某个 Tab。
+ */
+val Tab.rootRoute: Route
+    get() = when (this) {
+        Tab.HOME -> Route.Home
+        Tab.CONTROL -> Route.Control
+        Tab.TRIP -> Route.Trip
+        Tab.PROFILE -> Route.Profile
+    }
+
+/**
+ * 页面所属的 Tab。
+ *
+ * 二级页（如行程轨迹）仍属于进入它的那个 Tab。Pager 用它决定
+ * 「当前页是否应该展示二级页」——滑动到别的 Tab 时，目标页只展示根页，
+ * 滑回原 Tab 时也回到根页（与点击底部导航一致）。
+ */
+val Route.ownerTab: Tab
+    get() = when (this) {
+        Route.Home -> Tab.HOME
+        Route.Control -> Tab.CONTROL
+        Route.Trip, is Route.TripTrack -> Tab.TRIP
+        Route.Profile -> Tab.PROFILE
+    }
+
+/**
  * 导航状态。
  *
  * 设计取舍：不做完整路由栈（无需返回多级），
@@ -83,11 +112,19 @@ data class NavState(
     /** 点击底部 Tab：切 Tab 并回到该 Tab 的根页面 */
     fun selectTab(target: Tab): NavState = NavState(
         tab = target,
-        route = rootRouteOf(target),
+        route = target.rootRoute,
     )
 
-    /** 进入二级页 */
-    fun push(target: Route): NavState = copy(route = target)
+    /**
+     * 进入二级页。
+     *
+     * 同时把 tab 对齐到页面所属 Tab，避免出现「tab 还是旧页、route 已属于
+     * 另一个 Tab」的非法状态；Pager 的页内容按 [Route.ownerTab] 归属渲染。
+     */
+    fun push(target: Route): NavState = copy(
+        tab = target.ownerTab,
+        route = target,
+    )
 
     /**
      * 返回。
@@ -98,21 +135,12 @@ data class NavState(
     fun back(): NavState = copy(
         route = when (route) {
             is Route.TripTrack -> Route.Trip
-            else -> rootRouteOf(tab)
+            else -> tab.rootRoute
         },
     )
 
     private companion object {
         /** 各 Tab 的根页面。判断「是否二级页」与「返回去哪」都以它为准。 */
-        val TAB_ROOTS: Set<Route> = setOf(
-            Route.Home, Route.Control, Route.Trip, Route.Profile,
-        )
-
-        fun rootRouteOf(tab: Tab): Route = when (tab) {
-            Tab.HOME -> Route.Home
-            Tab.CONTROL -> Route.Control
-            Tab.TRIP -> Route.Trip
-            Tab.PROFILE -> Route.Profile
-        }
+        val TAB_ROOTS: Set<Route> = Tab.entries.mapTo(mutableSetOf()) { it.rootRoute }
     }
 }

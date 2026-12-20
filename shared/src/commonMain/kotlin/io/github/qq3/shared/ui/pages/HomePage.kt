@@ -104,6 +104,8 @@ fun HomePage(
     tiandituWebKey: String,
     onRefresh: () -> Unit,
     onNavigateToCar: () -> Unit,
+    /** 当前页是否在 Pager 中可见；离屏预组合时不能继续取手机定位。 */
+    active: Boolean = true,
 ) {
     // 快照坐标缺失（定位关闭/无效哨兵）或未配置天地图 key 时不显示地图。
     // 这种情况没有地图来吃剩余高度，由底部的 Spacer(weight(1f)) 兜底。
@@ -114,9 +116,9 @@ fun HomePage(
     } else null
     val showMap = pointJson != null && tiandituWebKey.isNotBlank()
 
-    // 手机当前位置（WGS84）：只在爱车页可见、App 在前台时取。
+    // 手机当前位置（WGS84）：只在爱车页可见（含 Pager 当前页判定）、App 在前台时取。
     // 与车算距离时在 GeoCoord 里对齐坐标系（手机转 GCJ02，车况已是 GCJ02）。
-    val phoneLocation = rememberPhoneLocation(active = showMap)
+    val phoneLocation = rememberPhoneLocation(active = showMap && active)
     // 手机定位是系统原生 WGS84，与天地图一致，不需要坐标转换。
     val myPointJson = phoneLocation?.let {
         """{"lon":${it.lon},"lat":${it.lat}}"""

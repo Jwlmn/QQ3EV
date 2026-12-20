@@ -1,6 +1,8 @@
 package io.github.qq3.shared.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +69,8 @@ import io.github.qq3.shared.ui.components.HomeSkeleton
 import io.github.qq3.shared.ui.nav.NavState
 import io.github.qq3.shared.ui.nav.Route
 import io.github.qq3.shared.ui.nav.Tab
+import io.github.qq3.shared.ui.nav.ownerTab
+import io.github.qq3.shared.ui.nav.rootRoute
 import io.github.qq3.shared.ui.components.Toast
 import io.github.qq3.shared.ui.components.ToastKind
 import io.github.qq3.shared.ui.components.inferToastKind
@@ -1677,6 +1682,53 @@ private fun AppContent(
             // 会形成「采样自己」的递归，表现为边缘闪烁与伪影。
             val backdropState = rememberHazeState()
             val contentState = rememberHazeState()
+
+            // 四个 Tab 用同一个横向 Pager 承载。nav 仍是导航语义的唯一来源：
+            // - 手指滑动：停稳后才把 nav 切到目标 Tab 的根页（见下方 settledPage）；
+            // - 底部导航：点击时只驱动 Pager 动画，同样等停稳后再更新 nav，
+            //   这样滑出中的二级页不会在半路突然变成根页。
+            val pagerState = rememberPagerState(
+                initialPage = nav.tab.ordinal,
+                pageCount = { Tab.entries.size },
+            )
+            val pagerTargetTab = Tab.entries.getOrElse(pagerState.targetPage) { nav.tab }
+
+            // 外部（如未来代码直接 selectTab）改变 nav.tab 时，让 Pager 跟过去。
+            LaunchedEffect(nav.tab) {
+                val targetPage = nav.tab.ordinal
+                if (pagerState.settledPage != targetPage) {
+                    pagerState.animateScrollToPage(targetPage)
+                }
+            }
+
+            // 手指滑动或 Pager 动画停稳后，才把 nav 更新为目标 Tab 的根页。
+            // 不在拖动过程中更新：否则滑出中的二级页会在半路突然变成根页。
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.settledPage }.collect { page ->
+                    val target = Tab.entries.getOrNull(page) ?: return@collect
+                    if (nav.tab != target) {
+                        nav = nav.selectTab(target)
+                    }
+                }
+            }
+
+            // 进入/滑向行程、我的时按需加载。用 targetPage 而不是 settledPage，
+            // 让页面在滑入动画期间就开始取数，避免先闪一帧「暂无行程记录」。
+            LaunchedEffect(pagerTargetTab) {
+                when (pagerTargetTab) {
+                    Tab.TRIP -> if (tripSettings == null && !tripLoading) loadTripData()
+                    Tab.PROFILE -> {
+                        val v = vehicle
+                        if (v != null) {
+                            cacheStats = withContext(Dispatchers.IO) {
+                                repo.tripCacheStats(v.vin)
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+
             // 内容卡片通过 CompositionLocal 读取环境底采样源：
             // 避免把 HazeState 一层层塞进 7 个页面的签名。
             CompositionLocalProvider(LocalCardHazeState provides backdropState) {
@@ -1702,26 +1754,17 @@ private fun AppContent(
                         // 内容区仍挂 hazeSource：Toast 浮在内容上方，需要采样它。
                         .hazeSource(contentState),
                 ) {
-                    // 进入行程页时按需加载一次。
-                    //
-                    // 用 tripSettings 是否为空做守卫：Tab 来回切换不会重复拉取
-                    // （切走再切回时 tripSettings 已有值）。想强制刷新走行程页下拉刷新。
-                    androidx.compose.runtime.LaunchedEffect(nav.route) {
-                        if (nav.route == Route.Trip && tripSettings == null && !tripLoading) {
-                            loadTripData()
-                        }
-                        // 进「我的」页时刷新本地缓存统计（清除后返回能看到最新数字）
-                        if (nav.route == Route.Profile) {
-                            val v = vehicle
-                            if (v != null) {
-                                cacheStats = withContext(Dispatchers.IO) {
-                                    repo.tripCacheStats(v.vin)
-                                }
-                            }
-                        }
-                    }
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        key = { Tab.entries[it].name },
+                    ) { page ->
+                        val pageTab = Tab.entries[page]
+                        // 只有二级页所属的 Tab 才渲染二级页；其它页永远渲染根页。
+                        // 这样滑动过程中滑出中的二级页保持原样，目标页是根页。
+                        val route = if (pageTab == nav.route.ownerTab) nav.route else pageTab.rootRoute
 
-                    when (val route = nav.route) {
+                        when (route) {
                         Route.Home -> HomePage(
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
@@ -1737,6 +1780,7 @@ private fun AppContent(
                                     }
                                 }
                             },
+                            active = pagerState.currentPage == page,
                         )
 
                         Route.Control -> ControlPage(
@@ -1919,6 +1963,7 @@ private fun AppContent(
                         }
 
                     }
+                    }
                 }
 
                 // 底部导航：作为 Column 的**同级子项**排在内容下方，占自己的高度。
@@ -1932,8 +1977,20 @@ private fun AppContent(
                 // 内容已经止于栏体上方，栏体背后只剩环境渐变，采样内容区会是空的。
                 if (nav.showsBottomNav) {
                     BottomNav(
-                        current = nav.tab,
-                        onSelect = { nav = nav.selectTab(it) },
+                        // 高亮跟随 Pager 的目标页：点击底部导航时能立刻亮起，
+                        // 手指拖动时也会在越过阈值后跟着目标页走。
+                        current = pagerTargetTab,
+                        onSelect = { target ->
+                            // 再点当前 Tab（例如在行程轨迹页点「行程」）：
+                            // 立即回到根页；其它 Tab 等 Pager 停稳后再由
+                            // settledPage 统一更新 nav，避免滑出中的二级页闪变。
+                            if (target == nav.tab) {
+                                nav = nav.selectTab(target)
+                            }
+                            scope.launch {
+                                pagerState.animateScrollToPage(target.ordinal)
+                            }
+                        },
                         hazeState = backdropState,
                     )
                 }
