@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,29 +66,30 @@ import org.jetbrains.compose.resources.imageResource
  *
  * | 区块 | 高度来源 |
  * | --- | --- |
- * | 顶栏（车名 + 驻车 / 状态） | 内容自适应 |
- * | 车图卡（车图 + 胎压 + 读数 + 开关状态） | 内容自适应 |
+ * | 顶栏（车名 + 驻车 / 状态 / 车锁） | 内容自适应 |
+ * | 车图卡（车图 + 胎压 + 开关状态） | 内容自适应 |
  * | 当前位置地图 | `weight(1f)` 吃掉剩余高度 |
  *
- * 实测 375dp 宽 / 816dp 高的屏：前两块约 360dp，地图能分到约 270dp。
+ * 实测 375dp 宽 / 816dp 高的屏：前两块约 290dp，地图能分到约 330dp。
  * 屏更矮时地图先被压缩；这是本页唯一会牺牲的区块，因为地图「看车在哪」
- * 对精度的要求远低于读数和胎压。
+ * 对精度的要求远低于胎压和开关状态。
  *
- * ## 为什么加回「电量 / 续航 / 车锁」读数
+ * ## 为什么去掉「电量 / 续航」、车锁移到顶栏（2026-12-20）
  *
- * 这三个读数曾被移走（理由是控制页已有）。真机看过之后推翻：
- * 首页只剩「一张图 + 一个地图」，没有任何数字，用户每次都要切页才知道
- * 电量还够不够。现在它们作为车图卡底部的一行，不额外占一张卡的高度。
+ * 电量与续航在「电量管理」页有更完整的呈现，首页不再重复；车锁状态
+ * 移到顶栏标题行右侧，车图卡里的读数行随之整行删除，腾出的高度全部
+ * 给地图。地图仍是 `weight(1f)` 吃剩余高度，页面底部留出与左右一致的
+ * 边距，避免地图卡片贴住屏幕底边。
  *
  * ## 为什么并入开关状态（2026-12-12）
  *
  * 用户要求把状态页的数据并入首页。驻车状态回答「车现在停没停」，
- * 接在顶栏车名后面；开关状态则接在读数行
- * 下方——车图卡从此自上而下是「车长什么样 → 每个轮子 → 够不够用 →
- * 门窗空调是否妥当」，一张卡回答完「这辆车现在怎么样」。
+ * 接在顶栏车名后面；开关状态接在车图与胎压下方——车图卡从此自上而下是
+ * 「车长什么样 → 每个轮子 → 门窗空调是否妥当」，一张卡回答完
+ * 「这辆车现在怎么样」。
  *
  * 开关状态行复用状态页留下的同一套文案与配色（见 [SwitchStateRow]），
- * 新增的约 72dp 全部由地图吸收，读数与开关状态不被压缩。
+ * 高度全部由地图吸收，开关状态不被压缩。
  *
  * 状态页本身已于 2026-12-12 删除：它的内容现在全在本页，单独一页只是重复。
  *
@@ -147,7 +147,12 @@ fun HomePage(
                 // scrollable，只为了把下拉手势转成嵌套滚动事件交给
                 // QQ3PullRefresh 处理（布局与高度分配保持原样）。
                 .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
-                .padding(horizontal = QQ3Spacing.md),
+                .padding(
+                    start = QQ3Spacing.md,
+                    end = QQ3Spacing.md,
+                    // 底部留白：地图卡不再贴住屏幕底边（与左右边距一致）。
+                    bottom = QQ3Spacing.md,
+                ),
             verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
         ) {
             Spacer(Modifier.height(QQ3Spacing.sm))
@@ -158,7 +163,7 @@ fun HomePage(
                 snapshot = snapshot,
             )
 
-            // ---- 车图 + 读数 + 四轮胎压（一张卡）----
+            // ---- 车图 + 四轮胎压 + 开关状态（一张卡）----
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -173,23 +178,8 @@ fun HomePage(
 
                 Spacer(Modifier.height(QQ3Spacing.sm))
 
-                // 读数行与胎压行之间用一条发丝线分隔：两行都是「四个并排的格子」，
-                // 没有线的话分不清哪一行是读数、哪一行是胎压。
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(QQ3Colors.Hairline),
-                )
-
-                Spacer(Modifier.height(QQ3Spacing.sm))
-
-                KeyMetrics(snapshot = snapshot)
-
-                Spacer(Modifier.height(QQ3Spacing.sm))
-
-                // 开关状态行与读数行之间同样用发丝线分隔：两行都是并排格子，
-                // 线上「够不够用」，线下「门窗空调是否妥当」。
+                // 开关状态行与胎压之间用一条发丝线分隔：线上「轮子正不正常」，
+                // 线下「门窗空调是否妥当」。
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -224,7 +214,13 @@ fun HomePage(
                     },
                 ) {
                     // 地图撑满卡片内容区，导航图标浮在地图右上角（「距我 X」正下方）。
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                    // 底部留出与卡片其他内边距一致的白边，地图不贴卡片底边。
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(bottom = QQ3Spacing.md),
+                    ) {
                         VehicleLocationMap(
                             tiandituKey = tiandituWebKey,
                             pointJson = pointJson,
@@ -274,7 +270,8 @@ fun HomePage(
 }
 
 /**
- * 顶栏：车名 + 驻车状态（圆点 + 文字）为第一行；「在线/离线 · 时间」为第二行。
+ * 顶栏：车名 + 驻车状态（圆点 + 文字）为第一行；「在线/离线 · 时间」为第二行；
+ * 车锁状态（图标 + 已锁/未锁）固定在标题区域右侧。
  *
  * 与上一版的差异一：VIN 不再拼进状态行。原来一行是
  * 「离线 · 最后在线 12-11 14:24 · ****4447」，窄屏上会被省略号截断，
@@ -359,104 +356,33 @@ private fun HomeTopBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-    }
-}
-
-/**
- * 关键读数：电量 / 续航 / 车锁，三格等宽并排。
- *
- * 只放三个而不是四个（里程在「我的」页）：首页的职责是「一眼看车够不够用」，
- * 里程是保养/统计用的，属于车辆档案。三格在 375dp 宽下每格约 100dp，
- * 数值 + 单位不会折行。
- */
-@Composable
-private fun KeyMetrics(snapshot: VehicleSnapshot) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-    ) {
-        MetricCell(
-            value = snapshot.batteryPercent?.toString() ?: "—",
-            unit = if (snapshot.batteryPercent != null) "%" else "",
-            label = "电量",
-            valueColor = homeBatteryColor(snapshot.batteryPercent),
-            modifier = Modifier.weight(1f),
-        )
-        MetricCell(
-            value = snapshot.rangeKm?.toString() ?: "—",
-            unit = if (snapshot.rangeKm != null) "km" else "",
-            label = "续航",
-            modifier = Modifier.weight(1f),
-        )
-        MetricCell(
-            value = when (snapshot.doorLocked) {
-                true -> "已锁"
-                false -> "未锁"
-                null -> "—"
-            },
-            unit = "",
-            // 标签是「车锁」而不是「车门」：本格取的是 doorLocked（车况 doorLock，
-            // 门锁状态），与下方开关状态行的「车门 已关/未关」（四门开关）是两回事。
-            // 曾误写成「车门」，与开关状态行的车门重名。
-            label = "车锁",
-            valueColor = when (snapshot.doorLocked) {
-                true -> QQ3Colors.Success
-                false -> QQ3Colors.Warning
-                null -> QQ3Colors.InkSecondary
-            },
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-/**
- * 读数格：数值大、单位小、标签在下，居中排布。
- *
- * 容器（56dp 高 / Button 圆角 / 浅灰底）与同一张卡里的胎压格完全一致，
- * 两行并排格子用同一种容器语言，页面才不会一半是线框一半是色块。
- */
-@Composable
-private fun MetricCell(
-    value: String,
-    unit: String,
-    label: String,
-    modifier: Modifier = Modifier,
-    valueColor: Color = QQ3Colors.Ink,
-) {
-    Column(
-        modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(QQ3Shapes.Button))
-            .background(QQ3Colors.SurfaceMuted),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        Spacer(Modifier.width(QQ3Spacing.sm))
+        // 车锁：原来在车图卡读数行里，现移到标题位置，给地图腾出高度。
+        // 取的是 doorLocked（车况 doorLock，门锁状态），与下方开关状态行的
+        // 「车门 已关/未关」（四门开关）是两回事。
+        val locked = snapshot.doorLocked
+        val lockColor = when (locked) {
+            true -> QQ3Colors.Success
+            false -> QQ3Colors.Warning
+            null -> QQ3Colors.InkSecondary
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            QQ3Icon(
+                kind = if (locked == false) IconKind.Unlock else IconKind.Lock,
+                tint = lockColor,
+                size = 16.dp,
+            )
+            Spacer(Modifier.width(4.dp))
             Text(
-                text = value,
-                fontSize = QQ3Type.BarTitle,
-                fontWeight = FontWeight.Bold,
-                color = valueColor,
+                text = when (locked) {
+                    true -> "已锁"
+                    false -> "未锁"
+                    null -> "—"
+                },
+                fontSize = QQ3Type.Value,
+                color = lockColor,
                 maxLines = 1,
             )
-            if (unit.isNotEmpty()) {
-                Text(
-                    text = unit,
-                    fontSize = QQ3Type.Meta,
-                    color = valueColor,
-                    modifier = Modifier.padding(start = 1.dp, bottom = 2.dp),
-                )
-            }
         }
-        Spacer(Modifier.height(1.dp))
-        Text(label, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary, maxLines = 1)
     }
-}
-
-/** 电量颜色：>50% 绿、>20% 橙、其余红；未知为灰。与 HeroCard 保持一致。 */
-private fun homeBatteryColor(percent: Int?): Color = when {
-    percent == null -> QQ3Colors.InkSecondary
-    percent > 50 -> QQ3Colors.BatteryHigh
-    percent > 20 -> QQ3Colors.BatteryMid
-    else -> QQ3Colors.BatteryLow
 }
