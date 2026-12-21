@@ -29,6 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,7 +48,7 @@ import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
-/** 我的：账号与车辆信息、本地缓存管理、退出登录。 */
+/** 我的：账号与车辆信息、本地缓存管理、标题栏退出按钮。 */
 @Composable
 fun ProfilePage(
     vehicle: Vehicle?,
@@ -71,9 +74,30 @@ fun ProfilePage(
             .padding(horizontal = QQ3Spacing.md),
         verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
-        // PageTitle 自带 16dp 上留白，这里不再另加 Spacer——
-        // 否则本页标题会比控制页低 16dp，两页并排切看会明显不齐。
-        PageTitle("我的")
+        // 退出登录收进标题右侧：原来的「账号」卡片占一整张卡高度，
+        // 页面内容已超出一屏，压缩为标题右侧一个图标按钮。
+        // 用 Box 叠加而不是并排 Row：PageTitle 自带 16dp 上留白，
+        // 并排会让标题比控制页下移，两页切换时标题不齐。
+        Box(Modifier.fillMaxWidth()) {
+            // PageTitle 自带 16dp 上留白，这里不再另加 Spacer——
+            // 否则本页标题会比控制页低 16dp，两页并排切看会明显不齐。
+            PageTitle("我的")
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    // 48dp 触控区与 20sp 标题文字垂直居中（文字高约 24dp）
+                    .padding(top = QQ3Spacing.xs)
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(QQ3Shapes.Small))
+                    .clickable(role = Role.Button, onClickLabel = "退出登录") {
+                        confirmLogout = true
+                    }
+                    .semantics { contentDescription = "退出登录" },
+                contentAlignment = Alignment.Center,
+            ) {
+                QQ3Icon(IconKind.Logout, QQ3Colors.Danger, size = 22.dp)
+            }
+        }
 
         SectionCard(title = "当前车辆") {
             Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
@@ -166,15 +190,6 @@ fun ProfilePage(
             }
         }
 
-        SectionCard(title = "账号") {
-            ActionRow(
-                icon = IconKind.User,
-                title = "退出登录",
-                subtitle = "清除本地会话，需重新验证",
-                onClick = { confirmLogout = true },
-                danger = true,
-            )
-        }
         // 尾部不留白，理由同 ControlPage。
     }
 

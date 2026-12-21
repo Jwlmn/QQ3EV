@@ -30,7 +30,7 @@ enum class IconKind {
     Snowflake, Wind, Hood, Plug, Tyre, Thermometer,
     Fire, Refresh, ChevronDown, ChevronUp, Car, Location,
     ChevronRight, Back, User, Settings, Gauge, Info,
-    Power, Horn, Navigate,
+    Power, Horn, Navigate, Logout,
 }
 
 @Composable
@@ -69,6 +69,7 @@ fun QQ3Icon(
             IconKind.Power -> drawPower(this, tint, stroke)
             IconKind.Horn -> drawHorn(this, tint, stroke)
             IconKind.Navigate -> drawNavigate(this, tint, stroke)
+            IconKind.Logout -> drawLogout(this, tint, stroke)
         }
     }
 }
@@ -403,6 +404,30 @@ private fun drawUser(d: DrawScope, c: Color, s: Stroke) {
             quadraticBezierTo(px(19.5f), px(14f), px(19.5f), px(20f))
         }
         drawPath(p, c, style = s)
+    }
+}
+
+/**
+ * 退出登录：左侧门框 + 向右箭头。
+ *
+ * 门框右侧不封口，箭头从门内穿出指向右侧，是「离开 / 退出」最通用的语义。
+ */
+private fun drawLogout(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val door = Path().apply {
+            moveTo(px(10f), px(4f))
+            lineTo(px(5f), px(4f))
+            lineTo(px(5f), px(20f))
+            lineTo(px(10f), px(20f))
+        }
+        drawPath(door, c, style = Stroke(width = s.width, cap = s.cap, join = StrokeJoin.Round))
+        drawLine(c, Offset(px(10f), px(12f)), Offset(px(20f), px(12f)), s.width, StrokeCap.Round)
+        val arrow = Path().apply {
+            moveTo(px(16f), px(8f))
+            lineTo(px(20f), px(12f))
+            lineTo(px(16f), px(16f))
+        }
+        drawPath(arrow, c, style = Stroke(width = s.width, cap = s.cap, join = StrokeJoin.Round))
     }
 }
 
