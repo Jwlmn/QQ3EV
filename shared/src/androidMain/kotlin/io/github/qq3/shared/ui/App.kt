@@ -49,6 +49,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.qq3.shared.api.CheryException
@@ -57,6 +58,7 @@ import io.github.qq3.shared.CaptchaImage
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.AirTemperature
+import io.github.qq3.shared.AppLock
 import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
@@ -465,9 +467,10 @@ fun App(
     notifier: Notifier? = null,
     tiandituWebKey: String = "",
     tiandituAndroidKey: String = "",
+    appLock: AppLock? = null,
 ) {
     QQ3Theme {
-        AppContent(repo, notifier, tiandituWebKey, tiandituAndroidKey)
+        AppContent(repo, notifier, tiandituWebKey, tiandituAndroidKey, appLock)
     }
 }
 
@@ -477,6 +480,7 @@ private fun AppContent(
     notifier: Notifier?,
     tiandituWebKey: String,
     tiandituAndroidKey: String,
+    appLock: AppLock?,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -593,6 +597,82 @@ private fun AppContent(
     var loggedIn by remember { mutableStateOf(repo.restore()) }
     // 导航状态：当前 Tab + 当前二级页
     var nav by remember { mutableStateOf(NavState()) }
+
+    // ---- 应用锁（生物识别 + 锁屏密码兜底）----
+    //
+    // 是否启用持久化在 SharedPreferences（只存一个布尔值）；锁状态只在内存里，
+    // 进程重建后按「已启用」重新上锁。冷启动时若已启用，直接进锁屏。
+    var lockEnabled by remember { mutableStateOf(appLock?.enabled ?: false) }
+    var locked by remember { mutableStateOf(lockEnabled) }
+    var lockAuthenticating by remember { mutableStateOf(false) }
+    var lockError by remember { mutableStateOf<String?>(null) }
+    var lockUnavailable by remember { mutableStateOf(false) }
+
+    /** 锁屏层请求解锁：系统验证成功后才会撤掉锁屏。 */
+    fun requestUnlock() {
+        val lock = appLock ?: return
+        if (lockAuthenticating) return
+        if (!lock.canAuthenticate()) {
+            lockUnavailable = true
+            lockError = "设备未设置可用的指纹、面容或锁屏密码"
+            return
+        }
+        lockUnavailable = false
+        lockError = null
+        lockAuthenticating = true
+        lock.authenticate(
+            title = "解锁应用",
+            subtitle = "验证指纹、面容或锁屏密码",
+        ) { ok, err ->
+            lockAuthenticating = false
+            if (ok) {
+                locked = false
+                lockError = null
+            } else {
+                lockError = err
+            }
+        }
+    }
+
+    /** 「我的」页切换应用锁：开启前先验证一次，确认本人且设备可用。 */
+    fun setAppLockEnabled(enabled: Boolean) {
+        val lock = appLock ?: return
+        if (!enabled) {
+            lock.enabled = false
+            lockEnabled = false
+            locked = false
+            lockError = null
+            lockUnavailable = false
+            message = "已关闭应用锁"
+            return
+        }
+        if (lockAuthenticating) return
+        if (!lock.canAuthenticate()) {
+            message = "设备未设置指纹、面容或锁屏密码，无法开启"
+            return
+        }
+        lockAuthenticating = true
+        lock.authenticate(
+            title = "开启应用锁",
+            subtitle = "先验证一次以确认身份",
+        ) { ok, err ->
+            lockAuthenticating = false
+            if (ok) {
+                lock.enabled = true
+                lockEnabled = true
+                locked = false
+                message = "已开启应用锁"
+            } else {
+                message = "未开启应用锁：${err ?: "验证已取消"}"
+            }
+        }
+    }
+
+    // 锁定期间给窗口加 FLAG_SECURE：最近任务预览与截屏都不显示车辆内容。
+    // 解锁后清除，正常截图不受影响。
+    LaunchedEffect(lockEnabled, locked) {
+        appLock?.setSecureWindow(lockEnabled && locked)
+    }
 
     /**
      * 用户最近一次主动操作的时间戳（车控、空调下发、手动刷新）。
@@ -1514,6 +1594,29 @@ private fun AppContent(
     // 现在循环体每轮读一次最新状态，档位变化最迟在「本轮 delay 走完」时生效，
     // 不需要也不允许靠 key 重启来切换。
     val lifecycleOwner = LocalLifecycleOwner.current
+    // 应用锁：切到后台立即上锁。用 ON_STOP 而不是 ON_PAUSE——系统生物识别弹窗、
+    // 权限弹窗也会触发 onPause，ON_STOP 才代表 App 真正离开前台。
+    // 验证进行中（例如从「我的」页开启应用锁时弹系统验证）不锁，避免自己锁自己。
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (lockEnabled && !lockAuthenticating) {
+                        locked = true
+                        lockError = null
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    if (lockEnabled && locked) {
+                        lockUnavailable = appLock?.canAuthenticate() == false
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     // ⚠️ 必须 rememberUpdatedState：effect 的 key 不含网络状态（否则每次开关网
     // 都会重启循环、重置 delay）。直接捕获 Boolean 会让循环永远读到启动那一刻的旧值，
     // 表现为「网断了还在打接口 / 网好了却一直不发」。
@@ -1873,6 +1976,9 @@ private fun AppContent(
                             vehicle = vehicle,
                             snapshot = snapshot,
                             cacheStats = cacheStats,
+                            appLockEnabled = lockEnabled,
+                            appLockBusy = lockAuthenticating,
+                            onAppLockChange = { setAppLockEnabled(it) },
                             onClearCache = {
                                 val v = vehicle
                                 scope.launch {
@@ -2133,6 +2239,25 @@ private fun AppContent(
                 )
             }
         }
+
+        // 应用锁锁屏层：最后绘制，盖住所有页面、弹窗与提示。
+        if (lockEnabled && locked) {
+            AppLockScreen(
+                busy = lockAuthenticating,
+                error = lockError,
+                unavailable = lockUnavailable,
+                onUnlock = { requestUnlock() },
+                onDisable = {
+                    // 设备上已没有任何可用验证方式（未设锁屏、指纹被移除等）时的兜底出口，
+                    // 否则用户会被永久挡在 App 外。
+                    appLock?.enabled = false
+                    lockEnabled = false
+                    locked = false
+                    lockError = null
+                    lockUnavailable = false
+                },
+            )
+        }
     }
 }
 
@@ -2307,7 +2432,7 @@ private fun QQ3TextField(
 
 /** 统一风格的主按钮。 */
 @Composable
-private fun QQ3PrimaryButton(
+internal fun QQ3PrimaryButton(
     text: String,
     enabled: Boolean,
     onClick: () -> Unit,

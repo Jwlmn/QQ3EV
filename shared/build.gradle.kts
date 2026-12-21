@@ -33,6 +33,8 @@ kotlin {
             dependencies {
                 // PlatformBackHandler 桥接 androidx.activity.compose.BackHandler
                 implementation("androidx.activity:activity-compose:1.9.3")
+                // 应用锁：BiometricPrompt（指纹/面容）+ 系统锁屏密码兜底
+                implementation("androidx.biometric:biometric:1.4.0")
                 // 生命周期门控：车况自动同步要「退到后台就停」，
                 // 用 repeatOnLifecycle + LocalLifecycleOwner。
                 // activity-compose 只传递引入 lifecycle-runtime，不含 compose 侧封装。

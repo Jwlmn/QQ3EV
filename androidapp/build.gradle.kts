@@ -94,6 +94,8 @@ android {
 dependencies {
     implementation(project(":shared"))
     implementation("androidx.activity:activity-compose:1.9.3")
+    // MainActivity 需要继承 FragmentActivity，供 androidx.biometric 的 BiometricPrompt 使用
+    implementation("androidx.fragment:fragment:1.8.9")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.json:json:20240303")
     // shared 模块的 compose 依赖不会自动传递到 app，需显式声明

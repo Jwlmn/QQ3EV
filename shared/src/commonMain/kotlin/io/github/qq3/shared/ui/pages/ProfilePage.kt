@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +54,11 @@ fun ProfilePage(
     cacheStats: TripStoreStats?,
     onClearCache: () -> Unit,
     onLogout: () -> Unit,
+    /** 应用锁（指纹/面容/锁屏密码）是否已开启 */
+    appLockEnabled: Boolean = false,
+    /** 正在等待系统验证（开启/关闭过程中禁用开关，避免重复弹窗） */
+    appLockBusy: Boolean = false,
+    onAppLockChange: (Boolean) -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
@@ -82,6 +90,44 @@ fun ProfilePage(
                         false -> "离线"
                         null -> null
                     },
+                )
+            }
+        }
+
+        SectionCard(title = "安全") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = QQ3Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                QQ3Icon(IconKind.Lock, QQ3Colors.Accent, size = 20.dp)
+                Spacer(Modifier.size(QQ3Spacing.sm))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "应用锁",
+                        fontSize = QQ3Type.Value,
+                        fontWeight = FontWeight.Medium,
+                        color = QQ3Colors.Ink,
+                    )
+                    Text(
+                        if (appLockEnabled) {
+                            "已开启：每次打开或从后台返回都需验证"
+                        } else {
+                            "开启后使用指纹、面容或锁屏密码解锁 App"
+                        },
+                        fontSize = QQ3Type.Meta,
+                        color = QQ3Colors.InkSecondary,
+                    )
+                }
+                Switch(
+                    checked = appLockEnabled,
+                    onCheckedChange = onAppLockChange,
+                    enabled = !appLockBusy,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = QQ3Colors.Accent,
+                    ),
                 )
             }
         }
