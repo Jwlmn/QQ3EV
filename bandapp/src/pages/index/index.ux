@@ -17,15 +17,14 @@
 			</div>
 		</div>
 
-		<div class="battery-stats" @click="openPanel('battery')">
-			<div class="battery-col">
-				<text class="battery-range">{{rangeText}}</text>
-				<text class="battery-label">续航</text>
-			</div>
-			<div class="battery-divider"></div>
-			<div class="battery-col">
-				<text class="battery-value">{{batteryText}}</text>
-				<text class="battery-label">电量</text>
+		<div class="battery-ring" @click="openPanel('battery')">
+			<div class="ring-wrap">
+				<div class="ring-dot {{$item.cls}}" for="{{ringDots}}" tid="id"></div>
+				<div class="ring-center">
+					<text class="ring-label">综合续航</text>
+					<text class="ring-range">{{rangeText}}</text>
+					<text class="ring-percent">电量 {{batteryText}}</text>
+				</div>
 			</div>
 		</div>
 
@@ -72,7 +71,7 @@
 			<div class="panel-body">
 				<div class="panel-content" if="{{panelBattery}}">
 					<text class="big-value">{{batteryText}}</text>
-					<text class="big-label">续航 {{rangeText}}</text>
+					<text class="big-label">综合续航 {{rangeText}}</text>
 					<div class="info-card">
 						<div class="info-row">
 							<text class="info-k">在线状态</text>
@@ -192,7 +191,7 @@ export default {
 		debugState: 'state ?',
 		debugStep: 'boot',
 		debugText: 'state ? boot',
-		version: '0.1.9',
+		version: '0.2.0',
 		busy: false,
 		busyType: '',
 		msg: '',
@@ -212,6 +211,7 @@ export default {
 
 		batteryText: '--',
 		rangeText: '--',
+		ringDots: [],
 		onlineText: '状态未知',
 		statusLine: '状态未知',
 		chargingText: '未知',
@@ -565,6 +565,7 @@ export default {
 			? '--' : this.batteryPercent + '%';
 		this.rangeText = (this.rangeKm === null || this.rangeKm === undefined)
 			? '--' : this.rangeKm + ' km';
+		this.ringDots = this.buildRingDots();
 
 		const lastSeen = this.formatLastSeen(this.dataTime);
 		if (this.online === true) {
@@ -632,6 +633,23 @@ export default {
 		} else {
 			this.airTempText = this.airTemperature + '°';
 		}
+	},
+
+	buildRingDots() {
+		const total = 30;
+		let active = 0;
+		if (this.batteryPercent !== null && this.batteryPercent !== undefined && !isNaN(this.batteryPercent)) {
+			const p = Math.max(0, Math.min(100, this.batteryPercent));
+			active = Math.round((p / 100) * total);
+		}
+		const dots = [];
+		for (let i = 0; i < total; i++) {
+			dots.push({
+				id: i,
+				cls: 'dot-pos-' + i + (i < active ? ' dot-on' : '')
+			});
+		}
+		return dots;
 	},
 
 	formatLastSeen(raw) {
@@ -1099,52 +1117,100 @@ export default {
 	margin-top: 2px;
 }
 
-.battery-stats {
-	width: 304px;
-	height: 96px;
-	margin-top: 10px;
-	padding: 0 16px;
+.battery-ring {
+	width: 336px;
+	height: 140px;
+	margin-top: 8px;
 	flex-direction: row;
 	align-items: center;
-	justify-content: space-between;
+	justify-content: center;
 }
 
-.battery-col {
-	width: 128px;
-	flex-direction: column;
-	align-items: center;
+.ring-wrap {
+	width: 140px;
+	height: 140px;
+	position: relative;
 }
 
-.battery-label {
-	font-size: 12px;
-	color: #b8b8b8;
-	margin-top: 2px;
-}
-
-.battery-range {
-	font-size: 34px;
-	font-weight: bold;
-	color: #ffd84d;
-	text-align: center;
-}
-
-.battery-value {
-	font-size: 34px;
-	font-weight: bold;
-	color: #ffffff;
-	text-align: center;
-}
-
-.battery-divider {
-	width: 1px;
-	height: 52px;
+.ring-dot {
+	position: absolute;
+	width: 6px;
+	height: 6px;
+	border-radius: 3px;
 	background-color: #333333;
 }
 
+.dot-on {
+	background-color: #ffd84d;
+}
+
+.ring-center {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 140px;
+	height: 140px;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+.ring-label {
+	font-size: 11px;
+	color: #b8b8b8;
+	letter-spacing: 1px;
+}
+
+.ring-range {
+	font-size: 26px;
+	font-weight: bold;
+	color: #ffffff;
+	margin-top: 2px;
+	text-align: center;
+}
+
+.ring-percent {
+	font-size: 13px;
+	color: #ffd84d;
+	margin-top: 4px;
+	text-align: center;
+}
+
+.dot-pos-0 { left: 67px; top: 5px; }
+.dot-pos-1 { left: 80px; top: 6px; }
+.dot-pos-2 { left: 92px; top: 10px; }
+.dot-pos-3 { left: 103px; top: 17px; }
+.dot-pos-4 { left: 113px; top: 26px; }
+.dot-pos-5 { left: 121px; top: 36px; }
+.dot-pos-6 { left: 126px; top: 48px; }
+.dot-pos-7 { left: 129px; top: 61px; }
+.dot-pos-8 { left: 129px; top: 73px; }
+.dot-pos-9 { left: 126px; top: 86px; }
+.dot-pos-10 { left: 121px; top: 98px; }
+.dot-pos-11 { left: 113px; top: 108px; }
+.dot-pos-12 { left: 103px; top: 117px; }
+.dot-pos-13 { left: 92px; top: 124px; }
+.dot-pos-14 { left: 80px; top: 128px; }
+.dot-pos-15 { left: 67px; top: 129px; }
+.dot-pos-16 { left: 54px; top: 128px; }
+.dot-pos-17 { left: 42px; top: 124px; }
+.dot-pos-18 { left: 31px; top: 117px; }
+.dot-pos-19 { left: 21px; top: 108px; }
+.dot-pos-20 { left: 13px; top: 98px; }
+.dot-pos-21 { left: 8px; top: 86px; }
+.dot-pos-22 { left: 5px; top: 73px; }
+.dot-pos-23 { left: 5px; top: 61px; }
+.dot-pos-24 { left: 8px; top: 48px; }
+.dot-pos-25 { left: 13px; top: 36px; }
+.dot-pos-26 { left: 21px; top: 26px; }
+.dot-pos-27 { left: 31px; top: 17px; }
+.dot-pos-28 { left: 42px; top: 10px; }
+.dot-pos-29 { left: 54px; top: 6px; }
+
 .grid-row {
 	width: 304px;
-	height: 108px;
-	margin: 12px 16px 0 16px;
+	height: 90px;
+	margin: 10px 16px 0 16px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
@@ -1152,8 +1218,8 @@ export default {
 
 .card-btn {
 	width: 148px;
-	height: 108px;
-	border-radius: 22px;
+	height: 90px;
+	border-radius: 20px;
 	background-color: #1c1c1c;
 	border-width: 0;
 	flex-direction: column;
