@@ -67,6 +67,7 @@ class WearBridge(
     private var lastPermissionRequestAt: Long = 0L
 
     private var cachedVin: String? = null
+    private var cachedVehicleName: String? = null
 
     private val serviceListener = object : OnServiceConnectionListener {
         override fun onServiceConnected() {
@@ -296,10 +297,12 @@ class WearBridge(
         cachedVin?.let { return it }
         val vehicle = repo.discoverVehicles().firstOrNull()
             ?: throw IllegalStateException("账号下未发现车辆")
+        cachedVehicleName = vehicle.name ?: vehicle.model
         return vehicle.vin.also { cachedVin = it }
     }
 
     private fun snapshotJson(snapshot: VehicleSnapshot): JSONObject = JSONObject().apply {
+        cachedVehicleName?.let { put("vehicleName", it) }
         snapshot.batteryPercent?.let { put("batteryPercent", it) }
         snapshot.rangeKm?.let { put("rangeKm", it) }
         snapshot.doorLocked?.let { put("doorLocked", it) }
@@ -317,6 +320,7 @@ class WearBridge(
         snapshot.airTemperature?.let { put("airTemperature", it) }
         snapshot.online?.let { put("online", it) }
         snapshot.charging?.let { put("charging", it) }
+        snapshot.parking?.let { put("parking", it) }
         snapshot.dataTime?.let { put("dataTime", it) }
     }
 

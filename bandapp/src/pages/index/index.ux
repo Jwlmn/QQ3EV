@@ -2,37 +2,46 @@
 	<div class="page">
 		<div class="top">
 			<div class="top-left">
-				<text class="brand">QQ3 EV</text>
-				<text class="conn {{connected ? 'on' : 'off'}}">{{connText}}</text>
+				<div class="hero-title-row">
+					<text class="hero-name">{{vehicleName}}</text>
+					<div class="parking-dot {{parkingDotClass}}"></div>
+					<text class="hero-parking {{parkingClass}}">{{parkingText}}</text>
+				</div>
+				<text class="hero-status">{{statusLine}}</text>
 			</div>
-			<div class="refresh" @click="onRefresh">
-				<text class="refresh-text">{{busy ? '…' : '刷新'}}</text>
+			<div class="top-right">
+				<div class="refresh" @click="onRefresh">
+					<text class="refresh-text">{{busy ? '…' : '刷新'}}</text>
+				</div>
+				<text class="conn {{connected ? 'conn-on' : 'conn-off'}}">{{connText}}</text>
 			</div>
 		</div>
 
-		<div class="hero">
-			<text class="lock-state">{{lockText}}</text>
-			<text class="hero-sub {{onlineClass}}">{{heroSub}}</text>
-		</div>
-
-		<div class="circle" @click="openPanel('battery')">
-			<text class="circle-range">{{rangeText}}</text>
-			<text class="circle-battery">电量 {{batteryText}}</text>
+		<div class="battery-stats" @click="openPanel('battery')">
+			<div class="battery-col">
+				<text class="battery-range">{{rangeText}}</text>
+				<text class="battery-label">续航</text>
+			</div>
+			<div class="battery-divider"></div>
+			<div class="battery-col">
+				<text class="battery-value">{{batteryText}}</text>
+				<text class="battery-label">电量</text>
+			</div>
 		</div>
 
 		<div class="grid-row">
-			<div class="card-btn" @click="openPanel('lock')">
+			<div class="card-btn" @click="onLockClick">
 				<text class="card-label">车锁</text>
 				<text class="card-value">{{lockText}}</text>
 			</div>
-			<div class="card-btn" @click="openPanel('window')">
+			<div class="card-btn" @click="openWindowPicker">
 				<text class="card-label">车窗</text>
 				<text class="card-value">{{windowText}}</text>
 			</div>
 		</div>
 
 		<div class="grid-row">
-			<div class="card-btn" @click="openPanel('find')">
+			<div class="card-btn" @click="onFindClick">
 				<text class="card-label">寻车</text>
 				<text class="card-value card-value-small">鸣笛闪灯</text>
 			</div>
@@ -128,6 +137,27 @@
 			</div>
 		</div>
 
+		<div class="mask" if="{{windowPickerOn}}">
+			<div class="picker-sheet">
+				<text class="picker-title">选择车窗档位</text>
+				<picker
+					class="window-picker"
+					type="text"
+					range="{{windowRange}}"
+					selected="{{windowPickerIndex}}"
+					onchange="onWindowPickerChange"
+				></picker>
+				<div class="picker-actions">
+					<div class="picker-btn" @click="closeWindowPicker">
+						<text class="picker-btn-text">取消</text>
+					</div>
+					<div class="picker-btn picker-btn-primary" @click="confirmWindowPicker">
+						<text class="picker-btn-text picker-btn-text-primary">确定</text>
+					</div>
+				</div>
+			</div>
+		</div>
+
 		<div class="mask" if="{{confirmOn}}">
 			<div class="dialog">
 				<text class="dialog-title">{{confirmTitle}}</text>
@@ -136,7 +166,7 @@
 					<div class="dialog-btn" @click="cancelConfirm">
 						<text class="dialog-btn-text">取消</text>
 					</div>
-					<div class="dialog-btn primary" @click="doConfirm">
+					<div class="dialog-btn dialog-primary" @click="doConfirm">
 						<text class="dialog-btn-text primary-text">确认</text>
 					</div>
 				</div>
@@ -175,19 +205,24 @@ export default {
 		airTemperature: AIR_DEFAULT,
 		online: null,
 		charging: null,
+		parking: null,
+		vehicleName: '我的 QQ3',
+		dataTime: '',
 
 		batteryText: '--',
 		rangeText: '--',
 		onlineText: '状态未知',
-		heroSub: '状态未知',
+		statusLine: '状态未知',
 		chargingText: '未知',
+		parkingText: '驻车未知',
 		lockText: '未知',
 		lockActionText: '上锁',
 		windowText: '未知',
 		airText: '已关闭',
 		airPowerLongText: '开启空调',
 		airTempText: '24°',
-		onlineClass: '',
+		parkingClass: '',
+		parkingDotClass: '',
 
 		panelOpen: false,
 		panelTitle: '',
@@ -201,6 +236,9 @@ export default {
 		confirmTitle: '',
 		confirmText: '',
 		pendingAction: '',
+		windowPickerOn: false,
+		windowRange: ['关窗', '留缝', '开窗'],
+		windowPickerIndex: 0,
 
 		conn: null,
 		lastState: null,
@@ -357,6 +395,41 @@ export default {
 		this.pendingAction = '';
 	},
 
+	openWindowPicker() {
+		if (!this.ensureReady()) return;
+		if (this.windowMode === 'closed') {
+			this.windowPickerIndex = 0;
+		} else if (this.windowMode === 'vent') {
+			this.windowPickerIndex = 1;
+		} else if (this.windowMode === 'open') {
+			this.windowPickerIndex = 2;
+		} else {
+			this.windowPickerIndex = 0;
+		}
+		this.confirmOn = false;
+		this.pendingAction = '';
+		this.windowPickerOn = true;
+	},
+
+	onWindowPickerChange(e) {
+		if (!e) return;
+		const idx = parseInt(e.newSelected, 10);
+		if (!isNaN(idx)) {
+			this.windowPickerIndex = idx;
+		}
+	},
+
+	closeWindowPicker() {
+		this.windowPickerOn = false;
+	},
+
+	confirmWindowPicker() {
+		const modes = ['closed', 'vent', 'open'];
+		const mode = modes[this.windowPickerIndex] || 'closed';
+		this.windowPickerOn = false;
+		this.onWindowClick(mode);
+	},
+
 	onRawMessage(res) {
 		let payload = res;
 		if (res && typeof res === 'object' && res.data !== undefined) {
@@ -469,6 +542,15 @@ export default {
 		if (data.charging !== undefined && data.charging !== null) {
 			this.charging = data.charging;
 		}
+		if (data.parking !== undefined && data.parking !== null) {
+			this.parking = data.parking;
+		}
+		if (data.vehicleName) {
+			this.vehicleName = data.vehicleName;
+		}
+		if (data.dataTime) {
+			this.dataTime = data.dataTime;
+		}
 		this.updateDerived();
 	},
 
@@ -478,17 +560,31 @@ export default {
 		this.rangeText = (this.rangeKm === null || this.rangeKm === undefined)
 			? '--' : this.rangeKm + ' km';
 
+		const lastSeen = this.formatLastSeen(this.dataTime);
 		if (this.online === true) {
 			this.onlineText = this.charging === true ? '充电中' : '在线';
-			this.onlineClass = 'on';
+			this.statusLine = lastSeen ? '在线 · ' + lastSeen : '在线';
 		} else if (this.online === false) {
 			this.onlineText = '离线';
-			this.onlineClass = 'off';
+			this.statusLine = lastSeen ? '离线 · 最后在线 ' + lastSeen : '离线';
 		} else {
 			this.onlineText = '状态未知';
-			this.onlineClass = '';
+			this.statusLine = lastSeen ? '最后上报 ' + lastSeen : '状态未知';
 		}
-		this.heroSub = this.onlineText;
+
+		if (this.parking === true) {
+			this.parkingText = '驻车中';
+			this.parkingClass = 'parking-on';
+			this.parkingDotClass = 'parking-dot-on';
+		} else if (this.parking === false) {
+			this.parkingText = '行驶中';
+			this.parkingClass = 'parking-off';
+			this.parkingDotClass = 'parking-dot-off';
+		} else {
+			this.parkingText = '驻车未知';
+			this.parkingClass = '';
+			this.parkingDotClass = '';
+		}
 
 		if (this.charging === true) {
 			this.chargingText = '充电中';
@@ -530,6 +626,20 @@ export default {
 		} else {
 			this.airTempText = this.airTemperature + '°';
 		}
+	},
+
+	formatLastSeen(raw) {
+		if (!raw) return '';
+		const parts = String(raw).split(/[- :]/);
+		if (parts.length < 5) return '';
+		const nums = [];
+		for (let i = 0; i < 5; i++) {
+			const n = parseInt(parts[i], 10);
+			if (isNaN(n)) return '';
+			nums.push(n);
+		}
+		const pad = (v) => (v < 10 ? '0' + v : '' + v);
+		return pad(nums[1]) + '-' + pad(nums[2]) + ' ' + pad(nums[3]) + ':' + pad(nums[4]);
 	},
 
 	ensureReady() {
@@ -893,23 +1003,22 @@ export default {
 	flex-direction: column;
 }
 
-.brand {
-	font-size: 16px;
-	font-weight: bold;
-	color: #ffd84d;
-	letter-spacing: 2px;
+.top-right {
+	flex-direction: column;
+	align-items: flex-end;
 }
 
 .conn {
 	font-size: 12px;
-	margin-top: 2px;
+	margin-top: 4px;
+	text-align: right;
 }
 
-.conn.on {
+.conn-on {
 	color: #4ce08a;
 }
 
-.conn.off {
+.conn-off {
 	color: #ff9e4a;
 }
 
@@ -929,67 +1038,99 @@ export default {
 	color: #000000;
 }
 
-.hero {
-	width: 336px;
-	height: 56px;
-	flex-direction: column;
+.hero-title-row {
+	flex-direction: row;
 	align-items: center;
-	justify-content: center;
 }
 
-.lock-state {
-	font-size: 40px;
+.hero-name {
+	font-size: 20px;
 	font-weight: bold;
 	color: #ffffff;
-	text-align: center;
 }
 
-.hero-sub {
+.parking-dot {
+	width: 8px;
+	height: 8px;
+	margin-left: 8px;
+	margin-right: 4px;
+	border-radius: 4px;
+	background-color: #8a8a8a;
+}
+
+.parking-dot-on {
+	background-color: #4ce08a;
+}
+
+.parking-dot-off {
+	background-color: #ff9e4a;
+}
+
+.hero-parking {
 	font-size: 15px;
-	color: #d0d0d0;
-	margin-top: 2px;
-	text-align: center;
+	color: #b8b8b8;
 }
 
-.hero-sub.on {
+.parking-on {
 	color: #4ce08a;
 }
 
-.hero-sub.off {
+.parking-off {
 	color: #ff9e4a;
 }
 
-.circle {
-	width: 128px;
-	height: 128px;
-	margin-top: 4px;
-	border-radius: 64px;
-	border-width: 2px;
-	border-color: #ffd84d;
-	background-color: #000000;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
+.hero-status {
+	font-size: 12px;
+	color: #b8b8b8;
+	margin-top: 2px;
 }
 
-.circle-range {
-	font-size: 28px;
+.battery-stats {
+	width: 304px;
+	height: 96px;
+	margin-top: 10px;
+	padding: 0 16px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.battery-col {
+	width: 128px;
+	flex-direction: column;
+	align-items: center;
+}
+
+.battery-label {
+	font-size: 12px;
+	color: #b8b8b8;
+	margin-top: 2px;
+}
+
+.battery-range {
+	font-size: 34px;
 	font-weight: bold;
 	color: #ffd84d;
 	text-align: center;
 }
 
-.circle-battery {
-	font-size: 14px;
-	color: #e0e0e0;
-	margin-top: 4px;
+.battery-value {
+	font-size: 34px;
+	font-weight: bold;
+	color: #ffffff;
 	text-align: center;
+}
+
+.battery-divider {
+	width: 1px;
+	height: 52px;
+	background-color: #333333;
 }
 
 .grid-row {
 	width: 304px;
-	height: 72px;
-	margin: 8px 16px 0 16px;
+	height: 108px;
+	margin: 12px 16px 0 16px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
@@ -997,24 +1138,23 @@ export default {
 
 .card-btn {
 	width: 148px;
-	height: 72px;
-	border-radius: 18px;
-	background-color: #262626;
-	border-width: 2px;
-	border-color: #a8a8a8;
+	height: 108px;
+	border-radius: 22px;
+	background-color: #1c1c1c;
+	border-width: 0;
 	flex-direction: column;
 	justify-content: center;
 	align-items: center;
 }
 
 .card-label {
-	font-size: 12px;
+	font-size: 13px;
 	color: #ffd84d;
 	text-align: center;
 }
 
 .card-value {
-	font-size: 20px;
+	font-size: 22px;
 	font-weight: bold;
 	color: #ffffff;
 	margin-top: 2px;
@@ -1022,7 +1162,7 @@ export default {
 }
 
 .card-value-small {
-	font-size: 17px;
+	font-size: 18px;
 }
 
 .bottom {
@@ -1269,6 +1409,68 @@ export default {
 	align-items: center;
 }
 
+.picker-sheet {
+	width: 300px;
+	padding: 16px;
+	border-radius: 24px;
+	background-color: #1c1c1c;
+	border-width: 2px;
+	border-color: #a8a8a8;
+	flex-direction: column;
+	align-items: center;
+}
+
+.picker-title {
+	font-size: 16px;
+	font-weight: bold;
+	color: #ffffff;
+}
+
+.window-picker {
+	width: 260px;
+	height: 160px;
+	margin-top: 8px;
+	font-size: 22px;
+	color: #b8b8b8;
+	selected-font-size: 26px;
+	selected-color: #ffd84d;
+	selected-background-color: #262626;
+}
+
+.picker-actions {
+	width: 260px;
+	margin-top: 12px;
+	flex-direction: row;
+	justify-content: space-between;
+}
+
+.picker-btn {
+	width: 120px;
+	height: 44px;
+	border-radius: 22px;
+	background-color: #3a3a3a;
+	border-width: 2px;
+	border-color: #a8a8a8;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.picker-btn-primary {
+	background-color: #ffd84d;
+	border-color: #ffd84d;
+}
+
+.picker-btn-text {
+	font-size: 16px;
+	font-weight: bold;
+	color: #ffffff;
+}
+
+.picker-btn-text-primary {
+	color: #000000;
+}
+
 .dialog {
 	width: 280px;
 	height: 170px;
@@ -1310,7 +1512,7 @@ export default {
 	flex-direction: row;
 }
 
-.dialog-btn.primary {
+.dialog-primary {
 	background-color: #ffd84d;
 	border-color: #ffd84d;
 }
