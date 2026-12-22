@@ -66,6 +66,13 @@ class KeystoreSessionStore(context: Context) : SessionStore {
 }
 
 class QQ3App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // 手环桥接的安全闸门：进程由前台服务单独拉起时按「应用锁已锁定」处理；
+        // App 解锁后由组合层放开。
+        io.github.qq3.shared.WearBridgeGate.init(this)
+    }
+
     /** 行程本地库（SQLite）：历史行程与地名缓存落盘，避免厂商过期后丢失。 */
     val tripStore by lazy { io.github.qq3.shared.platform.AndroidTripStore(this) }
 

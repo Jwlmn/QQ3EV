@@ -93,6 +93,8 @@ android {
 
 dependencies {
     implementation(project(":shared"))
+    // 小米穿戴第三方 APP 能力开放 SDK（官方 interconnect demo 提供，本地 AAR）
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
     implementation("androidx.activity:activity-compose:1.9.3")
     // MainActivity 需要继承 FragmentActivity，供 androidx.biometric 的 BiometricPrompt 使用
     implementation("androidx.fragment:fragment:1.8.9")

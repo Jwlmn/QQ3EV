@@ -7,7 +7,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import io.github.qq3.shared.AppLock
+import io.github.qq3.shared.WearRemoteSettings
 import io.github.qq3.shared.ui.App
+import io.github.qq3.android.wear.WearPermissionRequester
 
 // androidx.biometric 的 BiometricPrompt 要求宿主是 FragmentActivity
 class MainActivity : FragmentActivity() {
@@ -59,5 +61,13 @@ class MainActivity : FragmentActivity() {
         // 切到后台的瞬间同步加 FLAG_SECURE：Compose 的重组是异步的，
         // 等它渲染锁屏层可能已经晚于系统抓取最近任务快照。
         if (appLock.enabled) appLock.setSecureWindow(true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 手环远控开启时，在前台 Activity 里补一次小米穿戴权限申请
+        if (WearRemoteSettings(this).enabled) {
+            WearPermissionRequester.requestIfNeeded(this)
+        }
     }
 }

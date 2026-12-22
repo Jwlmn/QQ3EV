@@ -1,0 +1,116 @@
+# QQ3 远控 · 小米手环 10 Pro（个人调试版）
+
+小米手环 10 Pro 上的 Vela 快应用，通过小米 `@system.interconnect` 与手机端
+QQ3 Android App 通信。手环不直接联网，也不保存车云会话或控制密码。
+
+> 当前状态：Android debug APK 与 rpk 均已编译通过；尚未在 10 Pro 真机上
+> 验证安装、interconnect 授权与实车车控，首次联调请按下方步骤逐项确认。
+
+界面采用「首页大按钮 + 全屏功能面板」：首页只放电量/续航、车锁、车窗、
+寻车、空调五个大按钮，点进去再做具体操作，避免在 336×480 屏幕上堆满信息。
+
+## 架构
+
+```text
+手环快应用（.rpk，本目录）
+  │ interconnect（BLE，JSON，超过 100 字符自动分片）
+  ▼
+手机 App（io.github.qq3.android）
+  │ 小米穿戴 SDK 1.4 + 前台服务
+  ▼
+QQ3Repository → 奇瑞云 → 车辆
+```
+
+手机端只暴露白名单请求：
+
+- `ping`
+- `snapshot`：车辆电量、续航、车锁、车窗、空调、在线/充电状态
+- `cmd`：`lock` / `unlock` / `window_close` / `window_vent` /
+  `window_open` / `find_car` / `air_on` / `air_off` / `air_temp`
+
+## 前提：包名与签名必须一致
+
+快应用 `manifest.json` 的 `package` 必须等于 Android App 的 `applicationId`，
+当前两者都是 `io.github.qq3.android`。同时两端必须使用同一套签名：
+
+- 手环 rpk 的 `sign/debug/private.pem`、`certificate.pem` 要来自
+  **构建手机 debug APK 所用的 debug keystore**；
+- release 版本同理，必须使用 release keystore。
+
+`bandapp/sign/` 已在 `.gitignore` 中，私钥不会入库。首次使用可运行：
+
+```bash
+./tools/extract-debug-sign.sh
+```
+
+脚本会从 `~/.android/debug.keystore` 提取 debug 证书与私钥。
+
+## 构建手环 rpk
+
+```bash
+cd bandapp
+npm install
+npm run build
+```
+
+产物在 `bandapp/dist/io.github.qq3.android.debug.0.1.0.rpk`。也可以在 AIoT-IDE 中打开 `bandapp`
+选择 watch 模拟器调试 UI；模拟器与手机互联需要外接蓝牙适配器，联调建议真机。
+
+> `package.json` 里用 `overrides` 把 `stdout-update` 固定到 `4.0.1`：
+> `4.1.1` 的包目录是 `dist/` 但 `exports` 仍指向 `lib/`，会导致 `aiot build` 启动时报模块缺失。
+
+## 手机端准备
+
+1. 构建并安装 debug APK：`./gw :androidapp:assembleDebug`。
+2. 打开 App →「我的」→「手环远控」，开启开关。
+3. 在「控制密码」里设置寻车用的控制密码（使用 Android Keystore 加密保存）。
+4. 允许通知权限；手机需安装并登录「小米运动健康」，且已连接手环。
+5. 保持前台服务运行（通知栏会显示「QQ3 手环远控已开启」）。
+
+> 应用锁开启且手机 App 处于锁定态时，桥接层会拒绝手环请求，需要先在手机上解锁。
+> 退出登录会自动关闭手环远控并清除控制密码缓存。
+
+## 安装到手环
+
+使用 AstroBox（非官方工具）安装 `dist/*.rpk`：
+
+1. 手机与手环通过小米运动健康保持连接；
+2. AstroBox 连接手环，选择快应用/rpk 安装；
+3. 若之前装过同包名旧包，先卸载再安装，确保签名替换干净。
+
+安装后打开手环上的「QQ3 远控」，首次会向手机请求 `DEVICE_MANAGER` 权限；
+在手机端确认授权。若连接一直显示「手机未连接」，检查：
+
+- 手机 App 是否已登录且「手环远控」开启；
+- 小米运动健康是否已连接手环；
+- 两端包名、签名是否一致；
+- 是否在小米运动健康中授权了该应用。
+
+## 调试日志
+
+- 手环端：`console.log`，可用 AIoT-IDE 日志或 AstroBox 日志查看。
+- 手机端：
+
+```bash
+adb logcat -s QQ3Wear:V
+```
+
+官方路径的小米运动健康日志：我的 → 关于 → Debug → 拉取固件日志，
+文件位于手机 `/sdcard/Android/data/com.mi.health/files/log`。
+
+常见问题：
+
+- **签名不一致**：interconnect 能建立但消息不通，或直接报连接错误；
+  检查手机 APK 与 rpk 是否同一 keystore。
+- **消息未送达**：手机端未授予 `DEVICE_MANAGER`，或前台服务被系统杀死。
+- **指令超时**：车辆离线/信号差；手环不会自动重发，请刷新后确认状态。
+- **寻车失败**：手机端未设置控制密码，或密码错误。
+- **手环应用打不开/装不上**：存储不足、固件不支持或签名冲突；先卸载旧包。
+
+## 安全边界
+
+- 手环端不保存车云 token、不保存控制密码；
+- 控制密码仅用于手机端换取一次性控制 token，用完即清；
+- 解锁/开窗/寻车等动作在手环端有二次确认；
+- `Uncertain` 结果不会自动重试，避免重复执行危险动作；
+- 该快应用与车控协议均为个人非官方实现，仅用于本人拥有或获授权的车辆。

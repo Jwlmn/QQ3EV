@@ -19,6 +19,15 @@ secrets.properties
 # 车图素材源（打包用裁切版在 shared/.../composeResources/drawable/）
 /Q*3*.png*
 
+# ---------- 手环快应用 ----------
+bandapp/node_modules/
+bandapp/dist/
+bandapp/build/
+bandapp/.temp_*/
+/.temp_bandapp/
+# 快应用签名私钥/证书（从 Android 签名提取，绝不入库）
+bandapp/sign/
+
 # ---------- IDE ----------
 .idea/
 *.iml

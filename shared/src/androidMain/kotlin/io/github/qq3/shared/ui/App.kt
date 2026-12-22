@@ -47,7 +47,11 @@ import androidx.compose.ui.unit.sp
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -59,6 +63,10 @@ import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.AppLock
+import io.github.qq3.shared.WearBridgeGate
+import io.github.qq3.shared.WearControlPasswordStore
+import io.github.qq3.shared.WearRemoteService
+import io.github.qq3.shared.WearRemoteSettings
 import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
@@ -456,6 +464,22 @@ private fun openMapChooser(context: Context, lat: Double, lon: Double): Boolean 
     }
 }
 
+/** Android 13+ 开启前台服务前请求通知权限；拒绝时服务仍可运行，但通知不可见。 */
+private fun requestNotificationPermission(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        return
+    }
+    (context as? Activity)?.requestPermissions(
+        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+        NOTIFICATION_PERMISSION_REQUEST,
+    )
+}
+
+private const val NOTIFICATION_PERMISSION_REQUEST = 1002
+
 /**
  * 应用根组合。
  *
@@ -608,6 +632,15 @@ private fun AppContent(
     var lockError by remember { mutableStateOf<String?>(null) }
     var lockUnavailable by remember { mutableStateOf(false) }
 
+    // ---- 小米手环远控 ----
+    //
+    // 开关与密码都只存在手机端；手环只通过 interconnect 发白名单请求。
+    // 开启后由前台服务保持与小米穿戴 SDK 的连接（用户已明确接受常驻通知）。
+    val wearSettings = remember { WearRemoteSettings(context) }
+    val wearPasswordStore = remember { WearControlPasswordStore(context) }
+    var wearRemoteEnabled by remember { mutableStateOf(wearSettings.enabled) }
+    var wearPasswordSaved by remember { mutableStateOf(wearPasswordStore.hasPassword()) }
+
     /** 锁屏层请求解锁：系统验证成功后才会撤掉锁屏。 */
     fun requestUnlock() {
         val lock = appLock ?: return
@@ -665,6 +698,61 @@ private fun AppContent(
             } else {
                 message = "未开启应用锁：${err ?: "验证已取消"}"
             }
+        }
+    }
+
+    /** 「我的」页切换手环远控：开启时启动前台桥接服务。 */
+    fun setWearRemoteEnabled(enabled: Boolean) {
+        wearSettings.enabled = enabled
+        wearRemoteEnabled = enabled
+        if (enabled) {
+            WearRemoteService.start(context)
+            requestNotificationPermission(context)
+            message = "手环远控已开启，请保持小米运动健康与手环连接"
+        } else {
+            WearRemoteService.stop(context)
+            message = "手环远控已关闭"
+        }
+    }
+
+    fun saveWearPassword(password: String) {
+        if (password.isBlank()) {
+            message = "控制密码不能为空"
+            return
+        }
+        runCatching { wearPasswordStore.save(password) }
+            .onSuccess {
+                wearPasswordSaved = true
+                message = "手环控制密码已加密保存"
+            }
+            .onFailure { message = "保存控制密码失败" }
+    }
+
+    fun clearWearPassword() {
+        wearPasswordStore.clear()
+        wearPasswordSaved = false
+        message = "已清除手环控制密码"
+    }
+
+    /** 退出登录时一并关闭手环远控并清掉加密缓存，避免旧会话被手环继续使用。 */
+    fun disableWearRemoteOnLogout() {
+        wearSettings.enabled = false
+        wearRemoteEnabled = false
+        WearRemoteService.stop(context)
+        wearPasswordStore.clear()
+        wearPasswordSaved = false
+    }
+
+    // 应用锁状态同步给手环桥接层：锁定期间桥接拒绝请求。
+    LaunchedEffect(lockEnabled, locked) {
+        WearBridgeGate.appLockEnabled = lockEnabled
+        WearBridgeGate.appLocked = lockEnabled && locked
+    }
+
+    // 已开启时，App 回到前台确保桥接服务仍在运行（系统可能回收过进程）。
+    LaunchedEffect(wearRemoteEnabled) {
+        if (wearRemoteEnabled) {
+            runCatching { WearRemoteService.start(context) }
         }
     }
 
@@ -1979,6 +2067,11 @@ private fun AppContent(
                             appLockEnabled = lockEnabled,
                             appLockBusy = lockAuthenticating,
                             onAppLockChange = { setAppLockEnabled(it) },
+                            wearRemoteEnabled = wearRemoteEnabled,
+                            wearPasswordSaved = wearPasswordSaved,
+                            onWearRemoteChange = { setWearRemoteEnabled(it) },
+                            onWearPasswordSave = { saveWearPassword(it) },
+                            onWearPasswordClear = { clearWearPassword() },
                             onClearCache = {
                                 val v = vehicle
                                 scope.launch {
@@ -2001,6 +2094,7 @@ private fun AppContent(
                             },
                             onLogout = {
                                 repo.clearSession()
+                                disableWearRemoteOnLogout()
                                 clearLocalState()
                             },
                         )
@@ -2144,6 +2238,7 @@ private fun AppContent(
                 onRetry = { loadVehicle() },
                 onLogout = {
                     repo.clearSession()
+                    disableWearRemoteOnLogout()
                     clearLocalState()
                 },
             )

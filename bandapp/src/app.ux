@@ -1,0 +1,10 @@
+<script>
+export default {
+	onCreate() {
+		console.log('[qq3-band] app created');
+	},
+	onDestroy() {
+		console.log('[qq3-band] app destroyed');
+	}
+};
+</script>

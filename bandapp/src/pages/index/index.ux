@@ -1,0 +1,1323 @@
+<template>
+	<div class="page">
+		<div class="top">
+			<div class="top-left">
+				<text class="brand">QQ3 EV</text>
+				<text class="conn {{connected ? 'on' : 'off'}}">{{connText}}</text>
+			</div>
+			<div class="refresh" @click="onRefresh">
+				<text class="refresh-text">{{busy ? '…' : '刷新'}}</text>
+			</div>
+		</div>
+
+		<div class="hero">
+			<text class="lock-state">{{lockText}}</text>
+			<text class="hero-sub">{{heroSub}}</text>
+		</div>
+
+		<div class="circle" @click="openPanel('battery')">
+			<text class="circle-range">{{rangeText}}</text>
+			<text class="circle-battery">电量 {{batteryText}}</text>
+		</div>
+
+		<div class="btn-row">
+			<div class="btn-half outline" @click="onUnlockClick">
+				<text class="btn-half-text">解锁</text>
+			</div>
+			<div class="btn-half gold" @click="onLockAction">
+				<text class="btn-half-text dark-text">上锁</text>
+			</div>
+		</div>
+
+		<div class="btn-row">
+			<div class="btn-half dark" @click="onFindClick">
+				<text class="btn-half-text">寻车</text>
+			</div>
+			<div class="btn-half dark" @click="openPanel('air')">
+				<text class="btn-half-text">空调</text>
+			</div>
+		</div>
+
+		<div class="window-btn" @click="openPanel('window')">
+			<text class="window-btn-text">车窗 · {{windowText}}</text>
+		</div>
+
+		<div class="bottom">
+			<text class="bottom-msg">{{bottomText}}</text>
+			<text class="version">v{{version}}</text>
+		</div>
+
+		<div class="panel-mask" if="{{panelOpen}}">
+			<div class="panel-top">
+				<div class="panel-back" @click="closePanel">
+					<text class="panel-back-text">‹ 返回</text>
+				</div>
+				<text class="panel-title">{{panelTitle}}</text>
+				<div class="panel-spacer"></div>
+			</div>
+
+			<div class="panel-msg-wrap">
+				<text class="panel-msg" if="{{msg}}">{{msg}}</text>
+			</div>
+
+			<div class="panel-body">
+				<div class="panel-content" if="{{panelBattery}}">
+					<text class="big-value">{{batteryText}}</text>
+					<text class="big-label">续航 {{rangeText}}</text>
+					<div class="info-card">
+						<div class="info-row">
+							<text class="info-k">在线状态</text>
+							<text class="info-v">{{onlineText}}</text>
+						</div>
+						<div class="info-row">
+							<text class="info-k">充电状态</text>
+							<text class="info-v">{{chargingText}}</text>
+						</div>
+					</div>
+					<div class="panel-btn" @click="onRefresh">
+						<text class="panel-btn-text">{{busy ? '刷新中…' : '刷新车况'}}</text>
+					</div>
+				</div>
+
+				<div class="panel-content" if="{{panelLock}}">
+					<text class="panel-state">{{lockText}}</text>
+					<text class="panel-hint">点击按钮后需要二次确认</text>
+					<div class="big-btn" @click="onLockClick">
+						<text class="big-btn-text">{{lockActionText}}</text>
+					</div>
+				</div>
+
+				<div class="panel-content" if="{{panelWindow}}">
+					<text class="panel-state">{{windowText}}</text>
+					<text class="panel-hint">选择车窗档位</text>
+					<div class="big-btn" @click="onWindowClick('closed')">
+						<text class="big-btn-text">关窗</text>
+					</div>
+					<div class="big-btn" @click="onWindowClick('vent')">
+						<text class="big-btn-text">留缝</text>
+					</div>
+					<div class="big-btn" @click="onWindowClick('open')">
+						<text class="big-btn-text">开窗</text>
+					</div>
+				</div>
+
+				<div class="panel-content" if="{{panelFind}}">
+					<text class="panel-state">寻车</text>
+					<text class="panel-hint">车辆将鸣笛闪灯，需要手机端已保存控制密码</text>
+					<div class="big-btn find-btn" @click="onFindClick">
+						<text class="big-btn-text">寻车</text>
+					</div>
+				</div>
+
+				<div class="panel-content" if="{{panelAir}}">
+					<text class="panel-state">{{airText}} · {{airTempText}}</text>
+					<div class="big-btn" @click="onAirPower">
+						<text class="big-btn-text">{{airPowerLongText}}</text>
+					</div>
+					<div class="temp-row">
+						<div class="temp-big-btn" @click="onTempDown">
+							<text class="temp-big-text">-</text>
+						</div>
+						<text class="temp-big-value">{{airTempText}}</text>
+						<div class="temp-big-btn" @click="onTempUp">
+							<text class="temp-big-text">+</text>
+						</div>
+					</div>
+					<text class="panel-hint">温度 15–31℃，两端显示 LO / HI</text>
+				</div>
+			</div>
+		</div>
+
+		<div class="mask" if="{{confirmOn}}">
+			<div class="dialog">
+				<text class="dialog-title">{{confirmTitle}}</text>
+				<text class="dialog-text">{{confirmText}}</text>
+				<div class="dialog-actions">
+					<div class="dialog-btn" @click="cancelConfirm">
+						<text class="dialog-btn-text">取消</text>
+					</div>
+					<div class="dialog-btn primary" @click="doConfirm">
+						<text class="dialog-btn-text primary-text">确认</text>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+</template>
+
+<script>
+import interconnect from '@system.interconnect';
+
+const MAX_MESSAGE_CHARS = 100;
+const AIR_MIN = 15;
+const AIR_MAX = 31;
+const AIR_DEFAULT = 24;
+
+export default {
+	private: {
+		connected: false,
+		connText: '手机未连接',
+		idleText: '手机未连接',
+		bottomText: 'state ? boot',
+		debugState: 'state ?',
+		debugStep: 'boot',
+		debugText: 'state ? boot',
+		version: '0.1.8',
+		busy: false,
+		busyType: '',
+		msg: '',
+
+		batteryPercent: null,
+		rangeKm: null,
+		doorLocked: null,
+		windowMode: 'unknown',
+		airOn: false,
+		airTemperature: AIR_DEFAULT,
+		online: null,
+		charging: null,
+
+		batteryText: '--',
+		rangeText: '--',
+		onlineText: '状态未知',
+		heroSub: '状态未知',
+		chargingText: '未知',
+		lockText: '未知',
+		lockActionText: '上锁',
+		windowText: '未知',
+		airText: '已关闭',
+		airPowerLongText: '开启空调',
+		airTempText: '24°',
+
+		panelOpen: false,
+		panelTitle: '',
+		panelBattery: false,
+		panelLock: false,
+		panelWindow: false,
+		panelFind: false,
+		panelAir: false,
+
+		confirmOn: false,
+		confirmTitle: '',
+		confirmText: '',
+		pendingAction: '',
+
+		conn: null,
+		lastState: null,
+		hasSnapshot: false,
+		seq: 0,
+		timeoutId: null,
+		chunks: {},
+		msgTimer: null,
+		airTimer: null,
+		connTimer: null
+	},
+
+	onInit() {
+		this.setDebug('init');
+		this.initConn();
+		this.startConnPolling();
+		this.requestSnapshot();
+	},
+
+	onReady() {
+		this.setDebug('ready');
+		this.updateDerived();
+		this.initConn();
+		this.startConnPolling();
+		this.requestSnapshot();
+	},
+
+	onShow() {
+		this.setDebug('show');
+		this.initConn();
+		this.startConnPolling();
+		this.checkConnection();
+		this.requestSnapshot();
+	},
+
+	onHide() {
+		// 不停止轮询：部分固件从息屏恢复时不会再次触发 onShow，
+		// 停掉定时器会导致页面永久停在“手机未连接/刷新中”。
+	},
+
+	onDestroy() {
+		this.clearTimers();
+	},
+
+	initConn() {
+		try {
+			const conn = interconnect.instance();
+			this.conn = conn;
+			this.setDebug('conn');
+			conn.onmessage = (res) => {
+				this.onRawMessage(res);
+			};
+			conn.onopen = () => {
+				this.setConnected(true);
+				this.setDebug('open');
+				this.requestSnapshot();
+			};
+			conn.onclose = () => {
+				this.setConnected(false);
+				this.setDebug('close');
+			};
+			conn.onerror = () => {
+				this.setConnected(false);
+				this.setDebug('conn err');
+			};
+			this.checkConnection();
+		} catch (e) {
+			this.setConnected(false);
+			this.setDebug('conn fail');
+		}
+	},
+
+	// 进入页面时 getReadyState 经常先返回 DISCONNECTED，手机端稍后才就绪。
+	// 因此页面可见期间必须轮询，而不是只查一次。
+	checkConnection() {
+		if (!this.conn) return;
+		try {
+			this.conn.getReadyState({
+				success: (data) => {
+					const status = data ? data.status : '?';
+					if (this.lastState !== status) {
+						this.lastState = status;
+						this.setDebugState('state ' + status);
+					}
+					if (status === 1) {
+						const wasConnected = this.connected;
+						this.setConnected(true);
+						if (!wasConnected || (!this.busy && !this.hasSnapshot)) {
+							this.requestSnapshot();
+						}
+					} else {
+						this.setConnected(false);
+					}
+				},
+				fail: () => {
+					this.setDebug('state fail');
+					this.setConnected(false);
+				}
+			});
+		} catch (e) {
+			this.setDebug('state err');
+			this.setConnected(false);
+		}
+	},
+
+	startConnPolling() {
+		if (this.connTimer) return;
+		try {
+			this.connTimer = setInterval(() => {
+				this.checkConnection();
+			}, 2500);
+		} catch (e) {
+			this.setDebug('timer fail');
+		}
+	},
+
+	stopConnPolling() {
+		if (this.connTimer) {
+			clearInterval(this.connTimer);
+			this.connTimer = null;
+		}
+	},
+
+	setConnected(value) {
+		this.connected = !!value;
+		this.connText = this.connected ? '手机已连接' : '手机未连接';
+		this.idleText = this.connected ? '准备就绪' : '手机未连接';
+		if (!this.msg) this.bottomText = this.debugText || this.idleText;
+	},
+
+	openPanel(name) {
+		this.panelOpen = true;
+		this.panelBattery = name === 'battery';
+		this.panelLock = name === 'lock';
+		this.panelWindow = name === 'window';
+		this.panelFind = name === 'find';
+		this.panelAir = name === 'air';
+		if (name === 'battery') this.panelTitle = '电量 / 续航';
+		else if (name === 'lock') this.panelTitle = '车锁';
+		else if (name === 'window') this.panelTitle = '车窗';
+		else if (name === 'find') this.panelTitle = '寻车';
+		else this.panelTitle = '空调';
+		this.confirmOn = false;
+		this.pendingAction = '';
+	},
+
+	closePanel() {
+		this.panelOpen = false;
+		this.panelBattery = false;
+		this.panelLock = false;
+		this.panelWindow = false;
+		this.panelFind = false;
+		this.panelAir = false;
+		this.confirmOn = false;
+		this.pendingAction = '';
+	},
+
+	onRawMessage(res) {
+		let payload = res;
+		if (res && typeof res === 'object' && res.data !== undefined) {
+			payload = res.data;
+		}
+		let msg = payload;
+		if (typeof payload === 'string') {
+			try {
+				msg = JSON.parse(payload);
+			} catch (e) {
+				return;
+			}
+		}
+		if (!msg || typeof msg !== 'object') return;
+		if (msg.t === 'c') {
+			this.onChunk(msg);
+			return;
+		}
+		this.handleMessage(msg);
+	},
+
+	onChunk(msg) {
+		const id = msg.id;
+		if (!id || !msg.i || msg.s === undefined) return;
+		let buffer = this.chunks[id];
+		if (!buffer) {
+			buffer = { total: msg.i, parts: [] };
+			this.chunks[id] = buffer;
+		}
+		buffer.parts[msg.s] = msg.d || '';
+		for (let i = 0; i < buffer.total; i++) {
+			if (buffer.parts[i] === undefined) return;
+		}
+		let text = '';
+		for (let j = 0; j < buffer.total; j++) {
+			text += buffer.parts[j];
+		}
+		delete this.chunks[id];
+		try {
+			this.handleMessage(JSON.parse(text));
+		} catch (e) {
+			this.setMsg('手机返回数据无法解析');
+		}
+	},
+
+	handleMessage(msg) {
+		if (!msg || !msg.t) return;
+		this.setDebug('recv ' + msg.t);
+		this.setConnected(true);
+		if (msg.t === 'pong') {
+			return;
+		}
+		if (msg.t === 'snapshot') {
+			this.finishPending(msg.id);
+			this.busy = false;
+			this.busyType = '';
+			if (msg.ok) {
+				this.hasSnapshot = true;
+				this.applySnapshot(msg.data);
+				this.setMsg('车况已更新');
+			} else {
+				this.hasSnapshot = false;
+				this.setMsg(msg.error || '读取车况失败');
+			}
+			return;
+		}
+		if (msg.t === 'result') {
+			this.finishPending(msg.id);
+			this.busy = false;
+			this.busyType = '';
+			if (msg.status === 'success') {
+				this.setMsg('指令已执行');
+				this.requestSnapshot(600);
+			} else if (msg.status === 'pending') {
+				this.setMsg('指令已受理，等待车端确认');
+				this.requestSnapshot(1200);
+			} else if (msg.status === 'uncertain') {
+				this.setMsg(msg.message || '结果不确定，请稍后刷新');
+				this.requestSnapshot(1500);
+			} else {
+				this.setMsg(msg.message || '操作失败');
+				this.requestSnapshot(600);
+			}
+		}
+	},
+
+	applySnapshot(data) {
+		if (!data) return;
+		if (data.batteryPercent !== undefined && data.batteryPercent !== null) {
+			this.batteryPercent = data.batteryPercent;
+		}
+		if (data.rangeKm !== undefined && data.rangeKm !== null) {
+			this.rangeKm = data.rangeKm;
+		}
+		if (data.doorLocked !== undefined && data.doorLocked !== null) {
+			this.doorLocked = data.doorLocked;
+		}
+		if (data.windowMode) {
+			this.windowMode = data.windowMode;
+		}
+		if (data.airOn !== undefined && data.airOn !== null) {
+			this.airOn = data.airOn === true;
+		}
+		if (data.airTemperature !== undefined && data.airTemperature !== null) {
+			this.airTemperature = data.airTemperature;
+		}
+		if (data.online !== undefined && data.online !== null) {
+			this.online = data.online;
+		}
+		if (data.charging !== undefined && data.charging !== null) {
+			this.charging = data.charging;
+		}
+		this.updateDerived();
+	},
+
+	updateDerived() {
+		this.batteryText = (this.batteryPercent === null || this.batteryPercent === undefined)
+			? '--' : this.batteryPercent + '%';
+		this.rangeText = (this.rangeKm === null || this.rangeKm === undefined)
+			? '--' : this.rangeKm + ' km';
+
+		if (this.online === true) {
+			this.onlineText = this.charging === true ? '充电中' : '在线';
+		} else if (this.online === false) {
+			this.onlineText = '离线';
+		} else {
+			this.onlineText = '状态未知';
+		}
+		this.heroSub = this.onlineText;
+
+		if (this.charging === true) {
+			this.chargingText = '充电中';
+		} else if (this.charging === false) {
+			this.chargingText = '未充电';
+		} else {
+			this.chargingText = '未知';
+		}
+
+		if (this.doorLocked === true) {
+			this.lockText = '已上锁';
+			this.lockActionText = '解锁';
+		} else if (this.doorLocked === false) {
+			this.lockText = '未上锁';
+			this.lockActionText = '上锁';
+		} else {
+			this.lockText = '未知';
+			this.lockActionText = '上锁';
+		}
+
+		if (this.windowMode === 'closed') {
+			this.windowText = '已关闭';
+		} else if (this.windowMode === 'vent') {
+			this.windowText = '留缝';
+		} else if (this.windowMode === 'open') {
+			this.windowText = '已打开';
+		} else if (this.windowMode === 'transition') {
+			this.windowText = '切换中';
+		} else {
+			this.windowText = '未知';
+		}
+
+		this.airText = this.airOn === true ? '运行中' : '已关闭';
+		this.airPowerLongText = this.airOn === true ? '关闭空调' : '开启空调';
+		if (this.airTemperature === AIR_MIN) {
+			this.airTempText = 'LO';
+		} else if (this.airTemperature === AIR_MAX) {
+			this.airTempText = 'HI';
+		} else {
+			this.airTempText = this.airTemperature + '°';
+		}
+	},
+
+	ensureReady() {
+		if (!this.connected) {
+			this.setMsg('手机未连接');
+			return false;
+		}
+		if (this.busy) {
+			this.setMsg('正在执行上一条指令');
+			return false;
+		}
+		return true;
+	},
+
+	onRefresh() {
+		if (this.busy && this.busyType === 'cmd') {
+			this.setMsg('正在执行车控指令');
+			return;
+		}
+		// 用户主动刷新时清掉可能卡住的 pending/timeout，保证按钮永远能重试。
+		this.resetPending();
+		// 重新取一次 instance，避免页面先打开、手机端后连接时持有旧连接对象。
+		this.initConn();
+		if (this.connected) {
+			this.requestSnapshot();
+			return;
+		}
+		this.setMsg('正在重新连接手机…');
+		this.checkConnection();
+	},
+
+	resetPending() {
+		if (this.timeoutId) {
+			clearTimeout(this.timeoutId);
+			this.timeoutId = null;
+		}
+		this.busy = false;
+		this.busyType = '';
+	},
+
+	requestSnapshot(delayMs) {
+		const run = () => {
+			if (this.busy) return;
+			if (!this.connected) return;
+			if (!this.conn) {
+				this.setMsg('手机未连接');
+				return;
+			}
+			this.busy = true;
+			this.busyType = 'snapshot';
+			this.setDebug('snap c=1 b=0');
+			this.dispatchRequest('snapshot', {}, 6000);
+		};
+		if (delayMs) {
+			setTimeout(run, delayMs);
+		} else {
+			run();
+		}
+	},
+
+	dispatchRequest(type, payload, timeoutMs) {
+		this.setDebug('req ' + type);
+		try {
+			if (!this.conn) {
+				this.busy = false;
+				this.busyType = '';
+				this.setMsg('手机未连接');
+				return;
+			}
+			const id = 'q' + (++this.seq);
+			const req = { v: 1, id: id, t: type };
+			for (const key in payload) {
+				req[key] = payload[key];
+			}
+			if (this.timeoutId) clearTimeout(this.timeoutId);
+			this.timeoutId = setTimeout(() => {
+				this.timeoutId = null;
+				this.busy = false;
+				this.busyType = '';
+				this.setMsg('手机响应超时，请重试');
+			}, timeoutMs);
+			this.dispatchObject(req);
+		} catch (e) {
+			this.busy = false;
+			this.busyType = '';
+			this.setDebug('req err');
+			this.setMsg('请求异常');
+		}
+	},
+
+	dispatchObject(obj) {
+		try {
+			const text = JSON.stringify(obj);
+			if (text.length <= MAX_MESSAGE_CHARS) {
+				this.setDebug('send ' + text.length);
+				this.conn.send({
+					data: obj,
+					success: () => {
+						this.setDebug('sent');
+					},
+					fail: (data, code) => {
+						this.finishPending(obj.id);
+						this.busy = false;
+						this.busyType = '';
+						this.setMsg('发送失败' + (code ? '（' + code + '）' : ''));
+					}
+				});
+				return;
+			}
+			const chunks = [];
+			for (let i = 0; i < text.length; i += MAX_MESSAGE_CHARS) {
+				chunks.push(text.slice(i, i + MAX_MESSAGE_CHARS));
+			}
+			chunks.forEach((part, index) => {
+				setTimeout(() => {
+					try {
+						this.conn.send({
+							data: {
+								t: 'c',
+								id: obj.id,
+								i: chunks.length,
+								s: index,
+								d: part
+							},
+							success: () => {
+								if (index === chunks.length - 1) this.setDebug('sent');
+							},
+							fail: (data, code) => {
+								this.finishPending(obj.id);
+								this.busy = false;
+								this.busyType = '';
+								this.setMsg('发送失败' + (code ? '（' + code + '）' : ''));
+							}
+						});
+					} catch (e) {}
+				}, index * 50);
+			});
+		} catch (e) {
+			this.busy = false;
+			this.busyType = '';
+			this.setMsg('发送失败');
+		}
+	},
+
+	finishPending(id) {
+		if (this.timeoutId) {
+			clearTimeout(this.timeoutId);
+			this.timeoutId = null;
+		}
+	},
+
+	onUnlockClick() {
+		if (!this.ensureReady()) return;
+		if (this.doorLocked === false) {
+			this.setMsg('车辆已解锁');
+			return;
+		}
+		this.pendingAction = 'unlock';
+		this.confirmTitle = '解锁车辆？';
+		this.confirmText = '确认后车辆将解锁，请确认周围安全。';
+		this.confirmOn = true;
+	},
+
+	onLockAction() {
+		if (!this.ensureReady()) return;
+		if (this.doorLocked === true) {
+			this.setMsg('车辆已上锁');
+			return;
+		}
+		this.pendingAction = 'lock';
+		this.confirmTitle = '上锁车辆？';
+		this.confirmText = '确认后车辆将上锁。';
+		this.confirmOn = true;
+	},
+
+	onLockClick() {
+		if (!this.ensureReady()) return;
+		if (this.doorLocked !== true && this.doorLocked !== false) {
+			this.setMsg('车锁状态未知，请先刷新');
+			return;
+		}
+		this.pendingAction = this.doorLocked === true ? 'unlock' : 'lock';
+		this.confirmTitle = this.pendingAction === 'unlock' ? '解锁车辆？' : '上锁车辆？';
+		this.confirmText = this.pendingAction === 'unlock'
+			? '确认后车辆将解锁，请确认周围安全。'
+			: '确认后车辆将上锁。';
+		this.confirmOn = true;
+	},
+
+	onWindowClick(mode) {
+		if (!this.ensureReady()) return;
+		const map = {
+			closed: 'window_close',
+			vent: 'window_vent',
+			open: 'window_open'
+		};
+		const action = map[mode];
+		if (!action) return;
+		this.pendingAction = action;
+		this.confirmTitle = mode === 'closed'
+			? '关闭车窗？'
+			: (mode === 'vent' ? '车窗留缝？' : '打开车窗？');
+		this.confirmText = '确认后车辆车窗将改变状态。';
+		this.confirmOn = true;
+	},
+
+	onFindClick() {
+		if (!this.ensureReady()) return;
+		this.pendingAction = 'find_car';
+		this.confirmTitle = '寻车';
+		this.confirmText = '车辆将鸣笛闪灯。需要手机端已保存控制密码。';
+		this.confirmOn = true;
+	},
+
+	cancelConfirm() {
+		this.confirmOn = false;
+		this.pendingAction = '';
+	},
+
+	doConfirm() {
+		const action = this.pendingAction;
+		this.confirmOn = false;
+		this.pendingAction = '';
+		if (!action) return;
+		if (this.busy) {
+			this.setMsg('正在执行上一条指令');
+			return;
+		}
+		if (!this.connected) {
+			this.setMsg('手机未连接');
+			return;
+		}
+		this.sendCommand(action);
+	},
+
+	onAirPower() {
+		if (!this.ensureReady()) return;
+		if (this.airOn === true) {
+			this.sendCommand('air_off');
+		} else {
+			this.sendCommand('air_on', this.airTemperature);
+		}
+	},
+
+	onTempDown() {
+		this.adjustTemp(-1);
+	},
+
+	onTempUp() {
+		this.adjustTemp(1);
+	},
+
+	adjustTemp(delta) {
+		if (!this.ensureReady()) return;
+		if (this.airOn !== true) {
+			this.setMsg('请先开启空调');
+			return;
+		}
+		let next = this.airTemperature + delta;
+		if (next < AIR_MIN) next = AIR_MIN;
+		if (next > AIR_MAX) next = AIR_MAX;
+		if (next === this.airTemperature) return;
+		this.airTemperature = next;
+		this.updateDerived();
+		if (this.airTimer) clearTimeout(this.airTimer);
+		this.airTimer = setTimeout(() => {
+			this.airTimer = null;
+			if (!this.connected) {
+				this.setMsg('手机未连接');
+				return;
+			}
+			this.sendCommand('air_temp', this.airTemperature);
+		}, 600);
+	},
+
+	sendCommand(action, temp) {
+		if (!this.conn) {
+			this.setMsg('手机未连接');
+			return;
+		}
+		this.busy = true;
+		this.busyType = 'cmd';
+		this.setMsg('正在下发…');
+		const payload = { action: action };
+		if (temp !== undefined && temp !== null) {
+			payload.temp = temp;
+		}
+		this.dispatchRequest('cmd', payload, action === 'find_car' ? 60000 : 45000);
+	},
+
+	setDebug(text) {
+		this.debugStep = text || '';
+		this.updateDebugText();
+	},
+
+	setDebugState(text) {
+		this.debugState = text || '';
+		this.updateDebugText();
+	},
+
+	updateDebugText() {
+		this.debugText = this.debugState + ' ' + this.debugStep;
+		if (!this.msg) this.bottomText = this.debugText || this.idleText;
+		try {
+			console.log('[QQ3] ' + this.debugText);
+		} catch (e) {}
+	},
+
+	setMsg(text) {
+		this.msg = text || '';
+		this.bottomText = this.msg || this.debugText || this.idleText;
+		if (this.msgTimer) {
+			clearTimeout(this.msgTimer);
+			this.msgTimer = null;
+		}
+		if (this.msg) {
+			this.msgTimer = setTimeout(() => {
+				this.msg = '';
+				this.msgTimer = null;
+				this.bottomText = this.debugText || this.idleText;
+			}, 3000);
+		}
+	},
+
+	clearTimers() {
+		if (this.timeoutId) {
+			clearTimeout(this.timeoutId);
+			this.timeoutId = null;
+		}
+		if (this.msgTimer) {
+			clearTimeout(this.msgTimer);
+			this.msgTimer = null;
+		}
+		if (this.airTimer) {
+			clearTimeout(this.airTimer);
+			this.airTimer = null;
+		}
+		this.stopConnPolling();
+	}
+};
+</script>
+
+<style>
+.page {
+	width: 336px;
+	height: 480px;
+	background-color: #000000;
+	flex-direction: column;
+	align-items: center;
+}
+
+.top {
+	width: 336px;
+	height: 64px;
+	padding: 40px 18px 0 18px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.top-left {
+	flex-direction: column;
+}
+
+.brand {
+	font-size: 16px;
+	font-weight: bold;
+	color: #d4b45a;
+	letter-spacing: 2px;
+}
+
+.conn {
+	font-size: 12px;
+	margin-top: 2px;
+}
+
+.conn.on {
+	color: #3ddc84;
+}
+
+.conn.off {
+	color: #ff8f5e;
+}
+
+.refresh {
+	width: 58px;
+	height: 30px;
+	border-radius: 15px;
+	background-color: #1a1a1a;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.refresh-text {
+	font-size: 14px;
+	color: #d4b45a;
+}
+
+.hero {
+	width: 336px;
+	height: 56px;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+.lock-state {
+	font-size: 40px;
+	font-weight: bold;
+	color: #ffffff;
+	text-align: center;
+}
+
+.hero-sub {
+	font-size: 15px;
+	color: #8a8a8a;
+	margin-top: 2px;
+	text-align: center;
+}
+
+.circle {
+	width: 128px;
+	height: 128px;
+	margin-top: 4px;
+	border-radius: 64px;
+	border-width: 2px;
+	border-color: #8a7a4a;
+	background-color: #000000;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+.circle-range {
+	font-size: 28px;
+	font-weight: bold;
+	color: #d4b45a;
+	text-align: center;
+}
+
+.circle-battery {
+	font-size: 14px;
+	color: #8a8a8a;
+	margin-top: 4px;
+	text-align: center;
+}
+
+.btn-row {
+	width: 304px;
+	height: 58px;
+	margin: 8px 16px 0 16px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.btn-half {
+	width: 148px;
+	height: 58px;
+	border-radius: 18px;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.btn-half.outline {
+	background-color: #000000;
+	border-width: 2px;
+	border-color: #4a4a4a;
+}
+
+.btn-half.gold {
+	background-color: #d4b45a;
+}
+
+.btn-half.dark {
+	background-color: #1a1a1a;
+}
+
+.btn-half-text {
+	font-size: 24px;
+	font-weight: bold;
+	color: #ffffff;
+}
+
+.btn-half-text.dark-text {
+	color: #000000;
+}
+
+.window-btn {
+	width: 304px;
+	height: 42px;
+	margin: 8px 16px 0 16px;
+	border-radius: 14px;
+	background-color: #1a1a1a;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.window-btn-text {
+	font-size: 17px;
+	color: #d6d6d6;
+}
+
+.bottom {
+	width: 336px;
+	height: 34px;
+	padding: 0 18px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.bottom-msg {
+	font-size: 14px;
+	color: #d4b45a;
+}
+
+.version {
+	font-size: 10px;
+	color: #5a5a5a;
+}
+
+.panel-mask {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	background-color: #000000;
+	flex-direction: column;
+}
+
+.panel-top {
+	width: 336px;
+	height: 64px;
+	padding: 40px 16px 0 16px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.panel-back {
+	width: 76px;
+	height: 36px;
+	border-radius: 18px;
+	background-color: #1a1a1a;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.panel-back-text {
+	font-size: 15px;
+	color: #d4b45a;
+}
+
+.panel-title {
+	width: 150px;
+	font-size: 20px;
+	font-weight: bold;
+	color: #ffffff;
+	text-align: center;
+}
+
+.panel-spacer {
+	width: 76px;
+	height: 36px;
+}
+
+.panel-msg-wrap {
+	width: 336px;
+	height: 28px;
+	padding: 0 16px;
+}
+
+.panel-msg {
+	font-size: 12px;
+	line-height: 16px;
+	color: #d4b45a;
+}
+
+.panel-body {
+	width: 336px;
+	height: 388px;
+	flex-direction: column;
+	align-items: center;
+}
+
+.panel-content {
+	width: 336px;
+	height: 388px;
+	flex-direction: column;
+	align-items: center;
+}
+
+.big-value {
+	height: 100px;
+	margin-top: 8px;
+	font-size: 76px;
+	font-weight: bold;
+	color: #ffffff;
+	text-align: center;
+}
+
+.big-label {
+	height: 30px;
+	font-size: 20px;
+	color: #d4b45a;
+	text-align: center;
+}
+
+.info-card {
+	width: 280px;
+	height: 120px;
+	margin-top: 18px;
+	padding: 10px 16px;
+	border-radius: 18px;
+	background-color: #141414;
+	flex-direction: column;
+	justify-content: center;
+}
+
+.info-row {
+	width: 100%;
+	height: 40px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.info-k {
+	font-size: 16px;
+	color: #8a8a8a;
+}
+
+.info-v {
+	font-size: 18px;
+	color: #ffffff;
+}
+
+.panel-btn {
+	width: 260px;
+	height: 56px;
+	margin-top: 20px;
+	border-radius: 28px;
+	background-color: #d4b45a;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.panel-btn-text {
+	font-size: 20px;
+	font-weight: bold;
+	color: #000000;
+}
+
+.panel-state {
+	height: 60px;
+	margin-top: 26px;
+	font-size: 36px;
+	font-weight: bold;
+	color: #ffffff;
+	text-align: center;
+}
+
+.panel-hint {
+	width: 280px;
+	margin-top: 8px;
+	font-size: 14px;
+	line-height: 20px;
+	color: #8a8a8a;
+	text-align: center;
+}
+
+.big-btn {
+	width: 260px;
+	height: 72px;
+	margin-top: 14px;
+	border-radius: 24px;
+	background-color: #d4b45a;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.big-btn-text {
+	font-size: 24px;
+	font-weight: bold;
+	color: #000000;
+}
+
+.find-btn {
+	height: 90px;
+	margin-top: 24px;
+}
+
+.temp-row {
+	width: 260px;
+	height: 80px;
+	margin-top: 18px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.temp-big-btn {
+	width: 64px;
+	height: 64px;
+	border-radius: 32px;
+	background-color: #1a1a1a;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.temp-big-text {
+	font-size: 30px;
+	color: #d4b45a;
+}
+
+.temp-big-value {
+	width: 100px;
+	font-size: 34px;
+	font-weight: bold;
+	color: #ffffff;
+	text-align: center;
+}
+
+.mask {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	background-color: rgba(0, 0, 0, 0.7);
+	justify-content: center;
+	align-items: center;
+}
+
+.dialog {
+	width: 280px;
+	height: 170px;
+	border-radius: 20px;
+	background-color: #1a1a1a;
+	padding: 18px;
+	flex-direction: column;
+}
+
+.dialog-title {
+	font-size: 20px;
+	font-weight: bold;
+	color: #ffffff;
+}
+
+.dialog-text {
+	font-size: 15px;
+	color: #c2c2c2;
+	margin-top: 10px;
+}
+
+.dialog-actions {
+	flex-direction: row;
+	justify-content: space-between;
+	margin-top: 16px;
+}
+
+.dialog-btn {
+	width: 112px;
+	height: 40px;
+	border-radius: 20px;
+	background-color: #2a2a2a;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.dialog-btn.primary {
+	background-color: #d4b45a;
+}
+
+.dialog-btn-text {
+	font-size: 16px;
+	font-weight: bold;
+	color: #ffffff;
+}
+
+.primary-text {
+	color: #000000;
+}
+</style>

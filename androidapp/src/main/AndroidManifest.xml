@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 手环远控：常驻前台服务，保持与小米穿戴 SDK 的消息通道 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- 首页「车距我多远」：取手机当前位置算与车的距离。仅前台使用。 -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- 应用锁：指纹/面容验证 -->
@@ -12,6 +15,12 @@
     <uses-permission
         android:name="android.permission.USE_FINGERPRINT"
         android:maxSdkVersion="27" />
+
+    <!-- 小米运动健康 / 小米穿戴服务（SDK 也声明了同样的 queries，这里显式保留） -->
+    <queries>
+        <package android:name="com.mi.health" />
+        <package android:name="com.xiaomi.wearable" />
+    </queries>
 
     <application
         android:name=".QQ3App"
@@ -29,5 +38,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".wear.WearBridgeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="wear_remote_bridge" />
+        </service>
     </application>
 </manifest>
