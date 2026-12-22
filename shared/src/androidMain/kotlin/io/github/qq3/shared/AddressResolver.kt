@@ -17,7 +17,7 @@ import java.net.URLEncoder
  *
  * 为什么用天地图 REST 而不是 WebView 里的 JS API：
  * - REST 可在后台线程直接调、结果能进程内缓存，列表滚动不重复请求；
- * - 需要「Android 平台」类型的 Key（`tianditu.android.key`）。
+ * - 需要「Android 平台」类型的 Key（在 App「我的 → 地图」填写）。
  *
  * 取名策略：优先天地图返回的就近 POI（500m 内），其次道路（300m 内），
  * 最后退回 formatted_address。天地图不返回高德那样的 aois/pois/roads 数组，

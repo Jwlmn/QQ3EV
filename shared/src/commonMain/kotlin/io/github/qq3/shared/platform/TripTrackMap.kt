@@ -6,12 +6,12 @@ import androidx.compose.ui.Modifier
 /**
  * 行程轨迹地图桥。
  *
- * 双端各自内嵌 WebView 渲染天地图 JS API 4.0（Web Key，见 secrets.properties）：
+ * 双端各自内嵌 WebView 渲染天地图 JS API 4.0（Web Key，在 App「我的 → 地图」填写）：
  * - Android：系统 WebView，加载内联 HTML。
  * - 具体实现见各平台 actual。
  *
- * [tiandituKey] 来自本地 secrets.properties，由各端入口注入，
- * 不进 git、不硬编码。轨迹坐标通过 evaluateJavaScript 注入页面。
+ * [tiandituKey] 由用户在 App 内「我的 → 地图」填写并保存在本机，
+ * 不写入代码或构建配置。轨迹坐标通过 evaluateJavaScript 注入页面。
  * 传入的 [trackJson] 坐标已由调用方从 GCJ02 转为 WGS84（天地图使用）。
  * 加载失败 / 未初始化时 [fallback] 兜底展示。
  */

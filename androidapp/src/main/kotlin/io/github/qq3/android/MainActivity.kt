@@ -34,23 +34,12 @@ class MainActivity : FragmentActivity() {
         appLock = AppLock(this)
         // 冷启动时若已开启应用锁，先把窗口标成安全窗口，避免最近任务预览露出内容
         if (appLock.enabled) appLock.setSecureWindow(true)
-        // 天地图 key：构建期由 secrets.properties 注入 resValue（gitignored，不入库）
-        // Web Key：浏览器端类型，WebView 里的 JS API 4.0 地图
-        val tiandituWebKey = getString(
-            resources.getIdentifier("tianditu_web_key_injected", "string", packageName),
-        )
-        // Android Key：Android 平台类型，行程记录起终点地名反查
-        val tiandituAndroidKey = getString(
-            resources.getIdentifier("tianditu_android_key_injected", "string", packageName),
-        )
         setContent {
             // 主题由 App() 内部的 QQ3Theme 提供
             // Android 用系统边缘内滑手势返回，顶栏不显示返回按钮
             App(
                 repo,
                 AndroidNotifier(this),
-                tiandituWebKey = tiandituWebKey,
-                tiandituAndroidKey = tiandituAndroidKey,
                 appLock = appLock,
             )
         }

@@ -29,23 +29,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // AGP 9 起 resValue 需要显式开启（用于注入天地图 key）
     buildFeatures {
         compose = true
-        resValues = true
     }
 
-    // 从本地 secrets.properties（gitignored）读取天地图 key，注入 resValue。
-    // secrets.properties 不存在时用占位符，构建仍可通过（地图显示"加载失败"）。
+    // 从本地 secrets.properties（gitignored）读取签名配置。
+    // secrets.properties 不存在时使用默认值，构建仍可通过。
     val secretsFile = rootProject.file("secrets.properties")
     val secrets = Properties().apply {
         if (secretsFile.exists()) secretsFile.inputStream().use { load(it) }
     }
-    // 天地图 Key（本地 secrets.properties，不入库）：
-    // - Web Key：WebView 里的 JS API 4.0 地图（浏览器端类型）
-    // - Android Key：App 原生逆地理编码（Android 平台类型）
-    val tiandituWebKey = secrets.getProperty("tianditu.web.key") ?: ""
-    val tiandituAndroidKey = secrets.getProperty("tianditu.android.key") ?: ""
 
     // Release 签名：路径/密码从本地 secrets.properties 读取，不入库。
     // 查看 SHA1：./gw :androidapp:signingReport
@@ -58,11 +51,6 @@ android {
     val releaseSigningReady = releaseKeystoreFile.isFile &&
         !releaseStorePassword.isNullOrBlank() &&
         releaseKeyAlias.isNotBlank()
-
-    defaultConfig {
-        resValue("string", "tianditu_web_key_injected", tiandituWebKey)
-        resValue("string", "tianditu_android_key_injected", tiandituAndroidKey)
-    }
 
     signingConfigs {
         if (releaseSigningReady) {

@@ -96,6 +96,7 @@ import io.github.qq3.shared.ui.pages.ControlPage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.ProfilePage
 import io.github.qq3.shared.AddressResolver
+import io.github.qq3.shared.TiandituKeySettings
 import io.github.qq3.shared.TripEntry
 import io.github.qq3.shared.LOAD_MORE_PAGE_DAYS
 import io.github.qq3.shared.TripSettings
@@ -489,12 +490,10 @@ private const val NOTIFICATION_PERMISSION_REQUEST = 1002
 fun App(
     repo: QQ3Repository,
     notifier: Notifier? = null,
-    tiandituWebKey: String = "",
-    tiandituAndroidKey: String = "",
     appLock: AppLock? = null,
 ) {
     QQ3Theme {
-        AppContent(repo, notifier, tiandituWebKey, tiandituAndroidKey, appLock)
+        AppContent(repo, notifier, appLock)
     }
 }
 
@@ -502,12 +501,17 @@ fun App(
 private fun AppContent(
     repo: QQ3Repository,
     notifier: Notifier?,
-    tiandituWebKey: String,
-    tiandituAndroidKey: String,
     appLock: AppLock?,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    // ---- 天地图密钥（「我的 → 地图」填写，保存在本机）----
+    // 两个 Key 类型不同：Web Key 给 WebView JS API 地图，Android Key 给逆地理编码。
+    // 启动时读一次，保存/清除后直接更新状态，地图与地名反查立即使用新值。
+    val tiandituKeySettings = remember { TiandituKeySettings(context) }
+    var tiandituWebKey by remember { mutableStateOf(tiandituKeySettings.webKey) }
+    var tiandituAndroidKey by remember { mutableStateOf(tiandituKeySettings.androidKey) }
 
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
     var vehicle by remember { mutableStateOf<Vehicle?>(null) }
@@ -560,7 +564,9 @@ private fun AppContent(
     /** 本地缓存统计（我的页展示）；null 表示未启用本地库 */
     var cacheStats by remember { mutableStateOf<TripStoreStats?>(null) }
     /** 反向地理编码器（坐标 → 地名）；key 为空时自动禁用 */
-    val addressResolver = remember { AddressResolver(tiandituAndroidKey, placeStore = repo.tripStore) }
+    val addressResolver = remember(tiandituAndroidKey) {
+        AddressResolver(tiandituAndroidKey, placeStore = repo.tripStore)
+    }
     var loading by remember { mutableStateOf(false) }
     /**
      * 车况下拉刷新进行中。
@@ -1710,6 +1716,14 @@ private fun AppContent(
     // 表现为「网断了还在打接口 / 网好了却一直不发」。
     val networkAvailableState = rememberUpdatedState(rememberNetworkAvailable())
 
+    // Android 平台 Key 变化后，已加载行程里还没解析出地名的点重新反查。
+    // resolvePlaceNames 会跳过已有结果，只补缺失的起终点，不会重复请求。
+    LaunchedEffect(tiandituAndroidKey) {
+        if (tiandituAndroidKey.isNotBlank() && trips.isNotEmpty()) {
+            resolvePlaceNames(trips)
+        }
+    }
+
     /**
      * 唤醒信号：让循环不必等满当前档位的 delay 就能重新判定。
      *
@@ -2064,6 +2078,20 @@ private fun AppContent(
                             vehicle = vehicle,
                             snapshot = snapshot,
                             cacheStats = cacheStats,
+                            tiandituWebKey = tiandituWebKey,
+                            tiandituAndroidKey = tiandituAndroidKey,
+                            onTiandituKeysSave = { webKey, androidKey ->
+                                tiandituKeySettings.save(webKey, androidKey)
+                                tiandituWebKey = webKey.trim()
+                                tiandituAndroidKey = androidKey.trim()
+                                message = "地图密钥已保存"
+                            },
+                            onTiandituKeysClear = {
+                                tiandituKeySettings.clear()
+                                tiandituWebKey = ""
+                                tiandituAndroidKey = ""
+                                message = "地图密钥已清除"
+                            },
                             appLockEnabled = lockEnabled,
                             appLockBusy = lockAuthenticating,
                             onAppLockChange = { setAppLockEnabled(it) },

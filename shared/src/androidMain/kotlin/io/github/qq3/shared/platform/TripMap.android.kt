@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,38 +27,42 @@ internal fun AndroidTripTrackMap(
     modifier: Modifier,
     fallback: @Composable () -> Unit,
 ) {
-    var pageReady by remember { mutableStateOf(false) }
+    // Key 改变时重置加载态并重建 WebView：factory 只在首次组合执行，
+    // 不重建的话旧 Key 会一直留在已加载的 HTML 里。
+    var pageReady by remember(tiandituKey) { mutableStateOf(false) }
 
     Box(modifier) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                MapWebView(context).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView, url: String?) {
-                            pageReady = true
+        key(tiandituKey) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    MapWebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView, url: String?) {
+                                pageReady = true
+                            }
                         }
+                        loadDataWithBaseURL(
+                            // 给 WebView 一个天地图域名作为文档来源，避免 about:blank
+                            // 导致相对资源和浏览器端 Key 校验异常。
+                            /* baseUrl = */ "https://api.tianditu.gov.cn/",
+                            /* data = */ buildTripMapHtmlOf(tiandituKey),
+                            /* mimeType = */ "text/html",
+                            /* encoding = */ "utf-8",
+                            /* historyUrl = */ null,
+                        )
                     }
-                    loadDataWithBaseURL(
-                        // 给 WebView 一个天地图域名作为文档来源，避免 about:blank
-                        // 导致相对资源和浏览器端 Key 校验异常。
-                        /* baseUrl = */ "https://api.tianditu.gov.cn/",
-                        /* data = */ buildTripMapHtmlOf(tiandituKey),
-                        /* mimeType = */ "text/html",
-                        /* encoding = */ "utf-8",
-                        /* historyUrl = */ null,
-                    )
-                }
-            },
-            update = { web ->
-                // onPageFinished 后每次重组都重画（renderTrack 内部先清旧覆盖物，幂等）
-                if (pageReady) {
-                    web.evaluateJavascript("window.renderTrack($trackJson);", null)
-                }
-            },
-        )
+                },
+                update = { web ->
+                    // onPageFinished 后每次重组都重画（renderTrack 内部先清旧覆盖物，幂等）
+                    if (pageReady) {
+                        web.evaluateJavascript("window.renderTrack($trackJson);", null)
+                    }
+                },
+            )
+        }
         if (!pageReady) {
             Box(Modifier.fillMaxSize()) { fallback() }
         }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -33,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.TripStoreStats
@@ -70,10 +73,19 @@ fun ProfilePage(
     onWearRemoteChange: (Boolean) -> Unit = {},
     onWearPasswordSave: (String) -> Unit = {},
     onWearPasswordClear: () -> Unit = {},
+    /** 天地图浏览器端 Key（WebView 地图）；空表示未配置 */
+    tiandituWebKey: String = "",
+    /** 天地图 Android 平台 Key（逆地理编码）；空表示未配置 */
+    tiandituAndroidKey: String = "",
+    onTiandituKeysSave: (webKey: String, androidKey: String) -> Unit = { _, _ -> },
+    onTiandituKeysClear: () -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var showWearPasswordDialog by remember { mutableStateOf(false) }
+    var showMapKeyDialog by remember { mutableStateOf(false) }
+    var confirmClearMapKeys by remember { mutableStateOf(false) }
+    val mapKeysConfigured = tiandituWebKey.isNotBlank() || tiandituAndroidKey.isNotBlank()
 
     Column(
         Modifier
@@ -238,6 +250,40 @@ fun ProfilePage(
             }
         }
 
+        SectionCard(title = "地图") {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                InfoRow("浏览器端 Key", if (tiandituWebKey.isNotBlank()) "已配置" else "未配置")
+                InfoRow("Android 平台 Key", if (tiandituAndroidKey.isNotBlank()) "已配置" else "未配置")
+                ActionRow(
+                    icon = IconKind.Location,
+                    title = if (mapKeysConfigured) "修改地图密钥" else "配置地图密钥",
+                    subtitle = "用于地图显示与起终点地名反查",
+                    onClick = { showMapKeyDialog = true },
+                )
+                if (mapKeysConfigured) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(QQ3Colors.SurfaceMuted),
+                    )
+                    ActionRow(
+                        icon = IconKind.Refresh,
+                        title = "清除地图密钥",
+                        subtitle = "清除后地图与地名反查不可用",
+                        onClick = { confirmClearMapKeys = true },
+                        danger = true,
+                    )
+                }
+                Text(
+                    "在天地图控制台分别申请「浏览器端」和「Android 平台」类型的 Key，" +
+                        "两者不能互换；密钥只保存在本机。",
+                    fontSize = QQ3Type.Meta,
+                    color = QQ3Colors.InkSecondary,
+                )
+            }
+        }
+
         // 「缓存统计」与「清除缓存」合成一张卡：两者是同一件事的两面
         // （先看占了多少，再决定清不清），拆成两张卡时标题「本地缓存」
         // 悬在中间，归属含糊。
@@ -326,6 +372,106 @@ fun ProfilePage(
             onDismiss = { showWearPasswordDialog = false },
         )
     }
+
+    if (showMapKeyDialog) {
+        TiandituKeyDialog(
+            initialWebKey = tiandituWebKey,
+            initialAndroidKey = tiandituAndroidKey,
+            onSave = { webKey, androidKey ->
+                showMapKeyDialog = false
+                onTiandituKeysSave(webKey, androidKey)
+            },
+            onDismiss = { showMapKeyDialog = false },
+        )
+    }
+
+    if (confirmClearMapKeys) {
+        AlertDialog(
+            onDismissRequest = { confirmClearMapKeys = false },
+            title = { Text("清除地图密钥？") },
+            text = { Text("清除后地图与起终点地名反查将不可用，直到重新填写。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearMapKeys = false
+                    onTiandituKeysClear()
+                }) { Text("清除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearMapKeys = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+/** 天地图双 Key 输入弹窗：掩码显示，两个都填写后才允许保存。 */
+@Composable
+private fun TiandituKeyDialog(
+    initialWebKey: String,
+    initialAndroidKey: String,
+    onSave: (webKey: String, androidKey: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var webKey by remember { mutableStateOf(initialWebKey) }
+    var androidKey by remember { mutableStateOf(initialAndroidKey) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("配置天地图密钥") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                Text(
+                    "浏览器端 Key 用于地图显示，Android 平台 Key 用于起终点地名反查。",
+                    fontSize = QQ3Type.Label,
+                    color = QQ3Colors.InkSecondary,
+                )
+                OutlinedTextField(
+                    value = webKey,
+                    onValueChange = { webKey = it.take(64) },
+                    label = { Text("浏览器端 Key", fontSize = QQ3Type.Label) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(QQ3Shapes.Button),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = QQ3Colors.Accent,
+                        unfocusedBorderColor = QQ3Colors.Neutral.copy(alpha = 0.4f),
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        cursorColor = QQ3Colors.Accent,
+                        focusedLabelColor = QQ3Colors.Accent,
+                        unfocusedLabelColor = QQ3Colors.InkSecondary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = androidKey,
+                    onValueChange = { androidKey = it.take(64) },
+                    label = { Text("Android 平台 Key", fontSize = QQ3Type.Label) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(QQ3Shapes.Button),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = QQ3Colors.Accent,
+                        unfocusedBorderColor = QQ3Colors.Neutral.copy(alpha = 0.4f),
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        cursorColor = QQ3Colors.Accent,
+                        focusedLabelColor = QQ3Colors.Accent,
+                        unfocusedLabelColor = QQ3Colors.InkSecondary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(webKey.trim(), androidKey.trim()) },
+                enabled = webKey.isNotBlank() && androidKey.isNotBlank(),
+            ) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
 }
 
 @Composable

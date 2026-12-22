@@ -304,9 +304,9 @@ release.key.alias=qq3
 
 ### 地图（天地图）
 
-- WebView 地图使用天地图 JavaScript API 4.0，Key 类型为「浏览器端」，配置项：`tianditu.web.key`
-- 起终点地名反查使用天地图逆地理编码 Web 服务，Key 类型为「Android平台」，配置项：`tianditu.android.key`
-- 两个 Key 都只放在本地 `secrets.properties`，不入库
+- WebView 地图使用天地图 JavaScript API 4.0，Key 类型为「浏览器端」
+- 起终点地名反查使用天地图逆地理编码 Web 服务，Key 类型为「Android平台」
+- 两个 Key 都在 App 内「我的 → 地图」填写，保存在本机 SharedPreferences，不写入代码或构建配置
 
 坐标约定：领域模型保持 GCJ02，展示到天地图/调用逆地理编码前在边界转为 WGS84。
 
