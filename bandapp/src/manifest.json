@@ -1,8 +1,8 @@
 {
   "package": "io.github.qq3.android",
   "name": "QQ3 远控",
-  "versionName": "0.1.8",
-  "versionCode": 8,
+  "versionName": "0.1.9",
+  "versionCode": 9,
   "minPlatformVersion": 1200,
   "icon": "/common/icon.png",
   "simulationVersion": "default",

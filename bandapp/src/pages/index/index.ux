@@ -12,7 +12,7 @@
 
 		<div class="hero">
 			<text class="lock-state">{{lockText}}</text>
-			<text class="hero-sub">{{heroSub}}</text>
+			<text class="hero-sub {{onlineClass}}">{{heroSub}}</text>
 		</div>
 
 		<div class="circle" @click="openPanel('battery')">
@@ -20,26 +20,26 @@
 			<text class="circle-battery">电量 {{batteryText}}</text>
 		</div>
 
-		<div class="btn-row">
-			<div class="btn-half outline" @click="onUnlockClick">
-				<text class="btn-half-text">解锁</text>
+		<div class="grid-row">
+			<div class="card-btn" @click="openPanel('lock')">
+				<text class="card-label">车锁</text>
+				<text class="card-value">{{lockText}}</text>
 			</div>
-			<div class="btn-half gold" @click="onLockAction">
-				<text class="btn-half-text dark-text">上锁</text>
-			</div>
-		</div>
-
-		<div class="btn-row">
-			<div class="btn-half dark" @click="onFindClick">
-				<text class="btn-half-text">寻车</text>
-			</div>
-			<div class="btn-half dark" @click="openPanel('air')">
-				<text class="btn-half-text">空调</text>
+			<div class="card-btn" @click="openPanel('window')">
+				<text class="card-label">车窗</text>
+				<text class="card-value">{{windowText}}</text>
 			</div>
 		</div>
 
-		<div class="window-btn" @click="openPanel('window')">
-			<text class="window-btn-text">车窗 · {{windowText}}</text>
+		<div class="grid-row">
+			<div class="card-btn" @click="openPanel('find')">
+				<text class="card-label">寻车</text>
+				<text class="card-value card-value-small">鸣笛闪灯</text>
+			</div>
+			<div class="card-btn" @click="openPanel('air')">
+				<text class="card-label">空调</text>
+				<text class="card-value card-value-small">{{airText}} {{airTempText}}</text>
+			</div>
 		</div>
 
 		<div class="bottom">
@@ -158,11 +158,11 @@ export default {
 		connected: false,
 		connText: '手机未连接',
 		idleText: '手机未连接',
-		bottomText: 'state ? boot',
+		bottomText: '',
 		debugState: 'state ?',
 		debugStep: 'boot',
 		debugText: 'state ? boot',
-		version: '0.1.8',
+		version: '0.1.9',
 		busy: false,
 		busyType: '',
 		msg: '',
@@ -187,6 +187,7 @@ export default {
 		airText: '已关闭',
 		airPowerLongText: '开启空调',
 		airTempText: '24°',
+		onlineClass: '',
 
 		panelOpen: false,
 		panelTitle: '',
@@ -327,7 +328,6 @@ export default {
 		this.connected = !!value;
 		this.connText = this.connected ? '手机已连接' : '手机未连接';
 		this.idleText = this.connected ? '准备就绪' : '手机未连接';
-		if (!this.msg) this.bottomText = this.debugText || this.idleText;
 	},
 
 	openPanel(name) {
@@ -480,10 +480,13 @@ export default {
 
 		if (this.online === true) {
 			this.onlineText = this.charging === true ? '充电中' : '在线';
+			this.onlineClass = 'on';
 		} else if (this.online === false) {
 			this.onlineText = '离线';
+			this.onlineClass = 'off';
 		} else {
 			this.onlineText = '状态未知';
+			this.onlineClass = '';
 		}
 		this.heroSub = this.onlineText;
 
@@ -499,7 +502,7 @@ export default {
 			this.lockText = '已上锁';
 			this.lockActionText = '解锁';
 		} else if (this.doorLocked === false) {
-			this.lockText = '未上锁';
+			this.lockText = '已解锁';
 			this.lockActionText = '上锁';
 		} else {
 			this.lockText = '未知';
@@ -507,11 +510,11 @@ export default {
 		}
 
 		if (this.windowMode === 'closed') {
-			this.windowText = '已关闭';
+			this.windowText = '已关窗';
 		} else if (this.windowMode === 'vent') {
-			this.windowText = '留缝';
+			this.windowText = '已留缝';
 		} else if (this.windowMode === 'open') {
-			this.windowText = '已打开';
+			this.windowText = '已开窗';
 		} else if (this.windowMode === 'transition') {
 			this.windowText = '切换中';
 		} else {
@@ -829,7 +832,6 @@ export default {
 
 	updateDebugText() {
 		this.debugText = this.debugState + ' ' + this.debugStep;
-		if (!this.msg) this.bottomText = this.debugText || this.idleText;
 		try {
 			console.log('[QQ3] ' + this.debugText);
 		} catch (e) {}
@@ -837,7 +839,7 @@ export default {
 
 	setMsg(text) {
 		this.msg = text || '';
-		this.bottomText = this.msg || this.debugText || this.idleText;
+		this.bottomText = this.msg || '';
 		if (this.msgTimer) {
 			clearTimeout(this.msgTimer);
 			this.msgTimer = null;
@@ -846,7 +848,7 @@ export default {
 			this.msgTimer = setTimeout(() => {
 				this.msg = '';
 				this.msgTimer = null;
-				this.bottomText = this.debugText || this.idleText;
+				this.bottomText = '';
 			}, 3000);
 		}
 	},
@@ -894,7 +896,7 @@ export default {
 .brand {
 	font-size: 16px;
 	font-weight: bold;
-	color: #d4b45a;
+	color: #ffd84d;
 	letter-spacing: 2px;
 }
 
@@ -904,18 +906,18 @@ export default {
 }
 
 .conn.on {
-	color: #3ddc84;
+	color: #4ce08a;
 }
 
 .conn.off {
-	color: #ff8f5e;
+	color: #ff9e4a;
 }
 
 .refresh {
-	width: 58px;
-	height: 30px;
-	border-radius: 15px;
-	background-color: #1a1a1a;
+	width: 64px;
+	height: 32px;
+	border-radius: 16px;
+	background-color: #ffd84d;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
@@ -923,7 +925,8 @@ export default {
 
 .refresh-text {
 	font-size: 14px;
-	color: #d4b45a;
+	font-weight: bold;
+	color: #000000;
 }
 
 .hero {
@@ -943,9 +946,17 @@ export default {
 
 .hero-sub {
 	font-size: 15px;
-	color: #8a8a8a;
+	color: #d0d0d0;
 	margin-top: 2px;
 	text-align: center;
+}
+
+.hero-sub.on {
+	color: #4ce08a;
+}
+
+.hero-sub.off {
+	color: #ff9e4a;
 }
 
 .circle {
@@ -954,7 +965,7 @@ export default {
 	margin-top: 4px;
 	border-radius: 64px;
 	border-width: 2px;
-	border-color: #8a7a4a;
+	border-color: #ffd84d;
 	background-color: #000000;
 	flex-direction: column;
 	align-items: center;
@@ -964,73 +975,54 @@ export default {
 .circle-range {
 	font-size: 28px;
 	font-weight: bold;
-	color: #d4b45a;
+	color: #ffd84d;
 	text-align: center;
 }
 
 .circle-battery {
 	font-size: 14px;
-	color: #8a8a8a;
+	color: #e0e0e0;
 	margin-top: 4px;
 	text-align: center;
 }
 
-.btn-row {
+.grid-row {
 	width: 304px;
-	height: 58px;
+	height: 64px;
 	margin: 8px 16px 0 16px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
 }
 
-.btn-half {
+.card-btn {
 	width: 148px;
-	height: 58px;
+	height: 64px;
 	border-radius: 18px;
+	background-color: #262626;
+	border-width: 2px;
+	border-color: #a8a8a8;
+	flex-direction: column;
 	justify-content: center;
 	align-items: center;
-	flex-direction: row;
 }
 
-.btn-half.outline {
-	background-color: #000000;
-	border-width: 2px;
-	border-color: #4a4a4a;
+.card-label {
+	font-size: 12px;
+	color: #ffd84d;
+	text-align: center;
 }
 
-.btn-half.gold {
-	background-color: #d4b45a;
-}
-
-.btn-half.dark {
-	background-color: #1a1a1a;
-}
-
-.btn-half-text {
-	font-size: 24px;
+.card-value {
+	font-size: 20px;
 	font-weight: bold;
 	color: #ffffff;
+	margin-top: 2px;
+	text-align: center;
 }
 
-.btn-half-text.dark-text {
-	color: #000000;
-}
-
-.window-btn {
-	width: 304px;
-	height: 42px;
-	margin: 8px 16px 0 16px;
-	border-radius: 14px;
-	background-color: #1a1a1a;
-	justify-content: center;
-	align-items: center;
-	flex-direction: row;
-}
-
-.window-btn-text {
+.card-value-small {
 	font-size: 17px;
-	color: #d6d6d6;
 }
 
 .bottom {
@@ -1043,13 +1035,16 @@ export default {
 }
 
 .bottom-msg {
+	width: 260px;
 	font-size: 14px;
-	color: #d4b45a;
+	color: #ffd84d;
 }
 
 .version {
-	font-size: 10px;
-	color: #5a5a5a;
+	width: 40px;
+	font-size: 11px;
+	color: #b8b8b8;
+	text-align: right;
 }
 
 .panel-mask {
@@ -1075,7 +1070,9 @@ export default {
 	width: 76px;
 	height: 36px;
 	border-radius: 18px;
-	background-color: #1a1a1a;
+	background-color: #262626;
+	border-width: 2px;
+	border-color: #a8a8a8;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
@@ -1083,7 +1080,7 @@ export default {
 
 .panel-back-text {
 	font-size: 15px;
-	color: #d4b45a;
+	color: #ffd84d;
 }
 
 .panel-title {
@@ -1108,7 +1105,7 @@ export default {
 .panel-msg {
 	font-size: 12px;
 	line-height: 16px;
-	color: #d4b45a;
+	color: #ffd84d;
 }
 
 .panel-body {
@@ -1137,7 +1134,7 @@ export default {
 .big-label {
 	height: 30px;
 	font-size: 20px;
-	color: #d4b45a;
+	color: #ffd84d;
 	text-align: center;
 }
 
@@ -1147,7 +1144,7 @@ export default {
 	margin-top: 18px;
 	padding: 10px 16px;
 	border-radius: 18px;
-	background-color: #141414;
+	background-color: #262626;
 	flex-direction: column;
 	justify-content: center;
 }
@@ -1162,7 +1159,7 @@ export default {
 
 .info-k {
 	font-size: 16px;
-	color: #8a8a8a;
+	color: #d0d0d0;
 }
 
 .info-v {
@@ -1175,7 +1172,7 @@ export default {
 	height: 56px;
 	margin-top: 20px;
 	border-radius: 28px;
-	background-color: #d4b45a;
+	background-color: #ffd84d;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
@@ -1201,7 +1198,7 @@ export default {
 	margin-top: 8px;
 	font-size: 14px;
 	line-height: 20px;
-	color: #8a8a8a;
+	color: #d0d0d0;
 	text-align: center;
 }
 
@@ -1210,7 +1207,7 @@ export default {
 	height: 72px;
 	margin-top: 14px;
 	border-radius: 24px;
-	background-color: #d4b45a;
+	background-color: #ffd84d;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
@@ -1240,7 +1237,9 @@ export default {
 	width: 64px;
 	height: 64px;
 	border-radius: 32px;
-	background-color: #1a1a1a;
+	background-color: #262626;
+	border-width: 2px;
+	border-color: #a8a8a8;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
@@ -1248,7 +1247,7 @@ export default {
 
 .temp-big-text {
 	font-size: 30px;
-	color: #d4b45a;
+	color: #ffd84d;
 }
 
 .temp-big-value {
@@ -1274,7 +1273,9 @@ export default {
 	width: 280px;
 	height: 170px;
 	border-radius: 20px;
-	background-color: #1a1a1a;
+	background-color: #262626;
+	border-width: 2px;
+	border-color: #a8a8a8;
 	padding: 18px;
 	flex-direction: column;
 }
@@ -1287,7 +1288,7 @@ export default {
 
 .dialog-text {
 	font-size: 15px;
-	color: #c2c2c2;
+	color: #e0e0e0;
 	margin-top: 10px;
 }
 
@@ -1301,14 +1302,17 @@ export default {
 	width: 112px;
 	height: 40px;
 	border-radius: 20px;
-	background-color: #2a2a2a;
+	background-color: #3a3a3a;
+	border-width: 2px;
+	border-color: #a8a8a8;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
 }
 
 .dialog-btn.primary {
-	background-color: #d4b45a;
+	background-color: #ffd84d;
+	border-color: #ffd84d;
 }
 
 .dialog-btn-text {
