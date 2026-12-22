@@ -132,7 +132,7 @@
 							<text class="temp-big-text">+</text>
 						</div>
 					</div>
-					<text class="panel-hint">温度 15–31℃，两端显示 LO / HI</text>
+					<text class="panel-hint">可先调好温度再开启；两端显示 LO / HI</text>
 				</div>
 			</div>
 		</div>
@@ -203,6 +203,7 @@ export default {
 		windowMode: 'unknown',
 		airOn: false,
 		airTemperature: AIR_DEFAULT,
+		airTempDirty: false,
 		online: null,
 		charging: null,
 		parking: null,
@@ -532,9 +533,14 @@ export default {
 		}
 		if (data.airOn !== undefined && data.airOn !== null) {
 			this.airOn = data.airOn === true;
+			if (this.airOn === true) {
+				this.airTempDirty = false;
+			}
 		}
 		if (data.airTemperature !== undefined && data.airTemperature !== null) {
-			this.airTemperature = data.airTemperature;
+			if (this.airOn === true || !this.airTempDirty) {
+				this.airTemperature = data.airTemperature;
+			}
 		}
 		if (data.online !== undefined && data.online !== null) {
 			this.online = data.online;
@@ -878,6 +884,10 @@ export default {
 	onAirPower() {
 		if (!this.ensureReady()) return;
 		if (this.airOn === true) {
+			if (this.airTimer) {
+				clearTimeout(this.airTimer);
+				this.airTimer = null;
+			}
 			this.sendCommand('air_off');
 		} else {
 			this.sendCommand('air_on', this.airTemperature);
@@ -894,16 +904,20 @@ export default {
 
 	adjustTemp(delta) {
 		if (!this.ensureReady()) return;
-		if (this.airOn !== true) {
-			this.setMsg('请先开启空调');
-			return;
-		}
 		let next = this.airTemperature + delta;
 		if (next < AIR_MIN) next = AIR_MIN;
 		if (next > AIR_MAX) next = AIR_MAX;
 		if (next === this.airTemperature) return;
 		this.airTemperature = next;
 		this.updateDerived();
+		if (this.airOn !== true) {
+			this.airTempDirty = true;
+			if (this.airTimer) {
+				clearTimeout(this.airTimer);
+				this.airTimer = null;
+			}
+			return;
+		}
 		if (this.airTimer) clearTimeout(this.airTimer);
 		this.airTimer = setTimeout(() => {
 			this.airTimer = null;
