@@ -66,9 +66,9 @@ fun ProfilePage(
     /** 正在等待系统验证（开启/关闭过程中禁用开关，避免重复弹窗） */
     appLockBusy: Boolean = false,
     onAppLockChange: (Boolean) -> Unit = {},
-    /** 小米手环远控桥接是否开启 */
+    /** 手环 / 手表远控桥接是否开启 */
     wearRemoteEnabled: Boolean = false,
-    /** 手机端是否已加密保存手环寻车用的控制密码 */
+    /** 手机端是否已加密保存手环 / 手表寻车用的控制密码 */
     wearPasswordSaved: Boolean = false,
     onWearRemoteChange: (Boolean) -> Unit = {},
     onWearPasswordSave: (String) -> Unit = {},
@@ -177,7 +177,7 @@ fun ProfilePage(
             }
         }
 
-        SectionCard(title = "手环远控") {
+        SectionCard(title = "手环 / 手表远控") {
             Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
                 Row(
                     Modifier
@@ -189,13 +189,13 @@ fun ProfilePage(
                     Spacer(Modifier.size(QQ3Spacing.sm))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "小米手环 10 Pro",
+                            "手环 / 手表",
                             fontSize = QQ3Type.Value,
                             fontWeight = FontWeight.Medium,
                             color = QQ3Colors.Ink,
                         )
                         Text(
-                            "开启后保持连接，可在手环上查看电量/续航并控制车辆",
+                            "开启后保持连接，可在手环 / 手表上查看电量/续航并控制车辆",
                             fontSize = QQ3Type.Meta,
                             color = QQ3Colors.InkSecondary,
                         )
@@ -225,9 +225,9 @@ fun ProfilePage(
                         )
                         Text(
                             if (wearPasswordSaved) {
-                                "已加密保存在手机，仅用于手环寻车"
+                                "已加密保存在手机，仅用于手环 / 手表寻车"
                             } else {
-                                "未保存，手环寻车会失败"
+                                "未保存，手环 / 手表寻车会失败"
                             },
                             fontSize = QQ3Type.Meta,
                             color = QQ3Colors.InkSecondary,
@@ -242,8 +242,8 @@ fun ProfilePage(
                 }
 
                 Text(
-                    "开启应用锁时，手环发来的请求需先在手机上解锁；" +
-                        "手环端不会拿到控制密码或车云会话。",
+                    "开启应用锁时，手环 / 手表发来的请求需先在手机上解锁；" +
+                        "设备端不会拿到控制密码或车云会话。",
                     fontSize = QQ3Type.Meta,
                     color = QQ3Colors.InkSecondary,
                 )
@@ -362,8 +362,8 @@ fun ProfilePage(
 
     if (showWearPasswordDialog) {
         ControlPasswordDialog(
-            title = "设置手环控制密码",
-            warning = "控制密码会用 Android Keystore 加密保存在手机，仅用于手环发起寻车；手环端不会拿到密码明文。",
+            title = "设置手环 / 手表控制密码",
+            warning = "控制密码会用 Android Keystore 加密保存在手机，仅用于手环 / 手表发起寻车；设备端不会拿到密码明文。",
             busy = false,
             onSubmit = { password ->
                 showWearPasswordDialog = false

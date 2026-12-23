@@ -54,7 +54,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 手环远控开启时，在前台 Activity 里补一次小米穿戴权限申请
+        // 手环 / 手表远控开启时，在前台 Activity 里补一次小米穿戴权限申请
         if (WearRemoteSettings(this).enabled) {
             WearPermissionRequester.requestIfNeeded(this)
         }

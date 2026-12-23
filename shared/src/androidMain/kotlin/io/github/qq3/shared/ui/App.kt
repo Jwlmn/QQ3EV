@@ -638,9 +638,9 @@ private fun AppContent(
     var lockError by remember { mutableStateOf<String?>(null) }
     var lockUnavailable by remember { mutableStateOf(false) }
 
-    // ---- 小米手环远控 ----
+    // ---- 手环 / 手表远控 ----
     //
-    // 开关与密码都只存在手机端；手环只通过 interconnect 发白名单请求。
+    // 开关与密码都只存在手机端；设备只通过 interconnect 发白名单请求。
     // 开启后由前台服务保持与小米穿戴 SDK 的连接（用户已明确接受常驻通知）。
     val wearSettings = remember { WearRemoteSettings(context) }
     val wearPasswordStore = remember { WearControlPasswordStore(context) }
@@ -707,17 +707,17 @@ private fun AppContent(
         }
     }
 
-    /** 「我的」页切换手环远控：开启时启动前台桥接服务。 */
+    /** 「我的」页切换手环 / 手表远控：开启时启动前台桥接服务。 */
     fun setWearRemoteEnabled(enabled: Boolean) {
         wearSettings.enabled = enabled
         wearRemoteEnabled = enabled
         if (enabled) {
             WearRemoteService.start(context)
             requestNotificationPermission(context)
-            message = "手环远控已开启，请保持小米运动健康与手环连接"
+            message = "手环 / 手表远控已开启，请保持小米运动健康与设备连接"
         } else {
             WearRemoteService.stop(context)
-            message = "手环远控已关闭"
+            message = "手环 / 手表远控已关闭"
         }
     }
 
@@ -729,7 +729,7 @@ private fun AppContent(
         runCatching { wearPasswordStore.save(password) }
             .onSuccess {
                 wearPasswordSaved = true
-                message = "手环控制密码已加密保存"
+                message = "手环 / 手表控制密码已加密保存"
             }
             .onFailure { message = "保存控制密码失败" }
     }
@@ -737,10 +737,10 @@ private fun AppContent(
     fun clearWearPassword() {
         wearPasswordStore.clear()
         wearPasswordSaved = false
-        message = "已清除手环控制密码"
+        message = "已清除手环 / 手表控制密码"
     }
 
-    /** 退出登录时一并关闭手环远控并清掉加密缓存，避免旧会话被手环继续使用。 */
+    /** 退出登录时一并关闭手环 / 手表远控并清掉加密缓存，避免旧会话被设备继续使用。 */
     fun disableWearRemoteOnLogout() {
         wearSettings.enabled = false
         wearRemoteEnabled = false

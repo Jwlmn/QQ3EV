@@ -13,7 +13,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 手环远控开关。
+ * 手环 / 手表远控开关。
  *
  * 只持久化「是否开启」一个布尔值；真正的连接由
  * [io.github.qq3.android.wear.WearBridgeService] 前台服务维护。
@@ -30,12 +30,12 @@ class WearRemoteSettings(context: Context) {
 }
 
 /**
- * 手环寻车用的控制密码缓存。
+ * 手环 / 手表寻车用的控制密码缓存。
  *
  * 与车云会话一样，使用 Android Keystore 托管的 AES-GCM 密钥加密后
  * 写入 SharedPreferences；明文只在本机内存中短暂存在，不进入日志。
  *
- * 这是用户明确选择的取舍：寻车是唯一需要控制密码的远控动作，手环上
+ * 这是用户明确选择的取舍：寻车是唯一需要控制密码的远控动作，设备上
  * 每次输入密码不现实，因此允许手机端加密缓存，由手环二次确认后使用。
  */
 class WearControlPasswordStore(context: Context) {

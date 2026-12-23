@@ -1,172 +1,172 @@
 <template>
-	<div class="page">
-		<div class="top">
+	<div class="{{cls.page}}">
+		<div class="{{cls.top}}">
 			<div class="top-left">
 				<div class="hero-title-row">
-					<text class="hero-name">{{vehicleName}}</text>
+					<text class="{{cls.heroName}}">{{vehicleName}}</text>
 					<div class="parking-dot {{parkingDotClass}}"></div>
-					<text class="hero-parking {{parkingClass}}">{{parkingText}}</text>
+					<text class="{{cls.heroParking}} {{parkingClass}}">{{parkingText}}</text>
 				</div>
-				<text class="hero-status">{{statusLine}}</text>
+				<text class="{{cls.heroStatus}}">{{statusLine}}</text>
 			</div>
 			<div class="top-right">
-				<div class="refresh" @click="onRefresh">
-					<text class="refresh-text">{{busy ? '…' : '刷新'}}</text>
+				<div class="{{cls.refresh}}" @click="onRefresh">
+					<text class="{{cls.refreshText}}">{{busy ? '…' : '刷新'}}</text>
 				</div>
-				<text class="conn {{connected ? 'conn-on' : 'conn-off'}}">{{connText}}</text>
+				<text class="{{cls.conn}} {{connected ? 'conn-on' : 'conn-off'}}">{{connText}}</text>
 			</div>
 		</div>
 
-		<div class="battery-ring" @click="openPanel('battery')">
-			<div class="ring-wrap">
-				<div class="ring-dot {{$item.cls}}" for="{{ringDots}}" tid="id"></div>
-				<div class="ring-center">
-					<text class="ring-label">综合续航</text>
-					<text class="ring-range">{{rangeText}}</text>
-					<text class="ring-percent">电量 {{batteryText}}</text>
+		<div class="{{cls.batteryRing}}" @click="openPanel('battery')">
+			<div class="{{cls.ringWrap}}">
+				<div class="{{cls.ringDot}} {{$item.cls}}" for="{{ringDots}}" tid="id" style="{{$item.style}}"></div>
+				<div class="{{cls.ringCenter}}">
+					<text class="{{cls.ringLabel}}">综合续航</text>
+					<text class="{{cls.ringRange}}">{{rangeText}}</text>
+					<text class="{{cls.ringPercent}}">电量 {{batteryText}}</text>
 				</div>
 			</div>
 		</div>
 
-		<div class="grid-row">
-			<div class="card-btn" @click="onLockClick">
-				<text class="card-label">车锁</text>
-				<text class="card-value">{{lockText}}</text>
+		<div class="{{cls.gridRow}}">
+			<div class="{{cls.cardBtn}}" @click="onLockClick">
+				<text class="{{cls.cardLabel}}">车锁</text>
+				<text class="{{cls.cardValue}}">{{lockText}}</text>
 			</div>
-			<div class="card-btn" @click="openWindowPicker">
-				<text class="card-label">车窗</text>
-				<text class="card-value">{{windowText}}</text>
-			</div>
-		</div>
-
-		<div class="grid-row">
-			<div class="card-btn" @click="onFindClick">
-				<text class="card-label">寻车</text>
-				<text class="card-value card-value-small">鸣笛闪灯</text>
-			</div>
-			<div class="card-btn" @click="openPanel('air')">
-				<text class="card-label">空调</text>
-				<text class="card-value card-value-small">{{airText}} {{airTempText}}</text>
+			<div class="{{cls.cardBtn}}" @click="openWindowPicker">
+				<text class="{{cls.cardLabel}}">车窗</text>
+				<text class="{{cls.cardValue}}">{{windowText}}</text>
 			</div>
 		</div>
 
-		<div class="bottom">
-			<text class="bottom-msg">{{bottomText}}</text>
-			<text class="version">v{{version}}</text>
+		<div class="{{cls.gridRow}}">
+			<div class="{{cls.cardBtn}}" @click="onFindClick">
+				<text class="{{cls.cardLabel}}">寻车</text>
+				<text class="{{cls.cardValueSmall}}">鸣笛闪灯</text>
+			</div>
+			<div class="{{cls.cardBtn}}" @click="openPanel('air')">
+				<text class="{{cls.cardLabel}}">空调</text>
+				<text class="{{cls.cardValueSmall}}">{{airText}} {{airTempText}}</text>
+			</div>
+		</div>
+
+		<div class="{{cls.bottom}}">
+			<text class="{{cls.bottomMsg}}">{{bottomText}}</text>
+			<text class="{{cls.version}}">v{{version}}</text>
 		</div>
 
 		<div class="panel-mask" if="{{panelOpen}}">
-			<div class="panel-top">
-				<div class="panel-back" @click="closePanel">
-					<text class="panel-back-text">‹ 返回</text>
+			<div class="{{cls.panelTop}}">
+				<div class="{{cls.panelBack}}" @click="closePanel">
+					<text class="{{cls.panelBackText}}">‹ 返回</text>
 				</div>
-				<text class="panel-title">{{panelTitle}}</text>
-				<div class="panel-spacer"></div>
+				<text class="{{cls.panelTitle}}">{{panelTitle}}</text>
+				<div class="{{cls.panelSpacer}}"></div>
 			</div>
 
-			<div class="panel-msg-wrap">
-				<text class="panel-msg" if="{{msg}}">{{msg}}</text>
+			<div class="{{cls.panelMsgWrap}}">
+				<text class="{{cls.panelMsg}}" if="{{msg}}">{{msg}}</text>
 			</div>
 
-			<div class="panel-body">
-				<div class="panel-content" if="{{panelBattery}}">
-					<text class="big-value">{{batteryText}}</text>
-					<text class="big-label">综合续航 {{rangeText}}</text>
-					<div class="info-card">
-						<div class="info-row">
-							<text class="info-k">在线状态</text>
-							<text class="info-v">{{onlineText}}</text>
+			<div class="{{cls.panelBody}}">
+				<div class="{{cls.panelContent}}" if="{{panelBattery}}">
+					<text class="{{cls.bigValue}}">{{batteryText}}</text>
+					<text class="{{cls.bigLabel}}">综合续航 {{rangeText}}</text>
+					<div class="{{cls.infoCard}}">
+						<div class="{{cls.infoRow}}">
+							<text class="{{cls.infoK}}">在线状态</text>
+							<text class="{{cls.infoV}}">{{onlineText}}</text>
 						</div>
-						<div class="info-row">
-							<text class="info-k">充电状态</text>
-							<text class="info-v">{{chargingText}}</text>
+						<div class="{{cls.infoRow}}">
+							<text class="{{cls.infoK}}">充电状态</text>
+							<text class="{{cls.infoV}}">{{chargingText}}</text>
 						</div>
 					</div>
-					<div class="panel-btn" @click="onRefresh">
-						<text class="panel-btn-text">{{busy ? '刷新中…' : '刷新车况'}}</text>
+					<div class="{{cls.panelBtn}}" @click="onRefresh">
+						<text class="{{cls.panelBtnText}}">{{busy ? '刷新中…' : '刷新车况'}}</text>
 					</div>
 				</div>
 
-				<div class="panel-content" if="{{panelLock}}">
-					<text class="panel-state">{{lockText}}</text>
-					<text class="panel-hint">点击按钮后需要二次确认</text>
-					<div class="big-btn" @click="onLockClick">
-						<text class="big-btn-text">{{lockActionText}}</text>
+				<div class="{{cls.panelContent}}" if="{{panelLock}}">
+					<text class="{{cls.panelState}}">{{lockText}}</text>
+					<text class="{{cls.panelHint}}">点击按钮后需要二次确认</text>
+					<div class="{{cls.bigBtn}}" @click="onLockClick">
+						<text class="{{cls.bigBtnText}}">{{lockActionText}}</text>
 					</div>
 				</div>
 
-				<div class="panel-content" if="{{panelWindow}}">
-					<text class="panel-state">{{windowText}}</text>
-					<text class="panel-hint">选择车窗档位</text>
-					<div class="big-btn" @click="onWindowClick('closed')">
-						<text class="big-btn-text">关窗</text>
+				<div class="{{cls.panelContent}}" if="{{panelWindow}}">
+					<text class="{{cls.panelState}}">{{windowText}}</text>
+					<text class="{{cls.panelHint}}">选择车窗档位</text>
+					<div class="{{cls.bigBtn}}" @click="onWindowClick('closed')">
+						<text class="{{cls.bigBtnText}}">关窗</text>
 					</div>
-					<div class="big-btn" @click="onWindowClick('vent')">
-						<text class="big-btn-text">留缝</text>
+					<div class="{{cls.bigBtn}}" @click="onWindowClick('vent')">
+						<text class="{{cls.bigBtnText}}">留缝</text>
 					</div>
-					<div class="big-btn" @click="onWindowClick('open')">
-						<text class="big-btn-text">开窗</text>
-					</div>
-				</div>
-
-				<div class="panel-content" if="{{panelFind}}">
-					<text class="panel-state">寻车</text>
-					<text class="panel-hint">车辆将鸣笛闪灯，需要手机端已保存控制密码</text>
-					<div class="big-btn find-btn" @click="onFindClick">
-						<text class="big-btn-text">寻车</text>
+					<div class="{{cls.bigBtn}}" @click="onWindowClick('open')">
+						<text class="{{cls.bigBtnText}}">开窗</text>
 					</div>
 				</div>
 
-				<div class="panel-content" if="{{panelAir}}">
-					<text class="panel-state">{{airText}} · {{airTempText}}</text>
-					<div class="big-btn" @click="onAirPower">
-						<text class="big-btn-text">{{airPowerLongText}}</text>
+				<div class="{{cls.panelContent}}" if="{{panelFind}}">
+					<text class="{{cls.panelState}}">寻车</text>
+					<text class="{{cls.panelHint}}">车辆将鸣笛闪灯，需要手机端已保存控制密码</text>
+					<div class="{{cls.findBtn}}" @click="onFindClick">
+						<text class="{{cls.bigBtnText}}">寻车</text>
 					</div>
-					<div class="temp-row">
-						<div class="temp-big-btn" @click="onTempDown">
-							<text class="temp-big-text">-</text>
+				</div>
+
+				<div class="{{cls.panelContent}}" if="{{panelAir}}">
+					<text class="{{cls.panelState}}">{{airText}} · {{airTempText}}</text>
+					<div class="{{cls.bigBtn}}" @click="onAirPower">
+						<text class="{{cls.bigBtnText}}">{{airPowerLongText}}</text>
+					</div>
+					<div class="{{cls.tempRow}}">
+						<div class="{{cls.tempBigBtn}}" @click="onTempDown">
+							<text class="{{cls.tempBigText}}">-</text>
 						</div>
-						<text class="temp-big-value">{{airTempText}}</text>
-						<div class="temp-big-btn" @click="onTempUp">
-							<text class="temp-big-text">+</text>
+						<text class="{{cls.tempBigValue}}">{{airTempText}}</text>
+						<div class="{{cls.tempBigBtn}}" @click="onTempUp">
+							<text class="{{cls.tempBigText}}">+</text>
 						</div>
 					</div>
-					<text class="panel-hint">可先调好温度再开启；两端显示 LO / HI</text>
+					<text class="{{cls.panelHint}}">可先调好温度再开启；两端显示 LO / HI</text>
 				</div>
 			</div>
 		</div>
 
 		<div class="mask" if="{{windowPickerOn}}">
-			<div class="picker-sheet">
-				<text class="picker-title">选择车窗档位</text>
+			<div class="{{cls.pickerSheet}}">
+				<text class="{{cls.pickerTitle}}">选择车窗档位</text>
 				<picker
-					class="window-picker"
+					class="{{cls.windowPicker}}"
 					type="text"
 					range="{{windowRange}}"
 					selected="{{windowPickerIndex}}"
 					onchange="onWindowPickerChange"
 				></picker>
-				<div class="picker-actions">
-					<div class="picker-btn" @click="closeWindowPicker">
-						<text class="picker-btn-text">取消</text>
+				<div class="{{cls.pickerActions}}">
+					<div class="{{cls.pickerBtn}}" @click="closeWindowPicker">
+						<text class="{{cls.pickerBtnText}}">取消</text>
 					</div>
-					<div class="picker-btn picker-btn-primary" @click="confirmWindowPicker">
-						<text class="picker-btn-text picker-btn-text-primary">确定</text>
+					<div class="{{cls.pickerBtn}} picker-btn-primary" @click="confirmWindowPicker">
+						<text class="{{cls.pickerBtnText}} picker-btn-text-primary">确定</text>
 					</div>
 				</div>
 			</div>
 		</div>
 
 		<div class="mask" if="{{confirmOn}}">
-			<div class="dialog">
-				<text class="dialog-title">{{confirmTitle}}</text>
-				<text class="dialog-text">{{confirmText}}</text>
-				<div class="dialog-actions">
-					<div class="dialog-btn" @click="cancelConfirm">
-						<text class="dialog-btn-text">取消</text>
+			<div class="{{cls.dialog}}">
+				<text class="{{cls.dialogTitle}}">{{confirmTitle}}</text>
+				<text class="{{cls.dialogText}}">{{confirmText}}</text>
+				<div class="{{cls.dialogActions}}">
+					<div class="{{cls.dialogBtn}}" @click="cancelConfirm">
+						<text class="{{cls.dialogBtnText}}">取消</text>
 					</div>
-					<div class="dialog-btn dialog-primary" @click="doConfirm">
-						<text class="dialog-btn-text primary-text">确认</text>
+					<div class="{{cls.dialogBtn}} dialog-primary" @click="doConfirm">
+						<text class="{{cls.dialogBtnText}} primary-text">确认</text>
 					</div>
 				</div>
 			</div>
@@ -176,14 +176,89 @@
 
 <script>
 import interconnect from '@system.interconnect';
+import device from '@system.device';
 
 const MAX_MESSAGE_CHARS = 100;
 const AIR_MIN = 15;
 const AIR_MAX = 31;
 const AIR_DEFAULT = 24;
 
+// 按屏幕形状 / 宽高比给需要适配的节点追加布局修饰类，CSS 中只写单类选择器。
+function layoutClasses(mode) {
+	const suffix = (name) => name + ' ' + name + '-' + mode;
+	return {
+		page: 'page page-' + mode,
+		top: suffix('top'),
+		heroName: suffix('hero-name'),
+		heroParking: suffix('hero-parking'),
+		heroStatus: suffix('hero-status'),
+		refresh: suffix('refresh'),
+		refreshText: suffix('refresh-text'),
+		conn: suffix('conn'),
+		batteryRing: suffix('battery-ring'),
+		ringWrap: suffix('ring-wrap'),
+		ringDot: suffix('ring-dot'),
+		ringCenter: suffix('ring-center'),
+		ringLabel: suffix('ring-label'),
+		ringRange: suffix('ring-range'),
+		ringPercent: suffix('ring-percent'),
+		gridRow: suffix('grid-row'),
+		cardBtn: suffix('card-btn'),
+		cardLabel: suffix('card-label'),
+		cardValue: suffix('card-value'),
+		cardValueSmall: 'card-value card-value-small card-value-small-' + mode,
+		bottom: suffix('bottom'),
+		bottomMsg: suffix('bottom-msg'),
+		version: suffix('version'),
+		panelTop: suffix('panel-top'),
+		panelBack: suffix('panel-back'),
+		panelBackText: suffix('panel-back-text'),
+		panelTitle: suffix('panel-title'),
+		panelSpacer: suffix('panel-spacer'),
+		panelMsgWrap: suffix('panel-msg-wrap'),
+		panelMsg: suffix('panel-msg'),
+		panelBody: suffix('panel-body'),
+		panelContent: suffix('panel-content'),
+		bigValue: suffix('big-value'),
+		bigLabel: suffix('big-label'),
+		infoCard: suffix('info-card'),
+		infoRow: suffix('info-row'),
+		infoK: suffix('info-k'),
+		infoV: suffix('info-v'),
+		panelBtn: suffix('panel-btn'),
+		panelBtnText: suffix('panel-btn-text'),
+		panelState: suffix('panel-state'),
+		panelHint: suffix('panel-hint'),
+		bigBtn: suffix('big-btn'),
+		bigBtnText: suffix('big-btn-text'),
+		findBtn: 'big-btn find-btn find-btn-' + mode,
+		tempRow: suffix('temp-row'),
+		tempBigBtn: suffix('temp-big-btn'),
+		tempBigText: suffix('temp-big-text'),
+		tempBigValue: suffix('temp-big-value'),
+		pickerSheet: suffix('picker-sheet'),
+		pickerTitle: suffix('picker-title'),
+		windowPicker: suffix('window-picker'),
+		pickerActions: suffix('picker-actions'),
+		pickerBtn: suffix('picker-btn'),
+		pickerBtnText: suffix('picker-btn-text'),
+		dialog: suffix('dialog'),
+		dialogTitle: suffix('dialog-title'),
+		dialogText: suffix('dialog-text'),
+		dialogActions: suffix('dialog-actions'),
+		dialogBtn: suffix('dialog-btn'),
+		dialogBtnText: suffix('dialog-btn-text')
+	};
+}
+
 export default {
 	private: {
+		// 布局模式：circle（圆屏手表）/ compact（小尺寸矩形）/ pill（胶囊形手环）/ normal
+		layout: 'normal',
+		cls: layoutClasses('normal'),
+		ringSize: 140,
+		dotSize: 6,
+
 		connected: false,
 		connText: '手机未连接',
 		idleText: '手机未连接',
@@ -253,6 +328,7 @@ export default {
 	},
 
 	onInit() {
+		this.initLayout();
 		this.setDebug('init');
 		this.initConn();
 		this.startConnPolling();
@@ -560,6 +636,49 @@ export default {
 		this.updateDerived();
 	},
 
+	// 读取屏幕形状与分辨率，选择对应的布局档位。
+	// 部分老设备不支持 CSS 媒体查询，这里用 JS 判定后动态绑定 class 更稳。
+	initLayout() {
+		const fallback = () => this.applyLayout('rect', 336, 480);
+		try {
+			device.getInfo({
+				success: (ret) => {
+					const width = Number(ret && ret.screenWidth) || 336;
+					const height = Number(ret && ret.screenHeight) || 480;
+					const shape = (ret && ret.screenShape) || 'rect';
+					this.applyLayout(shape, width, height);
+				},
+				fail: fallback
+			});
+		} catch (e) {
+			fallback();
+		}
+	},
+
+	applyLayout(shape, width, height) {
+		const ratio = width > 0 ? height / width : 1.4;
+		let mode = 'normal';
+		if (shape === 'circle' || ratio < 1.1) {
+			mode = 'circle';
+		} else if (shape === 'pill-shaped' || ratio >= 1.6) {
+			mode = 'pill';
+		} else if (ratio < 1.25) {
+			mode = 'compact';
+		}
+		const sizes = {
+			circle: { ring: 76, dot: 4 },
+			compact: { ring: 104, dot: 5 },
+			normal: { ring: 140, dot: 6 },
+			pill: { ring: 180, dot: 7 }
+		};
+		const size = sizes[mode] || sizes.normal;
+		this.layout = mode;
+		this.cls = layoutClasses(mode);
+		this.ringSize = size.ring;
+		this.dotSize = size.dot;
+		this.updateDerived();
+	},
+
 	updateDerived() {
 		this.batteryText = (this.batteryPercent === null || this.batteryPercent === undefined)
 			? '--' : this.batteryPercent + '%';
@@ -642,11 +761,19 @@ export default {
 			const p = Math.max(0, Math.min(100, this.batteryPercent));
 			active = Math.round((p / 100) * total);
 		}
+		const size = this.ringSize;
+		const dot = this.dotSize;
+		const radius = size / 2 - dot - 2;
+		const center = size / 2;
 		const dots = [];
 		for (let i = 0; i < total; i++) {
+			const angle = (i * 360 / total) * Math.PI / 180;
+			const left = Math.round(center + radius * Math.sin(angle) - dot / 2);
+			const top = Math.round(center - radius * Math.cos(angle) - dot / 2);
 			dots.push({
 				id: i,
-				cls: 'dot-pos-' + i + (i < active ? ' dot-on' : '')
+				cls: i < active ? 'dot-on' : '',
+				style: 'left:' + left + 'px;top:' + top + 'px;'
 			});
 		}
 		return dots;
@@ -1015,20 +1142,21 @@ export default {
 
 <style>
 .page {
-	width: 336px;
-	height: 480px;
+	width: 100%;
+	height: 100%;
 	background-color: #000000;
 	flex-direction: column;
 	align-items: center;
 }
 
 .top {
-	width: 336px;
+	width: 100%;
 	height: 96px;
 	padding: 40px 18px 0 18px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
+	flex-shrink: 0;
 }
 
 .top-left {
@@ -1118,12 +1246,14 @@ export default {
 }
 
 .battery-ring {
-	width: 336px;
+	width: 100%;
 	height: 140px;
 	margin-top: 8px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: center;
+	flex-grow: 1;
+	flex-shrink: 1;
 }
 
 .ring-wrap {
@@ -1176,44 +1306,16 @@ export default {
 	text-align: center;
 }
 
-.dot-pos-0 { left: 67px; top: 5px; }
-.dot-pos-1 { left: 80px; top: 6px; }
-.dot-pos-2 { left: 92px; top: 10px; }
-.dot-pos-3 { left: 103px; top: 17px; }
-.dot-pos-4 { left: 113px; top: 26px; }
-.dot-pos-5 { left: 121px; top: 36px; }
-.dot-pos-6 { left: 126px; top: 48px; }
-.dot-pos-7 { left: 129px; top: 61px; }
-.dot-pos-8 { left: 129px; top: 73px; }
-.dot-pos-9 { left: 126px; top: 86px; }
-.dot-pos-10 { left: 121px; top: 98px; }
-.dot-pos-11 { left: 113px; top: 108px; }
-.dot-pos-12 { left: 103px; top: 117px; }
-.dot-pos-13 { left: 92px; top: 124px; }
-.dot-pos-14 { left: 80px; top: 128px; }
-.dot-pos-15 { left: 67px; top: 129px; }
-.dot-pos-16 { left: 54px; top: 128px; }
-.dot-pos-17 { left: 42px; top: 124px; }
-.dot-pos-18 { left: 31px; top: 117px; }
-.dot-pos-19 { left: 21px; top: 108px; }
-.dot-pos-20 { left: 13px; top: 98px; }
-.dot-pos-21 { left: 8px; top: 86px; }
-.dot-pos-22 { left: 5px; top: 73px; }
-.dot-pos-23 { left: 5px; top: 61px; }
-.dot-pos-24 { left: 8px; top: 48px; }
-.dot-pos-25 { left: 13px; top: 36px; }
-.dot-pos-26 { left: 21px; top: 26px; }
-.dot-pos-27 { left: 31px; top: 17px; }
-.dot-pos-28 { left: 42px; top: 10px; }
-.dot-pos-29 { left: 54px; top: 6px; }
-
 .grid-row {
-	width: 304px;
+	width: 100%;
 	height: 90px;
-	margin: 10px 16px 0 16px;
+	margin: 10px 0 0 0;
+	padding: 0 16px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
+	flex-grow: 1;
+	flex-shrink: 1;
 }
 
 .card-btn {
@@ -1246,12 +1348,13 @@ export default {
 }
 
 .bottom {
-	width: 336px;
+	width: 100%;
 	height: 34px;
 	padding: 0 18px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
+	flex-shrink: 0;
 }
 
 .bottom-msg {
@@ -1278,12 +1381,13 @@ export default {
 }
 
 .panel-top {
-	width: 336px;
+	width: 100%;
 	height: 96px;
 	padding: 40px 16px 0 16px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
+	flex-shrink: 0;
 }
 
 .panel-back {
@@ -1317,9 +1421,10 @@ export default {
 }
 
 .panel-msg-wrap {
-	width: 336px;
+	width: 100%;
 	height: 28px;
 	padding: 0 16px;
+	flex-shrink: 0;
 }
 
 .panel-msg {
@@ -1329,17 +1434,18 @@ export default {
 }
 
 .panel-body {
-	width: 336px;
-	height: 356px;
+	width: 100%;
+	flex: 1;
 	flex-direction: column;
 	align-items: center;
 }
 
 .panel-content {
-	width: 336px;
-	height: 356px;
+	width: 100%;
+	flex: 1;
 	flex-direction: column;
 	align-items: center;
+	justify-content: center;
 }
 
 .big-value {
@@ -1605,5 +1711,742 @@ export default {
 
 .primary-text {
 	color: #000000;
+}
+
+/* ================= 圆形手表（336x336 设计高度） ================= */
+.page-circle {
+	justify-content: flex-start;
+}
+
+.top-circle {
+	height: 82px;
+	padding: 52px 46px 0 46px;
+}
+
+.hero-name-circle {
+	font-size: 15px;
+}
+
+.hero-parking-circle {
+	font-size: 12px;
+}
+
+.hero-status-circle {
+	font-size: 9px;
+	margin-top: 1px;
+}
+
+.refresh-circle {
+	width: 46px;
+	height: 22px;
+	border-radius: 11px;
+}
+
+.refresh-text-circle {
+	font-size: 11px;
+}
+
+.conn-circle {
+	font-size: 9px;
+	margin-top: 1px;
+}
+
+.battery-ring-circle {
+	flex-grow: 0;
+	flex-shrink: 0;
+	height: 80px;
+	margin-top: 0;
+}
+
+.ring-wrap-circle {
+	width: 76px;
+	height: 76px;
+}
+
+.ring-dot-circle {
+	width: 4px;
+	height: 4px;
+	border-radius: 2px;
+}
+
+.ring-center-circle {
+	width: 76px;
+	height: 76px;
+}
+
+.ring-label-circle {
+	font-size: 9px;
+	letter-spacing: 0;
+}
+
+.ring-range-circle {
+	font-size: 18px;
+	margin-top: 0;
+}
+
+.ring-percent-circle {
+	font-size: 10px;
+	margin-top: 1px;
+}
+
+.grid-row-circle {
+	flex-grow: 0;
+	flex-shrink: 0;
+	height: 44px;
+	margin-top: 4px;
+	padding: 0 53px;
+}
+
+.card-btn-circle {
+	width: 112px;
+	height: 44px;
+	border-radius: 12px;
+}
+
+.card-label-circle {
+	font-size: 10px;
+}
+
+.card-value-circle {
+	font-size: 15px;
+	margin-top: 0;
+}
+
+.card-value-small-circle {
+	font-size: 13px;
+}
+
+.bottom-circle {
+	height: 20px;
+	padding: 0 56px;
+}
+
+.bottom-msg-circle {
+	width: 170px;
+	font-size: 10px;
+}
+
+.version-circle {
+	width: 26px;
+	font-size: 9px;
+}
+
+.panel-top-circle {
+	height: 78px;
+	padding: 50px 46px 0 46px;
+}
+
+.panel-back-circle {
+	width: 50px;
+	height: 26px;
+	border-radius: 13px;
+	border-width: 1px;
+}
+
+.panel-back-text-circle {
+	font-size: 11px;
+}
+
+.panel-title-circle {
+	width: 120px;
+	font-size: 15px;
+}
+
+.panel-spacer-circle {
+	width: 50px;
+	height: 26px;
+}
+
+.panel-msg-wrap-circle {
+	height: 16px;
+	padding: 0 46px;
+}
+
+.panel-msg-circle {
+	font-size: 10px;
+	line-height: 12px;
+}
+
+.panel-body-circle {
+	flex-grow: 0;
+	flex-shrink: 0;
+	height: 200px;
+}
+
+.big-value-circle {
+	height: 54px;
+	margin-top: 2px;
+	font-size: 44px;
+}
+
+.big-label-circle {
+	height: 18px;
+	font-size: 14px;
+}
+
+.info-card-circle {
+	width: 210px;
+	height: 72px;
+	margin-top: 4px;
+	padding: 2px 12px;
+	border-radius: 12px;
+}
+
+.info-row-circle {
+	height: 30px;
+}
+
+.info-k-circle {
+	font-size: 12px;
+}
+
+.info-v-circle {
+	font-size: 13px;
+}
+
+.panel-btn-circle {
+	width: 200px;
+	height: 38px;
+	margin-top: 6px;
+	border-radius: 19px;
+}
+
+.panel-btn-text-circle {
+	font-size: 14px;
+}
+
+.panel-state-circle {
+	height: 30px;
+	margin-top: 2px;
+	font-size: 22px;
+}
+
+.panel-hint-circle {
+	width: 210px;
+	margin-top: 2px;
+	font-size: 10px;
+	line-height: 14px;
+}
+
+.big-btn-circle {
+	width: 200px;
+	height: 40px;
+	margin-top: 4px;
+	border-radius: 16px;
+}
+
+.big-btn-text-circle {
+	font-size: 16px;
+}
+
+.find-btn-circle {
+	height: 48px;
+	margin-top: 6px;
+}
+
+.temp-row-circle {
+	width: 200px;
+	height: 48px;
+	margin-top: 4px;
+}
+
+.temp-big-btn-circle {
+	width: 36px;
+	height: 36px;
+	border-radius: 18px;
+	border-width: 1px;
+}
+
+.temp-big-text-circle {
+	font-size: 20px;
+}
+
+.temp-big-value-circle {
+	width: 80px;
+	font-size: 22px;
+}
+
+.picker-sheet-circle {
+	width: 220px;
+	padding: 8px;
+	border-radius: 16px;
+	border-width: 1px;
+}
+
+.picker-title-circle {
+	font-size: 12px;
+}
+
+.window-picker-circle {
+	width: 180px;
+	height: 100px;
+	margin-top: 4px;
+	font-size: 16px;
+	selected-font-size: 18px;
+}
+
+.picker-actions-circle {
+	width: 180px;
+	margin-top: 6px;
+}
+
+.picker-btn-circle {
+	width: 84px;
+	height: 30px;
+	border-radius: 15px;
+	border-width: 1px;
+}
+
+.picker-btn-text-circle {
+	font-size: 12px;
+}
+
+.dialog-circle {
+	width: 220px;
+	height: 132px;
+	padding: 12px;
+	border-radius: 14px;
+	border-width: 1px;
+}
+
+.dialog-title-circle {
+	font-size: 14px;
+}
+
+.dialog-text-circle {
+	font-size: 11px;
+	margin-top: 4px;
+}
+
+.dialog-actions-circle {
+	margin-top: 8px;
+}
+
+.dialog-btn-circle {
+	width: 84px;
+	height: 28px;
+	border-radius: 14px;
+	border-width: 1px;
+}
+
+.dialog-btn-text-circle {
+	font-size: 12px;
+}
+
+/* ================= 小尺寸矩形手表（如 REDMI Watch 5） ================= */
+.top-compact {
+	height: 84px;
+	padding: 30px 24px 0 24px;
+}
+
+.hero-name-compact {
+	font-size: 18px;
+}
+
+.hero-parking-compact {
+	font-size: 14px;
+}
+
+.hero-status-compact {
+	font-size: 11px;
+}
+
+.refresh-compact {
+	width: 56px;
+	height: 28px;
+	border-radius: 14px;
+}
+
+.refresh-text-compact {
+	font-size: 13px;
+}
+
+.conn-compact {
+	font-size: 11px;
+}
+
+.battery-ring-compact {
+	height: 104px;
+	margin-top: 4px;
+}
+
+.ring-wrap-compact {
+	width: 104px;
+	height: 104px;
+}
+
+.ring-dot-compact {
+	width: 5px;
+	height: 5px;
+	border-radius: 2.5px;
+}
+
+.ring-center-compact {
+	width: 104px;
+	height: 104px;
+}
+
+.ring-label-compact {
+	font-size: 10px;
+}
+
+.ring-range-compact {
+	font-size: 22px;
+}
+
+.ring-percent-compact {
+	font-size: 12px;
+}
+
+.grid-row-compact {
+	height: 70px;
+	margin-top: 6px;
+	padding: 0 16px;
+}
+
+.card-btn-compact {
+	height: 70px;
+	border-radius: 16px;
+}
+
+.card-label-compact {
+	font-size: 12px;
+}
+
+.card-value-compact {
+	font-size: 19px;
+}
+
+.card-value-small-compact {
+	font-size: 16px;
+}
+
+.bottom-compact {
+	height: 26px;
+	padding: 0 20px;
+}
+
+.bottom-msg-compact {
+	width: 250px;
+	font-size: 12px;
+}
+
+.version-compact {
+	font-size: 10px;
+}
+
+.panel-top-compact {
+	height: 84px;
+	padding: 30px 20px 0 20px;
+}
+
+.panel-back-compact {
+	width: 68px;
+	height: 30px;
+	border-radius: 15px;
+}
+
+.panel-back-text-compact {
+	font-size: 13px;
+}
+
+.panel-title-compact {
+	width: 150px;
+	font-size: 18px;
+}
+
+.panel-spacer-compact {
+	width: 68px;
+	height: 30px;
+}
+
+.panel-msg-wrap-compact {
+	height: 24px;
+	padding: 0 20px;
+}
+
+.panel-msg-compact {
+	font-size: 11px;
+	line-height: 14px;
+}
+
+.big-value-compact {
+	height: 70px;
+	margin-top: 4px;
+	font-size: 56px;
+}
+
+.big-label-compact {
+	height: 24px;
+	font-size: 17px;
+}
+
+.info-card-compact {
+	width: 260px;
+	height: 90px;
+	margin-top: 8px;
+	padding: 6px 14px;
+	border-radius: 14px;
+}
+
+.info-row-compact {
+	height: 34px;
+}
+
+.info-k-compact {
+	font-size: 14px;
+}
+
+.info-v-compact {
+	font-size: 15px;
+}
+
+.panel-btn-compact {
+	width: 220px;
+	height: 44px;
+	margin-top: 8px;
+	border-radius: 22px;
+}
+
+.panel-btn-text-compact {
+	font-size: 16px;
+}
+
+.panel-state-compact {
+	height: 40px;
+	margin-top: 4px;
+	font-size: 28px;
+}
+
+.panel-hint-compact {
+	width: 250px;
+	margin-top: 4px;
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.big-btn-compact {
+	width: 220px;
+	height: 52px;
+	margin-top: 6px;
+	border-radius: 18px;
+}
+
+.big-btn-text-compact {
+	font-size: 18px;
+}
+
+.find-btn-compact {
+	height: 60px;
+	margin-top: 10px;
+}
+
+.temp-row-compact {
+	width: 220px;
+	height: 58px;
+	margin-top: 8px;
+}
+
+.temp-big-btn-compact {
+	width: 44px;
+	height: 44px;
+	border-radius: 22px;
+}
+
+.temp-big-text-compact {
+	font-size: 22px;
+}
+
+.temp-big-value-compact {
+	width: 90px;
+	font-size: 24px;
+}
+
+/* ================= 胶囊形手环（小米手环 9 / 10 等长屏） ================= */
+.top-pill {
+	height: 140px;
+	padding: 80px 30px 0 30px;
+}
+
+.hero-name-pill {
+	font-size: 24px;
+}
+
+.hero-parking-pill {
+	font-size: 17px;
+}
+
+.hero-status-pill {
+	font-size: 14px;
+}
+
+.refresh-pill {
+	width: 72px;
+	height: 36px;
+	border-radius: 18px;
+}
+
+.refresh-text-pill {
+	font-size: 16px;
+}
+
+.conn-pill {
+	font-size: 14px;
+}
+
+.battery-ring-pill {
+	height: 180px;
+	margin-top: 8px;
+}
+
+.ring-wrap-pill {
+	width: 180px;
+	height: 180px;
+}
+
+.ring-dot-pill {
+	width: 7px;
+	height: 7px;
+	border-radius: 3.5px;
+}
+
+.ring-center-pill {
+	width: 180px;
+	height: 180px;
+}
+
+.ring-label-pill {
+	font-size: 13px;
+}
+
+.ring-range-pill {
+	font-size: 32px;
+}
+
+.ring-percent-pill {
+	font-size: 15px;
+}
+
+.grid-row-pill {
+	height: 120px;
+	margin-top: 10px;
+	padding: 0 16px;
+}
+
+.card-btn-pill {
+	width: 148px;
+	height: 120px;
+	border-radius: 24px;
+}
+
+.card-label-pill {
+	font-size: 16px;
+}
+
+.card-value-pill {
+	font-size: 26px;
+}
+
+.card-value-small-pill {
+	font-size: 21px;
+}
+
+.bottom-pill {
+	height: 114px;
+	padding: 0 30px 80px 30px;
+	align-items: center;
+}
+
+.bottom-msg-pill {
+	width: 230px;
+	font-size: 16px;
+}
+
+.version-pill {
+	width: 40px;
+	font-size: 12px;
+}
+
+.panel-top-pill {
+	height: 140px;
+	padding: 80px 30px 0 30px;
+}
+
+.panel-back-pill {
+	width: 76px;
+	height: 36px;
+	border-radius: 18px;
+}
+
+.panel-back-text-pill {
+	font-size: 15px;
+}
+
+.panel-title-pill {
+	width: 150px;
+	font-size: 22px;
+}
+
+.panel-spacer-pill {
+	width: 76px;
+	height: 36px;
+}
+
+.panel-msg-wrap-pill {
+	height: 28px;
+	padding: 0 30px;
+}
+
+.panel-msg-pill {
+	font-size: 14px;
+	line-height: 18px;
+}
+
+.big-value-pill {
+	height: 100px;
+	margin-top: 8px;
+	font-size: 82px;
+}
+
+.big-label-pill {
+	height: 30px;
+	font-size: 23px;
+}
+
+.info-k-pill {
+	font-size: 18px;
+}
+
+.info-v-pill {
+	font-size: 20px;
+}
+
+.panel-btn-text-pill {
+	font-size: 22px;
+}
+
+.panel-state-pill {
+	height: 60px;
+	margin-top: 20px;
+	font-size: 40px;
+}
+
+.panel-hint-pill {
+	width: 280px;
+	margin-top: 6px;
+	font-size: 16px;
+	line-height: 24px;
+}
+
+.big-btn-text-pill {
+	font-size: 26px;
+}
+
+.temp-big-text-pill {
+	font-size: 34px;
+}
+
+.temp-big-value-pill {
+	font-size: 38px;
 }
 </style>

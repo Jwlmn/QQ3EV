@@ -28,7 +28,7 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 手环 ↔ 手机的 interconnect 桥接层。
+ * 手环 / 手表 ↔ 手机的 interconnect 桥接层。
  *
  * 协议（JSON）：
  * - 手环 → 手机：{v:1,id,t:"ping"|"snapshot"|"cmd",action?,temp?}
@@ -270,7 +270,7 @@ class WearBridge(
                                 CommandOutcome.Failed(
                                     "",
                                     "password-missing",
-                                    "请先在手机端「我的 → 手环远控」设置控制密码",
+                                    "请先在手机端「我的 → 手环 / 手表远控」设置控制密码",
                                 )
                             } else {
                                 repo.submit(vin, ControlAction.FIND_CAR, password)

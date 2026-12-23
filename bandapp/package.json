@@ -2,7 +2,7 @@
   "name": "qq3-band-remote",
   "version": "0.1.0",
   "private": true,
-  "description": "QQ3 EV 小米手环 10 Pro 远控快应用（个人调试版）",
+  "description": "QQ3 EV 手环 / 手表远控快应用（个人调试版）",
   "engines": {
     "node": ">=8.10"
   },
