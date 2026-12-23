@@ -312,6 +312,20 @@ release.key.alias=qq3
     429 时冷却 1.5s 重试
 - 两个 Key 都在 App 内「我的 → 地图」填写，保存在本机 SharedPreferences，不写入代码或构建配置
 
+#### 给使用者的天地图 Key 申请说明
+
+如果你直接安装本项目发布的 APK，申请「Android平台」Key 时请使用下表中的签名信息：
+
+| APK 类型 | SHA1 | 包名 |
+| --- | --- | --- |
+| 发布版 APK | `7F:34:72:CA:15:09:2F:79:84:14:C9:5D:1F:CB:5E:02:C7:64:F5:E2` | `io.github.qq3.android` |
+| 开发版 APK（debug） | `B1:CB:38:AA:BE:D8:31:27:DD:5A:F5:F9:06:E4:B3:6B:AD:95:EC:D0` | `io.github.qq3.android` |
+
+- 发布版 SHA1 对应 release 签名，开发版 SHA1 对应 debug 签名，请在天地图控制台填到对应的「发布版SHA1 / 开发版SHA1」。
+- **如果你自己从源码构建**，请使用你自己的 keystore 生成 SHA1，不要使用上表中的值。运行 `./gw :androidapp:signingReport` 即可查看 debug 和 release 的 SHA1。
+- 「浏览器端」Key 绑定域名，不需要 SHA1；「Android平台」Key 绑定包名 + SHA1，两者不能混用。
+- SHA1 是签名证书指纹，可以公开；keystore 文件和密码不要公开或提交。
+
 坐标约定：领域模型保持 GCJ02，展示到天地图/调用逆地理编码前在边界转为 WGS84。
 
 ---
