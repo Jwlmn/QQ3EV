@@ -187,7 +187,11 @@ object GeoKey {
  * 但按 VIN 分区能让「清除某车数据」与查询都走索引。
  */
 internal object TripSchema {
-    const val VERSION = 1
+    /**
+     * v2：地名反查改为「逆地理 + 周边类别搜索」，旧缓存里可能是错误的最近 POI 名，
+     * 升级时清空 place 表重新解析（行程数据不动）。
+     */
+    const val VERSION = 2
 
     val STATEMENTS: List<String> = listOf(
         """

@@ -30,8 +30,12 @@ class AndroidTripStore(context: Context) : TripStore {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // v1 尚无升级路径。将来加列时在此按版本迁移，不要 DROP（会丢历史行程）。
+            // 先补齐表结构（CREATE IF NOT EXISTS），再按版本迁移，不要 DROP（会丢历史行程）。
             TripSchema.STATEMENTS.forEach { db.execSQL(it) }
+            if (oldVersion < 2) {
+                // v2：地名选择策略变了，旧缓存（最近 POI 名）可能是错的，清空后重新解析。
+                db.delete("place", null, null)
+            }
         }
     }
 
