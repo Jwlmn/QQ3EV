@@ -54,6 +54,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -124,6 +126,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
 
 /** 浮动提示显示时长：成功/信息 2.5 秒，足够读完一行短句 */
 private const val TOAST_DURATION_MS = 2500L
@@ -508,6 +514,8 @@ private fun AppContent(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val appVersion = remember { appVersionName(context) }
+    var updateChecking by remember { mutableStateOf(false) }
+    var updateDialog by remember { mutableStateOf<UpdateDialogState?>(null) }
 
     // ---- 天地图密钥（「我的 → 地图」填写，保存在本机）----
     // 两个 Key 类型不同：Web Key 给 WebView JS API 地图，Android Key 给逆地理编码。
@@ -2082,6 +2090,102 @@ private fun AppContent(
                             snapshot = snapshot,
                             cacheStats = cacheStats,
                             appVersion = appVersion,
+                            updateChecking = updateChecking,
+                            onCheckUpdate = {
+                                if (!updateChecking) {
+                                    updateChecking = true
+                                    scope.launch {
+                                        try {
+                                            val release = withContext(Dispatchers.IO) { fetchLatestRelease() }
+                                            if (release == null) {
+                                                message = "暂无可用的 GitHub Release"
+                                            } else if (
+                                                compareVersions(release.version, appVersion ?: "0") <= 0
+                                            ) {
+                                                message = "已是最新版本"
+                                            } else if (release.apkUrl == null) {
+                                                updateDialog = UpdateDialogState(
+                                                    title = "发现新版本 v${release.version}",
+                                                    message = "该版本未提供 APK 附件，请前往 GitHub 查看",
+                                                    primaryLabel = "打开 GitHub",
+                                                    onPrimary = {
+                                                        updateDialog = null
+                                                        openExternalUrl(context, release.releaseUrl)
+                                                    },
+                                                    secondaryLabel = "取消",
+                                                    onSecondary = { updateDialog = null },
+                                                )
+                                            } else {
+                                                updateDialog = UpdateDialogState(
+                                                    title = "发现新版本 v${release.version}",
+                                                    message = listOfNotNull(
+                                                        release.notes
+                                                            .takeIf { it.isNotBlank() }
+                                                            ?.take(300),
+                                                        "是否下载并安装？",
+                                                    ).joinToString("\n\n"),
+                                                    primaryLabel = "下载更新",
+                                                    onPrimary = {
+                                                        updateDialog = UpdateDialogState(
+                                                            title = "正在下载 v${release.version}",
+                                                            message = "准备下载…",
+                                                            dismissible = false,
+                                                        )
+                                                        scope.launch {
+                                                            try {
+                                                                val file = withContext(Dispatchers.IO) {
+                                                                    downloadUpdateApk(
+                                                                        context,
+                                                                        release.apkUrl,
+                                                                        release.version,
+                                                                    ) { percent ->
+                                                                        updateDialog = UpdateDialogState(
+                                                                            title = "正在下载 v${release.version}",
+                                                                            message = if (percent < 0) {
+                                                                                "正在下载…"
+                                                                            } else {
+                                                                                "已下载 $percent%"
+                                                                            },
+                                                                            dismissible = false,
+                                                                        )
+                                                                    }
+                                                                }
+                                                                updateDialog = UpdateDialogState(
+                                                                    title = "下载完成",
+                                                                    message = "v${release.version} 已下载，是否立即安装？",
+                                                                    primaryLabel = "安装",
+                                                                    onPrimary = {
+                                                                        if (installApk(context, file)) {
+                                                                            updateDialog = null
+                                                                        } else {
+                                                                            message = "请允许安装未知应用后重试"
+                                                                        }
+                                                                    },
+                                                                    secondaryLabel = "取消",
+                                                                    onSecondary = { updateDialog = null },
+                                                                )
+                                                            } catch (e: CancellationException) {
+                                                                throw e
+                                                            } catch (e: Exception) {
+                                                                updateDialog = null
+                                                                message = "下载失败：${friendlyError(e)}"
+                                                            }
+                                                        }
+                                                    },
+                                                    secondaryLabel = "取消",
+                                                    onSecondary = { updateDialog = null },
+                                                )
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            message = "检查更新失败：${friendlyError(e)}"
+                                        } finally {
+                                            updateChecking = false
+                                        }
+                                    }
+                                }
+                            },
                             tiandituWebKey = tiandituWebKey,
                             tiandituAndroidKey = tiandituAndroidKey,
                             onTiandituKeysSave = { webKey, androidKey ->
@@ -2243,6 +2347,29 @@ private fun AppContent(
                        .statusBarsPadding()
                        .padding(top = QQ3Spacing.md),
                )
+               updateDialog?.let { dialog ->
+                   AlertDialog(
+                       onDismissRequest = { if (dialog.dismissible) updateDialog = null },
+                       title = { Text(dialog.title) },
+                       text = { Text(dialog.message) },
+                       confirmButton = {
+                           dialog.primaryLabel?.let { label ->
+                               TextButton(onClick = { dialog.onPrimary?.invoke() }) {
+                                   Text(label)
+                               }
+                           }
+                       },
+                       dismissButton = {
+                           dialog.secondaryLabel?.let { label ->
+                               TextButton(onClick = {
+                                   dialog.onSecondary?.invoke() ?: run { updateDialog = null }
+                               }) {
+                                   Text(label)
+                               }
+                           }
+                       },
+                   )
+               }
                // 控制密码框：寻车 / 充电启停被点击后弹出。模态，挂在内容层之上。
                pendingCredentialAction?.let { action ->
                    ControlPasswordDialog(
@@ -2400,6 +2527,172 @@ private fun appVersionName(context: Context): String? = try {
     info.versionName
 } catch (e: Exception) {
     null
+}
+
+private data class UpdateDialogState(
+    val title: String,
+    val message: String,
+    val primaryLabel: String? = null,
+    val onPrimary: (() -> Unit)? = null,
+    val secondaryLabel: String? = null,
+    val onSecondary: (() -> Unit)? = null,
+    val dismissible: Boolean = true,
+)
+
+private data class UpdateRelease(
+    val version: String,
+    val apkUrl: String?,
+    val releaseUrl: String,
+    val notes: String,
+)
+
+/** 查询 GitHub 最新 Release；仓库还没有 Release 时返回 null。 */
+private fun fetchLatestRelease(): UpdateRelease? {
+    val conn = URI("https://api.github.com/repos/Jwlmn/QQ3EV/releases/latest")
+        .toURL()
+        .openConnection() as HttpURLConnection
+    conn.connectTimeout = 10_000
+    conn.readTimeout = 15_000
+    conn.setRequestProperty("Accept", "application/vnd.github+json")
+    conn.setRequestProperty("User-Agent", "QQ3EV")
+    try {
+        val code = conn.responseCode
+        if (code == 404) return null
+        if (code == 403) throw IllegalStateException("GitHub 访问受限，请稍后重试")
+        if (code !in 200..299) throw IllegalStateException("GitHub 返回 HTTP $code")
+        val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val json = JSONObject(text)
+        val rawTag = json.optString("tag_name").trim()
+        if (rawTag.isBlank()) return null
+        val version = rawTag.removePrefix("v").removePrefix("V")
+        var apkUrl: String? = null
+        val assets = json.optJSONArray("assets")
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                if (asset.optString("name").endsWith(".apk", ignoreCase = true)) {
+                    apkUrl = asset.optString("browser_download_url")
+                        .takeIf { it.isNotBlank() }
+                    if (apkUrl != null) break
+                }
+            }
+        }
+        return UpdateRelease(
+            version = version,
+            apkUrl = apkUrl,
+            releaseUrl = json.optString("html_url"),
+            notes = json.optString("body"),
+        )
+    } finally {
+        conn.disconnect()
+    }
+}
+
+/** 比较版本号（忽略 v 前缀与预发布后缀），a > b 返回正数。 */
+private fun compareVersions(a: String, b: String): Int {
+    fun parts(v: String): List<Int> = v.trim()
+        .removePrefix("v")
+        .removePrefix("V")
+        .substringBefore('-')
+        .substringBefore('+')
+        .split('.')
+        .map { it.toIntOrNull() ?: 0 }
+
+    val pa = parts(a)
+    val pb = parts(b)
+    val count = maxOf(pa.size, pb.size)
+    for (i in 0 until count) {
+        val x = pa.getOrElse(i) { 0 }
+        val y = pb.getOrElse(i) { 0 }
+        if (x != y) return x.compareTo(y)
+    }
+    return 0
+}
+
+/** 下载 GitHub Release 里的 APK 到私有 files/updates 目录。 */
+private fun downloadUpdateApk(
+    context: Context,
+    url: String,
+    version: String,
+    onProgress: (Int) -> Unit,
+): File {
+    val dir = File(context.filesDir, "updates").apply { if (!exists()) mkdirs() }
+    val target = File(dir, "qq3-$version.apk")
+    val temp = File(dir, "qq3-$version.apk.part")
+    val conn = URI(url).toURL().openConnection() as HttpURLConnection
+    conn.connectTimeout = 15_000
+    conn.readTimeout = 30_000
+    conn.instanceFollowRedirects = true
+    conn.setRequestProperty("User-Agent", "QQ3EV")
+    try {
+        val code = conn.responseCode
+        if (code !in 200..299) throw IllegalStateException("下载失败（HTTP $code）")
+        val total = conn.contentLengthLong
+        var downloaded = 0L
+        var lastPercent = -2
+        conn.inputStream.use { input ->
+            temp.outputStream().use { output ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    downloaded += read
+                    val percent = if (total > 0) ((downloaded * 100) / total).toInt() else -1
+                    if (percent != lastPercent) {
+                        lastPercent = percent
+                        onProgress(percent)
+                    }
+                }
+            }
+        }
+        if (target.exists()) target.delete()
+        if (!temp.renameTo(target)) throw IllegalStateException("保存安装包失败")
+        return target
+    } catch (e: Exception) {
+        temp.delete()
+        throw e
+    } finally {
+        conn.disconnect()
+    }
+}
+
+/**
+ * 调起系统安装器；缺少「安装未知应用」权限时跳系统设置并返回 false。
+ */
+private fun installApk(context: Context, file: File): Boolean {
+    if (!context.packageManager.canRequestPackageInstalls()) {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        return false
+    }
+    return try {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        true
+    } catch (e: Exception) {
+        false
+    }
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    if (url.isBlank()) return
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
 }
 
 /**

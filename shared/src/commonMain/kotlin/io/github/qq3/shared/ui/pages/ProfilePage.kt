@@ -81,6 +81,9 @@ fun ProfilePage(
     onTiandituKeysClear: () -> Unit = {},
     /** 当前安装包版本号；null 表示读取失败 */
     appVersion: String? = null,
+    /** 正在检查 GitHub 更新 */
+    updateChecking: Boolean = false,
+    onCheckUpdate: () -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
@@ -324,15 +327,17 @@ fun ProfilePage(
             Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
                 InfoRow("应用名称", "奇瑞QQ3")
                 InfoRow("版本", appVersion)
-                Text(
-                    "QQ3 车辆远程控制与车况查看客户端",
-                    fontSize = QQ3Type.Meta,
-                    color = QQ3Colors.InkSecondary,
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = QQ3Spacing.xs)
+                        .height(1.dp)
+                        .background(QQ3Colors.SurfaceMuted),
                 )
-                Text(
-                    "非官方个人实现，仅用于本人拥有或获授权的车辆。",
-                    fontSize = QQ3Type.Meta,
-                    color = QQ3Colors.InkSecondary,
+                ActionRow(
+                    icon = IconKind.Refresh,
+                    title = if (updateChecking) "检查更新中…" else "检查更新",
+                    onClick = { if (!updateChecking) onCheckUpdate() },
                 )
             }
         }
@@ -521,7 +526,7 @@ private fun InfoRow(label: String, value: String?) {
 private fun ActionRow(
     icon: IconKind,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     onClick: () -> Unit,
     danger: Boolean = false,
 ) {
@@ -546,7 +551,9 @@ private fun ActionRow(
                 fontWeight = FontWeight.Medium,
                 color = if (danger) QQ3Colors.Danger else QQ3Colors.Ink,
             )
-            Text(subtitle, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary)
+            subtitle?.let {
+                Text(it, fontSize = QQ3Type.Meta, color = QQ3Colors.InkSecondary)
+            }
         }
         QQ3Icon(IconKind.ChevronRight, QQ3Colors.Neutral, size = 18.dp)
     }
