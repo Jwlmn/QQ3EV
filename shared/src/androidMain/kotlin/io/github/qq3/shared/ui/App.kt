@@ -40,6 +40,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.autofill.contentType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -2439,7 +2441,8 @@ private fun LoginSection(
                 value = smsCode,
                 onValueChange = { onSmsCodeChange(it.filter { c -> c.isDigit() }.take(8)) },
                 label = "验证码",
-                keyboardType = KeyboardType.NumberPassword,
+                keyboardType = KeyboardType.Number,
+                autoFillContentType = ContentType.SmsOtpCode,
                 modifier = Modifier.weight(1f),
             )
             Button(
@@ -2547,6 +2550,7 @@ private fun QQ3TextField(
     onValueChange: (String) -> Unit,
     label: String,
     keyboardType: KeyboardType = KeyboardType.Text,
+    autoFillContentType: ContentType? = null,
     modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
@@ -2565,7 +2569,15 @@ private fun QQ3TextField(
             focusedLabelColor = QQ3Colors.Accent,
             unfocusedLabelColor = QQ3Colors.InkSecondary,
         ),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (autoFillContentType != null) {
+                    Modifier.contentType(autoFillContentType)
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 
