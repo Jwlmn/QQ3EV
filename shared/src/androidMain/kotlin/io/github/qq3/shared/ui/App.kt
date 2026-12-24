@@ -55,6 +55,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.Html
+import android.util.Xml
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -128,7 +130,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
+import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
@@ -2598,8 +2602,29 @@ private data class UpdateRelease(
     val notes: String,
 )
 
-/** 查询 GitHub 最新 Release；仓库还没有 Release 时返回 null。 */
+/**
+ * 查询 GitHub 最新 Release；仓库还没有 Release 时返回 null。
+ *
+ * 先走 api.github.com（JSON、信息最全），但未认证请求有 60 次/小时/IP 的限额，
+ * 达到后返回 403。此时回退到官方 releases.atom（不经过 API 限流），再从
+ * releases/expanded_assets 页面解析 APK 链接。两条通道都失败才向上抛错。
+ */
 private fun fetchLatestRelease(): UpdateRelease? {
+    return try {
+        fetchLatestReleaseFromApi()
+    } catch (apiError: Exception) {
+        try {
+            fetchLatestReleaseFromAtom()
+        } catch (atomError: Exception) {
+            // 优先保留 API 的限流提示（如果有），否则用备用通道的错误。
+            throw apiError.takeIf {
+                it.message?.contains("访问受限") == true || it.message?.contains("限流") == true
+            } ?: atomError
+        }
+    }
+}
+
+private fun fetchLatestReleaseFromApi(): UpdateRelease? {
     val conn = URI("https://api.github.com/repos/Jwlmn/QQ3EV/releases/latest")
         .toURL()
         .openConnection() as HttpURLConnection
@@ -2638,6 +2663,102 @@ private fun fetchLatestRelease(): UpdateRelease? {
     } finally {
         conn.disconnect()
     }
+}
+
+/** 官方 Release Atom 订阅（静态 XML，不走 api.github.com 的限流）。 */
+private fun fetchLatestReleaseFromAtom(): UpdateRelease? {
+    val conn = URI("https://github.com/Jwlmn/QQ3EV/releases.atom")
+        .toURL()
+        .openConnection() as HttpURLConnection
+    conn.connectTimeout = 10_000
+    conn.readTimeout = 15_000
+    conn.setRequestProperty("Accept", "application/atom+xml")
+    conn.setRequestProperty("User-Agent", "QQ3EV")
+    try {
+        val code = conn.responseCode
+        if (code == 404) return null
+        if (code !in 200..299) throw IllegalStateException("GitHub 备用通道返回 HTTP $code")
+        val xml = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        return parseLatestReleaseFromAtom(xml)
+    } finally {
+        conn.disconnect()
+    }
+}
+
+/** 解析 Atom 的第一条 entry（即最新 Release）。 */
+private fun parseLatestReleaseFromAtom(xml: String): UpdateRelease? {
+    val parser = Xml.newPullParser()
+    parser.setInput(StringReader(xml))
+    var inEntry = false
+    var tagUrl: String? = null
+    var contentHtml: String? = null
+    var event = parser.eventType
+    while (event != XmlPullParser.END_DOCUMENT) {
+        when (event) {
+            XmlPullParser.START_TAG -> when (parser.name) {
+                "entry" -> {
+                    inEntry = true
+                    tagUrl = null
+                    contentHtml = null
+                }
+                "link" -> if (inEntry && parser.getAttributeValue(null, "rel") == "alternate") {
+                    val href = parser.getAttributeValue(null, "href")
+                    if (!href.isNullOrBlank()) tagUrl = href
+                }
+                "content" -> if (inEntry) contentHtml = parser.nextText()
+            }
+            XmlPullParser.END_TAG -> if (parser.name == "entry" && inEntry) {
+                val url = tagUrl ?: return null
+                val tag = url.trimEnd('/').substringAfterLast('/')
+                if (tag.isBlank()) return null
+                return UpdateRelease(
+                    version = tag.removePrefix("v").removePrefix("V"),
+                    apkUrl = resolveApkUrlFromReleaseAssets(tag),
+                    releaseUrl = url,
+                    notes = htmlToPlainText(contentHtml.orEmpty()),
+                )
+            }
+        }
+        event = parser.next()
+    }
+    return null
+}
+
+/**
+ * 从 Release 的附件列表片段解析 APK 下载地址。
+ *
+ * 该片段由 GitHub 服务端渲染（相对链接 `/owner/repo/releases/download/...`），
+ * 只取第一个 `.apk` 附件。解析失败返回 null，调用方会退化为「打开 GitHub」。
+ */
+private fun resolveApkUrlFromReleaseAssets(tag: String): String? {
+    val conn = URI("https://github.com/Jwlmn/QQ3EV/releases/expanded_assets/$tag")
+        .toURL()
+        .openConnection() as HttpURLConnection
+    conn.connectTimeout = 10_000
+    conn.readTimeout = 15_000
+    conn.setRequestProperty("User-Agent", "QQ3EV")
+    try {
+        val code = conn.responseCode
+        if (code !in 200..299) return null
+        val html = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val href = Regex("""href="([^"]*\.apk)"""", RegexOption.IGNORE_CASE)
+            .find(html)
+            ?.groupValues
+            ?.get(1)
+            ?: return null
+        return if (href.startsWith("http")) href else "https://github.com$href"
+    } finally {
+        conn.disconnect()
+    }
+}
+
+/** Release 说明从 HTML 转成纯文本，供更新弹窗显示。 */
+private fun htmlToPlainText(html: String): String {
+    if (html.isBlank()) return ""
+    return Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY)
+        .toString()
+        .replace('\u00A0', ' ')
+        .trim()
 }
 
 /** 比较版本号（忽略 v 前缀与预发布后缀），a > b 返回正数。 */
