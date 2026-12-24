@@ -79,6 +79,8 @@ fun ProfilePage(
     tiandituAndroidKey: String = "",
     onTiandituKeysSave: (webKey: String, androidKey: String) -> Unit = { _, _ -> },
     onTiandituKeysClear: () -> Unit = {},
+    /** 当前安装包版本号；null 表示读取失败 */
+    appVersion: String? = null,
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
@@ -314,6 +316,23 @@ fun ProfilePage(
                     subtitle = "删除本机保存的行程与地点记录，不影响账号",
                     onClick = { confirmClearCache = true },
                     danger = true,
+                )
+            }
+        }
+
+        SectionCard(title = "关于") {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                InfoRow("应用名称", "奇瑞QQ3")
+                InfoRow("版本", appVersion)
+                Text(
+                    "QQ3 车辆远程控制与车况查看客户端",
+                    fontSize = QQ3Type.Meta,
+                    color = QQ3Colors.InkSecondary,
+                )
+                Text(
+                    "非官方个人实现，仅用于本人拥有或获授权的车辆。",
+                    fontSize = QQ3Type.Meta,
+                    color = QQ3Colors.InkSecondary,
                 )
             }
         }

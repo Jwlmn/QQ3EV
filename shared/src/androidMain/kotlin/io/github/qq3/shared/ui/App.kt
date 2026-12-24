@@ -505,6 +505,7 @@ private fun AppContent(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val appVersion = remember { appVersionName(context) }
 
     // ---- 天地图密钥（「我的 → 地图」填写，保存在本机）----
     // 两个 Key 类型不同：Web Key 给 WebView JS API 地图，Android Key 给逆地理编码。
@@ -2078,6 +2079,7 @@ private fun AppContent(
                             vehicle = vehicle,
                             snapshot = snapshot,
                             cacheStats = cacheStats,
+                            appVersion = appVersion,
                             tiandituWebKey = tiandituWebKey,
                             tiandituAndroidKey = tiandituAndroidKey,
                             onTiandituKeysSave = { webKey, androidKey ->
@@ -2382,6 +2384,20 @@ private fun AppContent(
             )
         }
     }
+}
+
+/** 读取当前安装包 versionName；异常时返回 null，界面显示占位符。 */
+private fun appVersionName(context: Context): String? = try {
+    val manager = context.packageManager
+    val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        manager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        manager.getPackageInfo(context.packageName, 0)
+    }
+    info.versionName
+} catch (e: Exception) {
+    null
 }
 
 /**

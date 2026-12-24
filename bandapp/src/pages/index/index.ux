@@ -13,7 +13,6 @@
 				<div class="{{cls.refresh}}" @click="onRefresh">
 					<text class="{{cls.refreshText}}">{{busy ? '…' : '刷新'}}</text>
 				</div>
-				<text class="{{cls.conn}} {{connected ? 'conn-on' : 'conn-off'}}">{{connText}}</text>
 			</div>
 		</div>
 
@@ -52,6 +51,7 @@
 
 		<div class="{{cls.bottom}}">
 			<text class="{{cls.bottomMsg}}">{{bottomText}}</text>
+			<text class="{{cls.conn}} {{connected ? 'conn-on' : 'conn-off'}}">{{connText}}</text>
 			<text class="{{cls.version}}">v{{version}}</text>
 		</div>
 
@@ -61,7 +61,10 @@
 					<text class="{{cls.panelBackText}}">‹ 返回</text>
 				</div>
 				<text class="{{cls.panelTitle}}">{{panelTitle}}</text>
-				<div class="{{cls.panelSpacer}}"></div>
+				<div class="{{cls.panelRefresh}}" if="{{panelBattery}}" @click="onRefresh">
+					<text class="{{cls.panelRefreshText}}">{{busy ? '…' : '刷新'}}</text>
+				</div>
+				<div class="{{cls.panelSpacer}}" if="{{!panelBattery}}"></div>
 			</div>
 
 			<div class="{{cls.panelMsgWrap}}">
@@ -74,16 +77,21 @@
 					<text class="{{cls.bigLabel}}">综合续航 {{rangeText}}</text>
 					<div class="{{cls.infoCard}}">
 						<div class="{{cls.infoRow}}">
-							<text class="{{cls.infoK}}">在线状态</text>
-							<text class="{{cls.infoV}}">{{onlineText}}</text>
-						</div>
-						<div class="{{cls.infoRow}}">
 							<text class="{{cls.infoK}}">充电状态</text>
 							<text class="{{cls.infoV}}">{{chargingText}}</text>
 						</div>
-					</div>
-					<div class="{{cls.panelBtn}}" @click="onRefresh">
-						<text class="{{cls.panelBtnText}}">{{busy ? '刷新中…' : '刷新车况'}}</text>
+						<div class="{{cls.infoRow}}">
+							<text class="{{cls.infoK}}">电压</text>
+							<text class="{{cls.infoV}}">{{voltageText}}</text>
+						</div>
+						<div class="{{cls.infoRow}}">
+							<text class="{{cls.infoK}}">电流</text>
+							<text class="{{cls.infoV}}">{{currentText}}</text>
+						</div>
+						<div class="{{cls.infoRow}}">
+							<text class="{{cls.infoK}}">功率</text>
+							<text class="{{cls.infoV}}">{{powerText}}</text>
+						</div>
 					</div>
 				</div>
 
@@ -183,6 +191,33 @@ const AIR_MIN = 15;
 const AIR_MAX = 31;
 const AIR_DEFAULT = 24;
 
+// 一位小数并去掉尾零，与手机端 formatReading 保持一致。
+function round1(value) {
+	const sign = value < 0 ? -1 : 1;
+	return sign * Math.round(Math.abs(value) * 10) / 10;
+}
+
+function formatReading(value) {
+	const rounded = round1(value);
+	return rounded === 0 ? '0' : String(rounded);
+}
+
+function formatVoltage(v) {
+	return formatReading(v) + ' V';
+}
+
+// 车辆上报正=放电、负=充电，显示时翻转成耗电为负、充电为正。
+function formatCurrent(a) {
+	return formatReading(-a) + ' A';
+}
+
+function formatPower(kw) {
+	const shown = -kw;
+	const magnitude = Math.abs(shown);
+	const body = magnitude < 10 ? formatReading(magnitude) : String(Math.floor(magnitude));
+	return (shown < 0 ? '-' : '') + body + ' kW';
+}
+
 // 按屏幕形状 / 宽高比给需要适配的节点追加布局修饰类，CSS 中只写单类选择器。
 function layoutClasses(mode) {
 	const suffix = (name) => name + ' ' + name + '-' + mode;
@@ -215,6 +250,8 @@ function layoutClasses(mode) {
 		panelBackText: suffix('panel-back-text'),
 		panelTitle: suffix('panel-title'),
 		panelSpacer: suffix('panel-spacer'),
+		panelRefresh: suffix('panel-refresh'),
+		panelRefreshText: suffix('panel-refresh-text'),
 		panelMsgWrap: suffix('panel-msg-wrap'),
 		panelMsg: suffix('panel-msg'),
 		panelBody: suffix('panel-body'),
@@ -266,13 +303,16 @@ export default {
 		debugState: 'state ?',
 		debugStep: 'boot',
 		debugText: 'state ? boot',
-		version: '0.2.0',
+		version: '0.2.1',
 		busy: false,
 		busyType: '',
 		msg: '',
 
 		batteryPercent: null,
 		rangeKm: null,
+		batteryVoltage: null,
+		batteryCurrent: null,
+		batteryPowerKw: null,
 		doorLocked: null,
 		windowMode: 'unknown',
 		airOn: false,
@@ -286,6 +326,9 @@ export default {
 
 		batteryText: '--',
 		rangeText: '--',
+		voltageText: '--',
+		currentText: '--',
+		powerText: '--',
 		ringDots: [],
 		onlineText: '状态未知',
 		statusLine: '状态未知',
@@ -601,6 +644,19 @@ export default {
 		if (data.rangeKm !== undefined && data.rangeKm !== null) {
 			this.rangeKm = data.rangeKm;
 		}
+		// 电压/电流/功率是高压系统实时读数：本次快照缺失时清空，
+		// 避免休眠后继续显示上一次的旧值。
+		this.batteryVoltage = (data.batteryVoltage !== undefined && data.batteryVoltage !== null && !isNaN(data.batteryVoltage))
+			? Number(data.batteryVoltage) : null;
+		this.batteryCurrent = (data.batteryCurrent !== undefined && data.batteryCurrent !== null && !isNaN(data.batteryCurrent))
+			? Number(data.batteryCurrent) : null;
+		if (data.batteryPowerKw !== undefined && data.batteryPowerKw !== null && !isNaN(data.batteryPowerKw)) {
+			this.batteryPowerKw = Number(data.batteryPowerKw);
+		} else if (this.batteryVoltage !== null && this.batteryCurrent !== null) {
+			this.batteryPowerKw = this.batteryVoltage * this.batteryCurrent / 1000;
+		} else {
+			this.batteryPowerKw = null;
+		}
 		if (data.doorLocked !== undefined && data.doorLocked !== null) {
 			this.doorLocked = data.doorLocked;
 		}
@@ -684,6 +740,12 @@ export default {
 			? '--' : this.batteryPercent + '%';
 		this.rangeText = (this.rangeKm === null || this.rangeKm === undefined)
 			? '--' : this.rangeKm + ' km';
+		this.voltageText = (this.batteryVoltage === null || this.batteryVoltage === undefined)
+			? '--' : formatVoltage(this.batteryVoltage);
+		this.currentText = (this.batteryCurrent === null || this.batteryCurrent === undefined)
+			? '--' : formatCurrent(this.batteryCurrent);
+		this.powerText = (this.batteryPowerKw === null || this.batteryPowerKw === undefined)
+			? '--' : formatPower(this.batteryPowerKw);
 		this.ringDots = this.buildRingDots();
 
 		const lastSeen = this.formatLastSeen(this.dataTime);
@@ -1164,14 +1226,15 @@ export default {
 }
 
 .top-right {
-	flex-direction: column;
-	align-items: flex-end;
+	flex-direction: row;
+	align-items: center;
 }
 
 .conn {
-	font-size: 12px;
-	margin-top: 4px;
+	width: 66px;
+	font-size: 11px;
 	text-align: right;
+	flex-shrink: 0;
 }
 
 .conn-on {
@@ -1358,7 +1421,7 @@ export default {
 }
 
 .bottom-msg {
-	width: 260px;
+	width: 180px;
 	font-size: 14px;
 	color: #ffd84d;
 }
@@ -1420,6 +1483,22 @@ export default {
 	height: 36px;
 }
 
+.panel-refresh {
+	width: 76px;
+	height: 36px;
+	border-radius: 18px;
+	background-color: #ffd84d;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.panel-refresh-text {
+	font-size: 15px;
+	font-weight: bold;
+	color: #000000;
+}
+
 .panel-msg-wrap {
 	width: 100%;
 	height: 28px;
@@ -1466,7 +1545,7 @@ export default {
 
 .info-card {
 	width: 280px;
-	height: 120px;
+	height: 180px;
 	margin-top: 18px;
 	padding: 10px 16px;
 	border-radius: 18px;
@@ -1747,8 +1826,8 @@ export default {
 }
 
 .conn-circle {
+	width: 54px;
 	font-size: 9px;
-	margin-top: 1px;
 }
 
 .battery-ring-circle {
@@ -1822,7 +1901,7 @@ export default {
 }
 
 .bottom-msg-circle {
-	width: 170px;
+	width: 130px;
 	font-size: 10px;
 }
 
@@ -1857,6 +1936,16 @@ export default {
 	height: 26px;
 }
 
+.panel-refresh-circle {
+	width: 50px;
+	height: 26px;
+	border-radius: 13px;
+}
+
+.panel-refresh-text-circle {
+	font-size: 11px;
+}
+
 .panel-msg-wrap-circle {
 	height: 16px;
 	padding: 0 46px;
@@ -1886,14 +1975,14 @@ export default {
 
 .info-card-circle {
 	width: 210px;
-	height: 72px;
+	height: 104px;
 	margin-top: 4px;
 	padding: 2px 12px;
 	border-radius: 12px;
 }
 
 .info-row-circle {
-	height: 30px;
+	height: 24px;
 }
 
 .info-k-circle {
@@ -2062,6 +2151,7 @@ export default {
 }
 
 .conn-compact {
+	width: 58px;
 	font-size: 11px;
 }
 
@@ -2127,7 +2217,7 @@ export default {
 }
 
 .bottom-msg-compact {
-	width: 250px;
+	width: 160px;
 	font-size: 12px;
 }
 
@@ -2160,6 +2250,16 @@ export default {
 	height: 30px;
 }
 
+.panel-refresh-compact {
+	width: 68px;
+	height: 30px;
+	border-radius: 15px;
+}
+
+.panel-refresh-text-compact {
+	font-size: 13px;
+}
+
 .panel-msg-wrap-compact {
 	height: 24px;
 	padding: 0 20px;
@@ -2183,7 +2283,7 @@ export default {
 
 .info-card-compact {
 	width: 260px;
-	height: 90px;
+	height: 152px;
 	margin-top: 8px;
 	padding: 6px 14px;
 	border-radius: 14px;
@@ -2291,6 +2391,7 @@ export default {
 }
 
 .conn-pill {
+	width: 70px;
 	font-size: 14px;
 }
 
@@ -2358,7 +2459,7 @@ export default {
 }
 
 .bottom-msg-pill {
-	width: 230px;
+	width: 140px;
 	font-size: 16px;
 }
 
@@ -2390,6 +2491,16 @@ export default {
 .panel-spacer-pill {
 	width: 76px;
 	height: 36px;
+}
+
+.panel-refresh-pill {
+	width: 76px;
+	height: 36px;
+	border-radius: 18px;
+}
+
+.panel-refresh-text-pill {
+	font-size: 15px;
 }
 
 .panel-msg-wrap-pill {
