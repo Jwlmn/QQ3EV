@@ -137,65 +137,85 @@ fun ProfilePage(
             }
         }
 
+        // 6 张独立卡合并为 4 张：每张卡都有标题、内边距与卡间距，拆得越碎越占高度。
+        // 这里只合并分组与只读行，开关、弹窗和回调行为保持不变。
         SectionCard(title = "当前车辆") {
             Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
-                InfoRow("名称", vehicle?.name)
-                InfoRow("车型", vehicle?.model)
-                InfoRow("VIN", vehicle?.maskedVin)
-                // 累计里程来自车况快照（2026-12-12 从首页顶栏移到这里）。
-                // 本页不主动拉车况，这里是最后一次读到的值，可能不是最新的。
-                InfoRow("累计里程", snapshot?.odometerKm?.let { "${it.toInt()} km" })
-                InfoRow(
-                    "在线状态",
-                    when (snapshot?.online) {
-                        true -> "在线"
-                        false -> "离线"
-                        null -> null
-                    },
-                )
-            }
-        }
-
-        SectionCard(title = "安全") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = QQ3Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                QQ3Icon(IconKind.Lock, QQ3Colors.Accent, size = 20.dp)
-                Spacer(Modifier.size(QQ3Spacing.sm))
-                Column(Modifier.weight(1f)) {
+                // 名称 + 车型合并为两行主/副文字，在线状态放在同一行右侧。
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            vehicle?.name ?: "—",
+                            fontSize = QQ3Type.Value,
+                            fontWeight = FontWeight.Medium,
+                            color = if (vehicle?.name == null) QQ3Colors.InkSecondary else QQ3Colors.Ink,
+                        )
+                        Text(
+                            vehicle?.model ?: "—",
+                            fontSize = QQ3Type.Meta,
+                            color = QQ3Colors.InkSecondary,
+                        )
+                    }
                     Text(
-                        "应用锁",
-                        fontSize = QQ3Type.Value,
-                        fontWeight = FontWeight.Medium,
-                        color = QQ3Colors.Ink,
-                    )
-                    Text(
-                        if (appLockEnabled) {
-                            "已开启：每次打开或从后台返回都需验证"
-                        } else {
-                            "开启后使用指纹、面容或锁屏密码解锁 App"
+                        when (snapshot?.online) {
+                            true -> "在线"
+                            false -> "离线"
+                            null -> "—"
                         },
                         fontSize = QQ3Type.Meta,
                         color = QQ3Colors.InkSecondary,
                     )
                 }
-                Switch(
-                    checked = appLockEnabled,
-                    onCheckedChange = onAppLockChange,
-                    enabled = !appLockBusy,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = QQ3Colors.Accent,
-                    ),
-                )
+                InfoRow("VIN", vehicle?.maskedVin)
+                // 累计里程来自车况快照（2026-12-12 从首页顶栏移到这里）。
+                // 本页不主动拉车况，这里是最后一次读到的值，可能不是最新的。
+                InfoRow("累计里程", snapshot?.odometerKm?.let { "${it.toInt()} km" })
             }
         }
 
-        SectionCard(title = "手环 / 手表远控") {
+        SectionCard(title = "安全与互联") {
             Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = QQ3Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    QQ3Icon(IconKind.Lock, QQ3Colors.Accent, size = 20.dp)
+                    Spacer(Modifier.size(QQ3Spacing.sm))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "应用锁",
+                            fontSize = QQ3Type.Value,
+                            fontWeight = FontWeight.Medium,
+                            color = QQ3Colors.Ink,
+                        )
+                        Text(
+                            if (appLockEnabled) {
+                                "已开启：打开或返回时需验证"
+                            } else {
+                                "使用指纹、面容或锁屏密码解锁 App"
+                            },
+                            fontSize = QQ3Type.Meta,
+                            color = QQ3Colors.InkSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = appLockEnabled,
+                        onCheckedChange = onAppLockChange,
+                        enabled = !appLockBusy,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = QQ3Colors.Accent,
+                        ),
+                    )
+                }
+
+                Hairline()
+
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -206,13 +226,13 @@ fun ProfilePage(
                     Spacer(Modifier.size(QQ3Spacing.sm))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "手环 / 手表",
+                            "手环 / 手表远控",
                             fontSize = QQ3Type.Value,
                             fontWeight = FontWeight.Medium,
                             color = QQ3Colors.Ink,
                         )
                         Text(
-                            "开启后保持连接，可在手环 / 手表上查看电量/续航并控制车辆",
+                            "保持连接，在设备上查看电量并控制车辆",
                             fontSize = QQ3Type.Meta,
                             color = QQ3Colors.InkSecondary,
                         )
@@ -226,6 +246,8 @@ fun ProfilePage(
                         ),
                     )
                 }
+
+                Hairline()
 
                 Row(
                     Modifier.fillMaxWidth(),
@@ -242,7 +264,7 @@ fun ProfilePage(
                         )
                         Text(
                             if (wearPasswordSaved) {
-                                "已加密保存在手机，仅用于手环 / 手表寻车"
+                                "已加密保存在手机，仅用于寻车"
                             } else {
                                 "未保存，手环 / 手表寻车会失败"
                             },
@@ -259,79 +281,65 @@ fun ProfilePage(
                 }
 
                 Text(
-                    "开启应用锁时，手环 / 手表发来的请求需先在手机上解锁；" +
-                        "设备端不会拿到控制密码或车云会话。",
+                    "开启应用锁后，手环 / 手表发来的请求需先在手机上解锁。",
                     fontSize = QQ3Type.Meta,
                     color = QQ3Colors.InkSecondary,
                 )
             }
         }
 
-        SectionCard(title = "地图") {
+        // 地图与缓存都是「本机设置 / 数据」：把只读状态压成副标题或一行摘要，
+        // 只保留真正可点的入口，避免每项各占一张卡。
+        SectionCard(title = "地图与本地缓存") {
             Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
-                InfoRow("浏览器端 Key", if (tiandituWebKey.isNotBlank()) "已配置" else "未配置")
-                InfoRow("Android 平台 Key", if (tiandituAndroidKey.isNotBlank()) "已配置" else "未配置")
                 ActionRow(
                     icon = IconKind.Location,
                     title = if (mapKeysConfigured) "修改地图密钥" else "配置地图密钥",
-                    subtitle = "用于地图显示与起终点地名反查",
+                    subtitle = "浏览器端：${if (tiandituWebKey.isNotBlank()) "已配置" else "未配置"}" +
+                        " · Android 平台：${if (tiandituAndroidKey.isNotBlank()) "已配置" else "未配置"}",
                     onClick = {
                         onTiandituKeyErrorClear()
                         showMapKeyDialog = true
                     },
                 )
                 if (mapKeysConfigured) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(QQ3Colors.SurfaceMuted),
-                    )
                     ActionRow(
                         icon = IconKind.Refresh,
                         title = "清除地图密钥",
-                        subtitle = "清除后地图与地名反查不可用",
                         onClick = { confirmClearMapKeys = true },
                         danger = true,
                     )
                 }
-                Text(
-                    "在天地图控制台分别申请「浏览器端」和「Android 平台」类型的 Key，" +
-                        "两者不能互换；密钥只保存在本机。",
-                    fontSize = QQ3Type.Meta,
-                    color = QQ3Colors.InkSecondary,
-                )
-            }
-        }
 
-        // 「缓存统计」与「清除缓存」合成一张卡：两者是同一件事的两面
-        // （先看占了多少，再决定清不清），拆成两张卡时标题「本地缓存」
-        // 悬在中间，归属含糊。
-        SectionCard(title = "本地缓存") {
-            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
-                InfoRow("行程记录", cacheStats?.let { "${it.tripCount} 条" })
-                InfoRow("地点缓存", cacheStats?.let { "${it.placeCount} 个" })
-                InfoRow(
-                    "时间范围",
-                    cacheStats?.let { stats ->
-                        val from = stats.earliestDay
-                        val to = stats.latestDay
-                        if (from != null && to != null) "$from ~ $to" else "暂无数据"
-                    },
-                )
-                // 分隔线：上面是只读统计，下面是可点操作，
-                // 一条发丝线比多一层内边距更能表达「换了性质」。
-                Box(
+                Hairline()
+
+                Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = QQ3Spacing.xs)
-                        .height(1.dp)
-                        .background(QQ3Colors.SurfaceMuted),
-                )
+                        .padding(vertical = QQ3Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    QQ3Icon(IconKind.Info, QQ3Colors.Accent, size = 20.dp)
+                    Spacer(Modifier.size(QQ3Spacing.sm))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "本地缓存",
+                            fontSize = QQ3Type.Value,
+                            fontWeight = FontWeight.Medium,
+                            color = QQ3Colors.Ink,
+                        )
+                        Text(
+                            cacheSummary(cacheStats),
+                            fontSize = QQ3Type.Meta,
+                            color = QQ3Colors.InkSecondary,
+                        )
+                    }
+                }
+
                 ActionRow(
                     icon = IconKind.Refresh,
                     title = "清除缓存",
-                    subtitle = "删除本机保存的行程与地点记录，不影响账号",
+                    subtitle = "删除本机行程与地点记录，不影响账号",
                     onClick = { confirmClearCache = true },
                     danger = true,
                 )
@@ -339,21 +347,28 @@ fun ProfilePage(
         }
 
         SectionCard(title = "关于") {
-            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
-                InfoRow("应用名称", "奇瑞QQ3")
-                InfoRow("版本", appVersion)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = QQ3Spacing.xs)
-                        .height(1.dp)
-                        .background(QQ3Colors.SurfaceMuted),
-                )
-                ActionRow(
-                    icon = IconKind.Refresh,
-                    title = if (updateChecking) "检查更新中…" else "检查更新",
-                    onClick = { if (!updateChecking) onCheckUpdate() },
-                )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = QQ3Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "奇瑞QQ3",
+                        fontSize = QQ3Type.Value,
+                        fontWeight = FontWeight.Medium,
+                        color = QQ3Colors.Ink,
+                    )
+                    Text(
+                        "版本 ${appVersion ?: "—"}",
+                        fontSize = QQ3Type.Meta,
+                        color = QQ3Colors.InkSecondary,
+                    )
+                }
+                TextButton(onClick = { if (!updateChecking) onCheckUpdate() }) {
+                    Text(if (updateChecking) "检查更新中…" else "检查更新")
+                }
             }
         }
 
@@ -536,6 +551,26 @@ private fun InfoRow(label: String, value: String?) {
             color = if (value == null) QQ3Colors.InkSecondary else QQ3Colors.Ink,
         )
     }
+}
+
+/** 卡内分组发丝线：只表达「换了性质」，不额外增加上下留白（由 Column 间距负责）。 */
+@Composable
+private fun Hairline() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(QQ3Colors.SurfaceMuted),
+    )
+}
+
+/** 缓存统计压成一行摘要，替代原来的三行只读明细。 */
+private fun cacheSummary(stats: TripStoreStats?): String {
+    if (stats == null) return "—"
+    val range = stats.earliestDay?.let { from ->
+        stats.latestDay?.let { to -> "$from ~ $to" }
+    } ?: "暂无数据"
+    return "${stats.tripCount} 条行程 · ${stats.placeCount} 个地点 · $range"
 }
 
 /**
