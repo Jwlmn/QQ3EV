@@ -23,6 +23,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,13 @@ fun ProfilePage(
     tiandituAndroidKey: String = "",
     onTiandituKeysSave: (webKey: String, androidKey: String) -> Unit = { _, _ -> },
     onTiandituKeysClear: () -> Unit = {},
+    /** 正在请求天地图接口验证 Key */
+    tiandituKeyValidating: Boolean = false,
+    /** 天地图 Key 验证失败原因；null 表示无错误 */
+    tiandituKeyError: String? = null,
+    /** 验证并保存成功的递增序号，用于关闭弹窗 */
+    tiandituKeySaveVersion: Int = 0,
+    onTiandituKeyErrorClear: () -> Unit = {},
     /** 当前安装包版本号；null 表示读取失败 */
     appVersion: String? = null,
     /** 正在检查 GitHub 更新 */
@@ -90,7 +98,11 @@ fun ProfilePage(
     var showWearPasswordDialog by remember { mutableStateOf(false) }
     var showMapKeyDialog by remember { mutableStateOf(false) }
     var confirmClearMapKeys by remember { mutableStateOf(false) }
-    val mapKeysConfigured = tiandituWebKey.isNotBlank() || tiandituAndroidKey.isNotBlank()
+    val mapKeysConfigured = tiandituWebKey.isNotBlank() && tiandituAndroidKey.isNotBlank()
+
+    LaunchedEffect(tiandituKeySaveVersion) {
+        if (tiandituKeySaveVersion > 0) showMapKeyDialog = false
+    }
 
     Column(
         Modifier
@@ -263,7 +275,10 @@ fun ProfilePage(
                     icon = IconKind.Location,
                     title = if (mapKeysConfigured) "修改地图密钥" else "配置地图密钥",
                     subtitle = "用于地图显示与起终点地名反查",
-                    onClick = { showMapKeyDialog = true },
+                    onClick = {
+                        onTiandituKeyErrorClear()
+                        showMapKeyDialog = true
+                    },
                 )
                 if (mapKeysConfigured) {
                     Box(
@@ -401,11 +416,17 @@ fun ProfilePage(
         TiandituKeyDialog(
             initialWebKey = tiandituWebKey,
             initialAndroidKey = tiandituAndroidKey,
+            busy = tiandituKeyValidating,
+            error = tiandituKeyError,
             onSave = { webKey, androidKey ->
-                showMapKeyDialog = false
                 onTiandituKeysSave(webKey, androidKey)
             },
-            onDismiss = { showMapKeyDialog = false },
+            onDismiss = {
+                if (!tiandituKeyValidating) {
+                    showMapKeyDialog = false
+                    onTiandituKeyErrorClear()
+                }
+            },
         )
     }
 
@@ -432,6 +453,8 @@ fun ProfilePage(
 private fun TiandituKeyDialog(
     initialWebKey: String,
     initialAndroidKey: String,
+    busy: Boolean,
+    error: String?,
     onSave: (webKey: String, androidKey: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -484,16 +507,19 @@ private fun TiandituKeyDialog(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                error?.let {
+                    Text(it, fontSize = QQ3Type.Value, color = QQ3Colors.Danger)
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onSave(webKey.trim(), androidKey.trim()) },
-                enabled = webKey.isNotBlank() && androidKey.isNotBlank(),
-            ) { Text("保存") }
+                enabled = webKey.isNotBlank() && androidKey.isNotBlank() && !busy,
+            ) { Text(if (busy) "验证中…" else "验证并保存") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
         },
     )
 }

@@ -107,6 +107,7 @@ import io.github.qq3.shared.TripSettings
 import io.github.qq3.shared.TripStoreStats
 import io.github.qq3.shared.ui.pages.TripDetailPage
 import io.github.qq3.shared.ui.pages.TripPage
+import io.github.qq3.shared.ui.pages.TripDisabledPage
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -130,6 +131,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URLEncoder
 
 /** 浮动提示显示时长：成功/信息 2.5 秒，足够读完一行短句 */
 private const val TOAST_DURATION_MS = 2500L
@@ -523,6 +525,10 @@ private fun AppContent(
     val tiandituKeySettings = remember { TiandituKeySettings(context) }
     var tiandituWebKey by remember { mutableStateOf(tiandituKeySettings.webKey) }
     var tiandituAndroidKey by remember { mutableStateOf(tiandituKeySettings.androidKey) }
+    var mapKeyValidating by remember { mutableStateOf(false) }
+    var mapKeyError by remember { mutableStateOf<String?>(null) }
+    var mapKeySaveVersion by remember { mutableIntStateOf(0) }
+    val tripEnabled = tiandituWebKey.isNotBlank() && tiandituAndroidKey.isNotBlank()
 
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
     var vehicle by remember { mutableStateOf<Vehicle?>(null) }
@@ -1380,6 +1386,7 @@ private fun AppContent(
      * 本地一条都没有（首装 / 刚清过缓存）时才退化成「等云端」。
      */
     fun loadTripData() {
+        if (!tripEnabled) return
         val v = vehicle ?: return
         scope.launch {
             // ---- 第一段：本地优先 ----
@@ -1930,9 +1937,9 @@ private fun AppContent(
 
             // 进入/滑向行程、我的时按需加载。用 targetPage 而不是 settledPage，
             // 让页面在滑入动画期间就开始取数，避免先闪一帧「暂无行程记录」。
-            LaunchedEffect(pagerTargetTab) {
+            LaunchedEffect(pagerTargetTab, tripEnabled) {
                 when (pagerTargetTab) {
-                    Tab.TRIP -> if (tripSettings == null && !tripLoading) loadTripData()
+                    Tab.TRIP -> if (tripEnabled && tripSettings == null && !tripLoading) loadTripData()
                     Tab.PROFILE -> {
                         val v = vehicle
                         if (v != null) {
@@ -2188,11 +2195,33 @@ private fun AppContent(
                             },
                             tiandituWebKey = tiandituWebKey,
                             tiandituAndroidKey = tiandituAndroidKey,
+                            tiandituKeyValidating = mapKeyValidating,
+                            tiandituKeyError = mapKeyError,
+                            tiandituKeySaveVersion = mapKeySaveVersion,
+                            onTiandituKeyErrorClear = { mapKeyError = null },
                             onTiandituKeysSave = { webKey, androidKey ->
-                                tiandituKeySettings.save(webKey, androidKey)
-                                tiandituWebKey = webKey.trim()
-                                tiandituAndroidKey = androidKey.trim()
-                                message = "地图密钥已保存"
+                                if (!mapKeyValidating) {
+                                    mapKeyValidating = true
+                                    mapKeyError = null
+                                    scope.launch {
+                                        val error = withContext(Dispatchers.IO) {
+                                            validateTiandituKeys(webKey, androidKey)
+                                        }
+                                        mapKeyValidating = false
+                                        if (error != null) {
+                                            mapKeyError = error
+                                        } else {
+                                            val savedWeb = webKey.trim()
+                                            val savedAndroid = androidKey.trim()
+                                            tiandituKeySettings.save(savedWeb, savedAndroid)
+                                            tiandituWebKey = savedWeb
+                                            tiandituAndroidKey = savedAndroid
+                                            mapKeyError = null
+                                            mapKeySaveVersion += 1
+                                            message = "地图密钥已验证并保存"
+                                        }
+                                    }
+                                }
                             },
                             onTiandituKeysClear = {
                                 tiandituKeySettings.clear()
@@ -2235,7 +2264,16 @@ private fun AppContent(
                             },
                         )
 
-                        Route.Trip -> TripPage(
+                        Route.Trip -> if (!tripEnabled) {
+                            TripDisabledPage(
+                                onOpenMapSettings = {
+                                    nav = nav.selectTab(Tab.PROFILE)
+                                    scope.launch {
+                                        pagerState.animateScrollToPage(Tab.PROFILE.ordinal)
+                                    }
+                                },
+                            )
+                        } else TripPage(
                             settings = tripSettings,
                             trips = trips,
                             placeNames = placeNames,
@@ -2284,7 +2322,16 @@ private fun AppContent(
                         is Route.TripTrack -> {
                             // 三级页：从已加载的列表里找对应行程，找不到就退回列表
                             val entry = trips.firstOrNull { it.id == route.id }
-                            if (entry == null) {
+                            if (!tripEnabled) {
+                                TripDisabledPage(
+                                    onOpenMapSettings = {
+                                        nav = nav.selectTab(Tab.PROFILE)
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(Tab.PROFILE.ordinal)
+                                        }
+                                    },
+                                )
+                            } else if (entry == null) {
                                 LaunchedEffect(route.id) { nav = Route.Trip.let { nav.copy(route = it) } }
                             } else {
                                 TripDetailPage(
@@ -2317,16 +2364,21 @@ private fun AppContent(
                         // 手指拖动时也会在越过阈值后跟着目标页走。
                         current = pagerTargetTab,
                         onSelect = { target ->
-                            // 再点当前 Tab（例如在行程轨迹页点「行程」）：
-                            // 立即回到根页；其它 Tab 等 Pager 停稳后再由
-                            // settledPage 统一更新 nav，避免滑出中的二级页闪变。
-                            if (target == nav.tab) {
-                                nav = nav.selectTab(target)
-                            }
-                            scope.launch {
-                                pagerState.animateScrollToPage(target.ordinal)
+                            if (target == Tab.TRIP && !tripEnabled) {
+                                message = "请先在「我的 → 地图」正确配置并验证天地图 Key"
+                            } else {
+                                // 再点当前 Tab（例如在行程轨迹页点「行程」）：
+                                // 立即回到根页；其它 Tab 等 Pager 停稳后再由
+                                // settledPage 统一更新 nav，避免滑出中的二级页闪变。
+                                if (target == nav.tab) {
+                                    nav = nav.selectTab(target)
+                                }
+                                scope.launch {
+                                    pagerState.animateScrollToPage(target.ordinal)
+                                }
                             }
                         },
+                        disabledTabs = if (tripEnabled) emptySet() else setOf(Tab.TRIP),
                         hazeState = backdropState,
                     )
                 }
@@ -2607,6 +2659,78 @@ private fun compareVersions(a: String, b: String): Int {
         if (x != y) return x.compareTo(y)
     }
     return 0
+}
+
+/**
+ * 保存前向天地图发最基本请求验证两个 Key：
+ * - 浏览器端 Key：请求一张 1 级瓦片，成功返回图片；
+ * - Android 平台 Key：请求一次固定坐标的逆地理编码。
+ *
+ * 返回 null 表示通过，否则返回给用户看的错误原因。
+ */
+private fun validateTiandituKeys(webKey: String, androidKey: String): String? {
+    validateTiandituWebKey(webKey.trim())?.let { return it }
+    return validateTiandituAndroidKey(androidKey.trim())
+}
+
+private fun validateTiandituWebKey(key: String): String? {
+    val tk = URLEncoder.encode(key, "UTF-8")
+    val url = "https://t0.tianditu.gov.cn/vec_w/wmts" +
+        "?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=vec" +
+        "&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles" +
+        "&TILEMATRIX=1&TILEROW=0&TILECOL=0&tk=$tk"
+    val conn = URI(url).toURL().openConnection() as HttpURLConnection
+    conn.connectTimeout = 8_000
+    conn.readTimeout = 8_000
+    // 与 WebView 的文档来源保持一致，避免浏览器端 Key 的域名校验误判。
+    conn.setRequestProperty("Referer", "https://api.tianditu.gov.cn/")
+    conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+    try {
+        val code = conn.responseCode
+        if (code == 200) return null
+        if (code == 429) return "浏览器端 Key 已被限流，请稍后重试"
+        val body = runCatching {
+            (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+        }.getOrNull().orEmpty()
+        return when {
+            body.contains("301001") || body.contains("非法key") ->
+                "浏览器端 Key 无效，请检查是否填写正确"
+            else -> "浏览器端 Key 验证失败（HTTP $code）"
+        }
+    } finally {
+        conn.disconnect()
+    }
+}
+
+private fun validateTiandituAndroidKey(key: String): String? {
+    val postStr = URLEncoder.encode("""{"lon":116.4,"lat":39.9,"ver":1}""", "UTF-8")
+    val tk = URLEncoder.encode(key, "UTF-8")
+    val url = "https://api.tianditu.gov.cn/geocoder" +
+        "?postStr=$postStr&type=geocode&tk=$tk"
+    val conn = URI(url).toURL().openConnection() as HttpURLConnection
+    conn.connectTimeout = 8_000
+    conn.readTimeout = 8_000
+    try {
+        val code = conn.responseCode
+        if (code == 429) return "Android 平台 Key 已被限流，请稍后重试"
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader(Charsets.UTF_8)
+            ?.use { it.readText() }
+            .orEmpty()
+        val json = runCatching { JSONObject(body) }.getOrNull()
+        if (json?.optString("status") == "0") return null
+        val msg = json?.optString("msg").orEmpty()
+        return when {
+            json?.optInt("code") == 301001 || msg.contains("非法") ->
+                "Android 平台 Key 无效，请检查是否填写正确"
+            code !in 200..299 -> "Android 平台 Key 验证失败（HTTP $code）"
+            else -> "Android 平台 Key 验证失败"
+        }
+    } finally {
+        conn.disconnect()
+    }
 }
 
 /** 下载 GitHub Release 里的 APK 到私有 files/updates 目录。 */

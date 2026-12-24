@@ -60,6 +60,7 @@ fun BottomNav(
     current: Tab,
     onSelect: (Tab) -> Unit,
     hazeState: HazeState,
+    disabledTabs: Set<Tab> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     val style = QQ3Glass.navBarStyle()
@@ -89,7 +90,12 @@ fun BottomNav(
         ) {
             Tab.entries.forEach { tab ->
                 val selected = tab == current
-                val tint = if (selected) QQ3Colors.Accent else QQ3Colors.InkSecondary
+                val disabled = tab in disabledTabs
+                val tint = when {
+                    disabled -> QQ3Colors.Neutral.copy(alpha = 0.45f)
+                    selected -> QQ3Colors.Accent
+                    else -> QQ3Colors.InkSecondary
+                }
                 Column(
                     modifier = Modifier
                         .weight(1f)

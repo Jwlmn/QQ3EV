@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,12 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.qq3.shared.TripEntry
@@ -53,6 +57,45 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
+
+/** 天地图 Key 未配置或未通过验证时，行程 Tab 的禁用占位页。 */
+@Composable
+fun TripDisabledPage(onOpenMapSettings: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = QQ3Spacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        QQ3Icon(IconKind.Location, QQ3Colors.InkSecondary, size = 36.dp)
+        Spacer(Modifier.height(QQ3Spacing.md))
+        Text(
+            "行程功能未启用",
+            fontSize = QQ3Type.Value,
+            fontWeight = FontWeight.SemiBold,
+            color = QQ3Colors.Ink,
+        )
+        Spacer(Modifier.height(QQ3Spacing.sm))
+        Text(
+            "请先在「我的 → 地图」正确配置并验证天地图 Key",
+            fontSize = QQ3Type.Label,
+            color = QQ3Colors.InkSecondary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(QQ3Spacing.lg))
+        Button(
+            onClick = onOpenMapSettings,
+            shape = RoundedCornerShape(QQ3Shapes.Button),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = QQ3Colors.Accent,
+                contentColor = Color.White,
+            ),
+        ) {
+            Text("去配置")
+        }
+    }
+}
 
 /**
  * 行程记录列表页。
