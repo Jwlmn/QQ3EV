@@ -15,10 +15,15 @@ QQ3 Android App 通信。设备不直接联网，也不保存车云会话或控�
 8 Pro / 9 / 9 Pro / 10、Xiaomi Watch S1 Pro / H1 / S3 / S4 / S5 系列、
 REDMI Watch 4 / 5 等 Vela 设备（以实际固件支持为准）。
 
-界面采用「首页四宫格 + 全屏功能面板」：首页放电量/续航圆环与
-**车锁（已上锁/已解锁）、车窗（已关窗/已开窗/已留缝）、寻车、空调** 四张
-状态卡，点进去再做具体操作。深色底上统一使用高对比配色（亮琥珀主按钮、
-亮色描边、白色/浅灰文字），底部不再显示调试状态行。
+界面采用与手机 App 一致的 **light 主题**：浅灰画布、纯白卡片、发丝描边、
+近黑文字、蓝色点缀，顶部使用淡蓝→暖光的 Hero 渐变。首页从上到下为
+车名/在线状态与车图、充电与续航摘要卡（电量、综合续航、电量条、
+电压/电流/功率）、**车锁（已上锁/已解锁）、车窗（已关窗/已开窗/已留缝）、
+寻车、空调** 四张快捷卡，以及底部连接状态。
+
+首页允许超过一屏，使用 Vela `scroll` 纵向滑动查看完整内容；圆屏与胶囊屏
+分别保留上下安全边距。点击车锁/车窗/寻车/空调进入对应确认或功能面板，
+功能面板、滚轮与二次确认弹窗同样使用浅色样式。
 
 ## 架构
 
@@ -64,11 +69,15 @@ npm install
 npm run build
 ```
 
-产物在 `bandapp/dist/io.github.qq3.android.debug.0.1.0.rpk`。也可以在 AIoT-IDE 中打开 `bandapp`
+产物在 `bandapp/dist/io.github.qq3.android.debug.0.3.0.rpk`。也可以在 AIoT-IDE 中打开 `bandapp`
 选择 watch 模拟器调试 UI；模拟器与手机互联需要外接蓝牙适配器，联调建议真机。
 
 > `package.json` 里用 `overrides` 把 `stdout-update` 固定到 `4.0.1`：
 > `4.1.1` 的包目录是 `dist/` 但 `exports` 仍指向 `lib/`，会导致 `aiot build` 启动时报模块缺失。
+>
+> 首页滚动使用 API Level 2 的 `scroll` 组件，`manifest.json` 的 `minAPILevel`
+> 已提升到 2；仅支持 API Level 2 及以上的设备可安装。当前 `npm run build`
+> 使用 `sign/debug` 签名；需要 release 包时使用 `npm run release`（`sign/release`）。
 
 ## 手机端准备
 

@@ -1,61 +1,119 @@
 <template>
 	<div class="{{cls.page}}">
-		<div class="{{cls.top}}">
-			<div class="top-left">
-				<div class="hero-title-row">
-					<text class="{{cls.heroName}}">{{vehicleName}}</text>
-					<div class="parking-dot {{parkingDotClass}}"></div>
-					<text class="{{cls.heroParking}} {{parkingClass}}">{{parkingText}}</text>
+		<scroll class="{{cls.scroll}}" scroll-y="true" bounces="true">
+			<div class="{{cls.scrollInner}}">
+				<div class="{{cls.hero}}">
+					<div class="{{cls.top}}">
+						<div class="{{cls.topLeft}}">
+							<div class="hero-title-row">
+								<text class="{{cls.heroName}}">{{vehicleName}}</text>
+								<div class="{{cls.parkingDot}} {{parkingDotClass}}"></div>
+								<text class="{{cls.heroParking}} {{parkingClass}}">{{parkingText}}</text>
+							</div>
+							<text class="{{cls.heroStatus}}">{{statusLine}}</text>
+						</div>
+						<div class="{{cls.refresh}}" @click="onRefresh">
+							<text class="{{cls.refreshText}}">{{busy ? '…' : '刷新'}}</text>
+						</div>
+					</div>
+					<image class="{{cls.car}}" src="/common/car_qq3_side.png"></image>
 				</div>
-				<text class="{{cls.heroStatus}}">{{statusLine}}</text>
-			</div>
-			<div class="top-right">
-				<div class="{{cls.refresh}}" @click="onRefresh">
-					<text class="{{cls.refreshText}}">{{busy ? '…' : '刷新'}}</text>
+
+				<div class="{{cls.content}}">
+					<div class="{{cls.card}} {{cls.batteryCard}}" @click="openPanel('battery')">
+						<div class="{{cls.cardHead}}">
+							<text class="{{cls.cardTitle}}">充电与续航</text>
+							<div class="{{cls.pill}} {{chargingPillClass}}">
+								<div class="{{cls.pillDot}} {{chargingDotClass}}"></div>
+								<text class="{{cls.pillText}} {{chargingPillTextClass}}">{{chargingText}}</text>
+							</div>
+							<div class="{{cls.cardSpacer}}"></div>
+							<text class="{{cls.cardLink}}">详情 ›</text>
+						</div>
+						<div class="{{cls.batteryMain}}">
+							<div class="{{cls.batteryValueRow}}">
+								<text class="{{cls.batteryValue}} {{batteryToneClass}}">{{batteryNumberText}}</text>
+								<text class="{{cls.batteryUnit}} {{batteryToneClass}}" if="{{batteryUnitText}}">{{batteryUnitText}}</text>
+							</div>
+							<div class="{{cls.batteryRangeBlock}}">
+								<text class="{{cls.batteryRangeLabel}}">综合续航</text>
+								<text class="{{cls.batteryRangeValue}}">{{rangeText}}</text>
+							</div>
+						</div>
+						<div class="{{cls.barTrack}}">
+							<div class="{{cls.barFill}} {{batteryFillClass}}" style="{{batteryBarStyle}}"></div>
+						</div>
+						<div class="{{cls.metricsRow}}">
+							<div class="{{cls.metric}}">
+								<text class="{{cls.metricLabel}}">电压</text>
+								<text class="{{cls.metricValue}}">{{voltageText}}</text>
+							</div>
+							<div class="{{cls.metric}}">
+								<text class="{{cls.metricLabel}}">电流</text>
+								<text class="{{cls.metricValue}}">{{currentText}}</text>
+							</div>
+							<div class="{{cls.metric}}">
+								<text class="{{cls.metricLabel}}">功率</text>
+								<text class="{{cls.metricValue}}">{{powerText}}</text>
+							</div>
+						</div>
+					</div>
+
+					<div class="{{cls.actionGrid}}">
+						<div class="{{cls.actionRow}}">
+							<div class="{{cls.actionTile}}" @click="onLockClick">
+								<div class="{{cls.actionIcon}}">
+									<text class="{{cls.actionIconText}}">锁</text>
+								</div>
+								<div class="{{cls.actionBody}}">
+									<text class="{{cls.actionLabel}}">{{lockActionText}}</text>
+									<text class="{{cls.actionState}}">{{lockText}}</text>
+								</div>
+							</div>
+							<div class="{{cls.actionTile}}" @click="openWindowPicker">
+								<div class="{{cls.actionIcon}}">
+									<text class="{{cls.actionIconText}}">窗</text>
+								</div>
+								<div class="{{cls.actionBody}}">
+									<text class="{{cls.actionLabel}}">车窗</text>
+									<text class="{{cls.actionState}}">{{windowText}}</text>
+								</div>
+							</div>
+						</div>
+						<div class="{{cls.actionRow}}">
+							<div class="{{cls.actionTile}}" @click="onFindClick">
+								<div class="{{cls.actionIcon}}">
+									<text class="{{cls.actionIconText}}">寻</text>
+								</div>
+								<div class="{{cls.actionBody}}">
+									<text class="{{cls.actionLabel}}">寻车</text>
+									<text class="{{cls.actionState}}">鸣笛闪灯</text>
+								</div>
+							</div>
+							<div class="{{cls.actionTile}}" @click="openPanel('air')">
+								<div class="{{cls.actionIcon}}">
+									<text class="{{cls.actionIconText}}">风</text>
+								</div>
+								<div class="{{cls.actionBody}}">
+									<text class="{{cls.actionLabel}}">空调</text>
+									<text class="{{cls.actionState}}">{{airText}} · {{airTempText}}</text>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<div class="{{cls.footer}}">
+						<div class="{{cls.footerLeft}}">
+							<div class="{{cls.footerDot}} {{connected ? 'dot-success' : 'dot-warning'}}"></div>
+							<text class="{{cls.footerConn}} {{connected ? 'conn-on' : 'conn-off'}}">{{connText}}</text>
+						</div>
+						<text class="{{cls.footerVersion}}">v{{version}}</text>
+					</div>
 				</div>
 			</div>
-		</div>
+		</scroll>
 
-		<div class="{{cls.batteryRing}}" @click="openPanel('battery')">
-			<div class="{{cls.ringWrap}}">
-				<div class="{{cls.ringDot}} {{$item.cls}}" for="{{ringDots}}" tid="id" style="{{$item.style}}"></div>
-				<div class="{{cls.ringCenter}}">
-					<text class="{{cls.ringLabel}}">综合续航</text>
-					<text class="{{cls.ringRange}}">{{rangeText}}</text>
-					<text class="{{cls.ringPercent}}">电量 {{batteryText}}</text>
-				</div>
-			</div>
-		</div>
-
-		<div class="{{cls.gridRow}}">
-			<div class="{{cls.cardBtn}}" @click="onLockClick">
-				<text class="{{cls.cardLabel}}">车锁</text>
-				<text class="{{cls.cardValue}}">{{lockText}}</text>
-			</div>
-			<div class="{{cls.cardBtn}}" @click="openWindowPicker">
-				<text class="{{cls.cardLabel}}">车窗</text>
-				<text class="{{cls.cardValue}}">{{windowText}}</text>
-			</div>
-		</div>
-
-		<div class="{{cls.gridRow}}">
-			<div class="{{cls.cardBtn}}" @click="onFindClick">
-				<text class="{{cls.cardLabel}}">寻车</text>
-				<text class="{{cls.cardValueSmall}}">鸣笛闪灯</text>
-			</div>
-			<div class="{{cls.cardBtn}}" @click="openPanel('air')">
-				<text class="{{cls.cardLabel}}">空调</text>
-				<text class="{{cls.cardValueSmall}}">{{airText}} {{airTempText}}</text>
-			</div>
-		</div>
-
-		<div class="{{cls.bottom}}">
-			<text class="{{cls.bottomMsg}}">{{bottomText}}</text>
-			<text class="{{cls.conn}} {{connected ? 'conn-on' : 'conn-off'}}">{{connText}}</text>
-			<text class="{{cls.version}}">v{{version}}</text>
-		</div>
-
-		<div class="panel-mask" if="{{panelOpen}}">
+		<div class="{{cls.panelMask}}" if="{{panelOpen}}">
 			<div class="{{cls.panelTop}}">
 				<div class="{{cls.panelBack}}" @click="closePanel">
 					<text class="{{cls.panelBackText}}">‹ 返回</text>
@@ -67,13 +125,9 @@
 				<div class="{{cls.panelSpacer}}" if="{{!panelBattery}}"></div>
 			</div>
 
-			<div class="{{cls.panelMsgWrap}}">
-				<text class="{{cls.panelMsg}}" if="{{msg}}">{{msg}}</text>
-			</div>
-
 			<div class="{{cls.panelBody}}">
 				<div class="{{cls.panelContent}}" if="{{panelBattery}}">
-					<text class="{{cls.bigValue}}">{{batteryText}}</text>
+					<text class="{{cls.bigValue}} {{batteryToneClass}}">{{batteryText}}</text>
 					<text class="{{cls.bigLabel}}">综合续航 {{rangeText}}</text>
 					<div class="{{cls.infoCard}}">
 						<div class="{{cls.infoRow}}">
@@ -106,14 +160,14 @@
 				<div class="{{cls.panelContent}}" if="{{panelWindow}}">
 					<text class="{{cls.panelState}}">{{windowText}}</text>
 					<text class="{{cls.panelHint}}">选择车窗档位</text>
-					<div class="{{cls.bigBtn}}" @click="onWindowClick('closed')">
-						<text class="{{cls.bigBtnText}}">关窗</text>
+					<div class="{{cls.optionBtn}}" @click="onWindowClick('closed')">
+						<text class="{{cls.optionBtnText}}">关窗</text>
 					</div>
-					<div class="{{cls.bigBtn}}" @click="onWindowClick('vent')">
-						<text class="{{cls.bigBtnText}}">留缝</text>
+					<div class="{{cls.optionBtn}}" @click="onWindowClick('vent')">
+						<text class="{{cls.optionBtnText}}">留缝</text>
 					</div>
-					<div class="{{cls.bigBtn}}" @click="onWindowClick('open')">
-						<text class="{{cls.bigBtnText}}">开窗</text>
+					<div class="{{cls.optionBtn}}" @click="onWindowClick('open')">
+						<text class="{{cls.optionBtnText}}">开窗</text>
 					</div>
 				</div>
 
@@ -127,17 +181,17 @@
 
 				<div class="{{cls.panelContent}}" if="{{panelAir}}">
 					<text class="{{cls.panelState}}">{{airText}} · {{airTempText}}</text>
-					<div class="{{cls.bigBtn}}" @click="onAirPower">
-						<text class="{{cls.bigBtnText}}">{{airPowerLongText}}</text>
-					</div>
 					<div class="{{cls.tempRow}}">
 						<div class="{{cls.tempBigBtn}}" @click="onTempDown">
 							<text class="{{cls.tempBigText}}">-</text>
 						</div>
-						<text class="{{cls.tempBigValue}}">{{airTempText}}</text>
+						<text class="{{cls.tempBigValue}} {{airTempClass}}">{{airTempText}}</text>
 						<div class="{{cls.tempBigBtn}}" @click="onTempUp">
 							<text class="{{cls.tempBigText}}">+</text>
 						</div>
+					</div>
+					<div class="{{cls.bigBtn}} {{airPowerClass}}" @click="onAirPower">
+						<text class="{{cls.bigBtnText}}">{{airPowerLongText}}</text>
 					</div>
 					<text class="{{cls.panelHint}}">可先调好温度再开启；两端显示 LO / HI</text>
 				</div>
@@ -178,6 +232,10 @@
 					</div>
 				</div>
 			</div>
+		</div>
+
+		<div class="{{cls.toast}}" if="{{msg}}">
+			<text class="{{cls.toastText}}">{{msg}}</text>
 		</div>
 	</div>
 </template>
@@ -223,28 +281,57 @@ function layoutClasses(mode) {
 	const suffix = (name) => name + ' ' + name + '-' + mode;
 	return {
 		page: 'page page-' + mode,
+		scroll: 'page-scroll page-scroll-' + mode,
+		scrollInner: suffix('scroll-inner'),
+		hero: suffix('hero'),
 		top: suffix('top'),
+		topLeft: 'top-left',
 		heroName: suffix('hero-name'),
 		heroParking: suffix('hero-parking'),
 		heroStatus: suffix('hero-status'),
+		parkingDot: 'parking-dot',
 		refresh: suffix('refresh'),
 		refreshText: suffix('refresh-text'),
-		conn: suffix('conn'),
-		batteryRing: suffix('battery-ring'),
-		ringWrap: suffix('ring-wrap'),
-		ringDot: suffix('ring-dot'),
-		ringCenter: suffix('ring-center'),
-		ringLabel: suffix('ring-label'),
-		ringRange: suffix('ring-range'),
-		ringPercent: suffix('ring-percent'),
-		gridRow: suffix('grid-row'),
-		cardBtn: suffix('card-btn'),
-		cardLabel: suffix('card-label'),
-		cardValue: suffix('card-value'),
-		cardValueSmall: 'card-value card-value-small card-value-small-' + mode,
-		bottom: suffix('bottom'),
-		bottomMsg: suffix('bottom-msg'),
-		version: suffix('version'),
+		car: suffix('car'),
+		content: suffix('content'),
+		card: 'card',
+		batteryCard: suffix('battery-card'),
+		cardHead: 'card-head',
+		cardTitle: suffix('card-title'),
+		pill: 'pill',
+		pillDot: 'pill-dot',
+		pillText: suffix('pill-text'),
+		cardSpacer: 'card-spacer',
+		cardLink: suffix('card-link'),
+		batteryMain: suffix('battery-main'),
+		batteryValueRow: 'battery-value-row',
+		batteryValue: suffix('battery-value'),
+		batteryUnit: suffix('battery-unit'),
+		batteryRangeBlock: 'battery-range-block',
+		batteryRangeLabel: suffix('battery-range-label'),
+		batteryRangeValue: suffix('battery-range-value'),
+		barTrack: suffix('bar-track'),
+		barFill: suffix('bar-fill'),
+		metricsRow: suffix('metrics-row'),
+		metric: 'metric',
+		metricLabel: suffix('metric-label'),
+		metricValue: suffix('metric-value'),
+		actionGrid: suffix('action-grid'),
+		actionRow: suffix('action-row'),
+		actionTile: suffix('action-tile'),
+		actionIcon: suffix('action-icon'),
+		actionIconText: suffix('action-icon-text'),
+		actionBody: 'action-body',
+		actionLabel: suffix('action-label'),
+		actionState: suffix('action-state'),
+		footer: suffix('footer'),
+		footerLeft: 'footer-left',
+		footerDot: 'footer-dot',
+		footerConn: suffix('footer-conn'),
+		footerVersion: suffix('footer-version'),
+		toast: suffix('toast'),
+		toastText: suffix('toast-text'),
+		panelMask: suffix('panel-mask'),
 		panelTop: suffix('panel-top'),
 		panelBack: suffix('panel-back'),
 		panelBackText: suffix('panel-back-text'),
@@ -252,8 +339,6 @@ function layoutClasses(mode) {
 		panelSpacer: suffix('panel-spacer'),
 		panelRefresh: suffix('panel-refresh'),
 		panelRefreshText: suffix('panel-refresh-text'),
-		panelMsgWrap: suffix('panel-msg-wrap'),
-		panelMsg: suffix('panel-msg'),
 		panelBody: suffix('panel-body'),
 		panelContent: suffix('panel-content'),
 		bigValue: suffix('big-value'),
@@ -262,12 +347,12 @@ function layoutClasses(mode) {
 		infoRow: suffix('info-row'),
 		infoK: suffix('info-k'),
 		infoV: suffix('info-v'),
-		panelBtn: suffix('panel-btn'),
-		panelBtnText: suffix('panel-btn-text'),
 		panelState: suffix('panel-state'),
 		panelHint: suffix('panel-hint'),
 		bigBtn: suffix('big-btn'),
 		bigBtnText: suffix('big-btn-text'),
+		optionBtn: suffix('option-btn'),
+		optionBtnText: suffix('option-btn-text'),
 		findBtn: 'big-btn find-btn find-btn-' + mode,
 		tempRow: suffix('temp-row'),
 		tempBigBtn: suffix('temp-big-btn'),
@@ -293,8 +378,6 @@ export default {
 		// 布局模式：circle（圆屏手表）/ compact（小尺寸矩形）/ pill（胶囊形手环）/ normal
 		layout: 'normal',
 		cls: layoutClasses('normal'),
-		ringSize: 140,
-		dotSize: 6,
 
 		connected: false,
 		connText: '手机未连接',
@@ -303,7 +386,7 @@ export default {
 		debugState: 'state ?',
 		debugStep: 'boot',
 		debugText: 'state ? boot',
-		version: '0.2.1',
+		version: '0.3.0',
 		busy: false,
 		busyType: '',
 		msg: '',
@@ -325,14 +408,21 @@ export default {
 		dataTime: '',
 
 		batteryText: '--',
+		batteryNumberText: '--',
+		batteryUnitText: '',
+		batteryToneClass: 'text-muted',
+		batteryFillClass: 'fill-muted',
+		batteryBarStyle: 'width:0%;',
 		rangeText: '--',
 		voltageText: '--',
 		currentText: '--',
 		powerText: '--',
-		ringDots: [],
 		onlineText: '状态未知',
 		statusLine: '状态未知',
 		chargingText: '未知',
+		chargingPillClass: 'pill-muted',
+		chargingPillTextClass: 'pill-text-muted',
+		chargingDotClass: 'dot-muted',
 		parkingText: '驻车未知',
 		lockText: '未知',
 		lockActionText: '上锁',
@@ -340,6 +430,8 @@ export default {
 		airText: '已关闭',
 		airPowerLongText: '开启空调',
 		airTempText: '24°',
+		airTempClass: '',
+		airPowerClass: 'big-btn-accent',
 		parkingClass: '',
 		parkingDotClass: '',
 
@@ -721,23 +813,36 @@ export default {
 		} else if (ratio < 1.25) {
 			mode = 'compact';
 		}
-		const sizes = {
-			circle: { ring: 76, dot: 4 },
-			compact: { ring: 104, dot: 5 },
-			normal: { ring: 140, dot: 6 },
-			pill: { ring: 180, dot: 7 }
-		};
-		const size = sizes[mode] || sizes.normal;
 		this.layout = mode;
 		this.cls = layoutClasses(mode);
-		this.ringSize = size.ring;
-		this.dotSize = size.dot;
 		this.updateDerived();
 	},
 
 	updateDerived() {
 		this.batteryText = (this.batteryPercent === null || this.batteryPercent === undefined)
 			? '--' : this.batteryPercent + '%';
+		if (this.batteryPercent === null || this.batteryPercent === undefined || isNaN(this.batteryPercent)) {
+			this.batteryNumberText = '--';
+			this.batteryUnitText = '';
+			this.batteryToneClass = 'text-muted';
+			this.batteryFillClass = 'fill-muted';
+			this.batteryBarStyle = 'width:0%;';
+		} else {
+			const percent = Math.max(0, Math.min(100, Number(this.batteryPercent)));
+			this.batteryNumberText = String(this.batteryPercent);
+			this.batteryUnitText = '%';
+			this.batteryBarStyle = 'width:' + percent + '%;';
+			if (percent > 50) {
+				this.batteryToneClass = 'text-success';
+				this.batteryFillClass = 'fill-success';
+			} else if (percent > 20) {
+				this.batteryToneClass = 'text-warning';
+				this.batteryFillClass = 'fill-warning';
+			} else {
+				this.batteryToneClass = 'text-danger';
+				this.batteryFillClass = 'fill-danger';
+			}
+		}
 		this.rangeText = (this.rangeKm === null || this.rangeKm === undefined)
 			? '--' : this.rangeKm + ' km';
 		this.voltageText = (this.batteryVoltage === null || this.batteryVoltage === undefined)
@@ -746,7 +851,6 @@ export default {
 			? '--' : formatCurrent(this.batteryCurrent);
 		this.powerText = (this.batteryPowerKw === null || this.batteryPowerKw === undefined)
 			? '--' : formatPower(this.batteryPowerKw);
-		this.ringDots = this.buildRingDots();
 
 		const lastSeen = this.formatLastSeen(this.dataTime);
 		if (this.online === true) {
@@ -776,10 +880,19 @@ export default {
 
 		if (this.charging === true) {
 			this.chargingText = '充电中';
+			this.chargingPillClass = 'pill-success';
+			this.chargingPillTextClass = 'pill-text-success';
+			this.chargingDotClass = 'dot-success';
 		} else if (this.charging === false) {
 			this.chargingText = '未充电';
+			this.chargingPillClass = 'pill-muted';
+			this.chargingPillTextClass = 'pill-text-muted';
+			this.chargingDotClass = 'dot-muted';
 		} else {
 			this.chargingText = '未知';
+			this.chargingPillClass = 'pill-muted';
+			this.chargingPillTextClass = 'pill-text-muted';
+			this.chargingDotClass = 'dot-muted';
 		}
 
 		if (this.doorLocked === true) {
@@ -807,6 +920,8 @@ export default {
 
 		this.airText = this.airOn === true ? '运行中' : '已关闭';
 		this.airPowerLongText = this.airOn === true ? '关闭空调' : '开启空调';
+		this.airPowerClass = this.airOn === true ? 'big-btn-ink' : 'big-btn-accent';
+		this.airTempClass = this.airOn === true ? 'tone-accent' : '';
 		if (this.airTemperature === AIR_MIN) {
 			this.airTempText = 'LO';
 		} else if (this.airTemperature === AIR_MAX) {
@@ -814,31 +929,6 @@ export default {
 		} else {
 			this.airTempText = this.airTemperature + '°';
 		}
-	},
-
-	buildRingDots() {
-		const total = 30;
-		let active = 0;
-		if (this.batteryPercent !== null && this.batteryPercent !== undefined && !isNaN(this.batteryPercent)) {
-			const p = Math.max(0, Math.min(100, this.batteryPercent));
-			active = Math.round((p / 100) * total);
-		}
-		const size = this.ringSize;
-		const dot = this.dotSize;
-		const radius = size / 2 - dot - 2;
-		const center = size / 2;
-		const dots = [];
-		for (let i = 0; i < total; i++) {
-			const angle = (i * 360 / total) * Math.PI / 180;
-			const left = Math.round(center + radius * Math.sin(angle) - dot / 2);
-			const top = Math.round(center - radius * Math.cos(angle) - dot / 2);
-			dots.push({
-				id: i,
-				cls: i < active ? 'dot-on' : '',
-				style: 'left:' + left + 'px;top:' + top + 'px;'
-			});
-		}
-		return dots;
 	},
 
 	formatLastSeen(raw) {
@@ -1203,62 +1293,48 @@ export default {
 </script>
 
 <style>
+/* ================= Light 主题：与 App 保持同一套色板 ================= */
 .page {
 	width: 100%;
 	height: 100%;
-	background-color: #000000;
+	background-color: #F7F8FA;
 	flex-direction: column;
 	align-items: center;
+}
+
+.page-scroll {
+	width: 100%;
+	height: 100%;
+	flex: 1;
+	background-color: #F7F8FA;
+}
+
+.scroll-inner {
+	width: 100%;
+	flex-direction: column;
+	align-items: center;
+	padding-bottom: 24px;
+}
+
+/* ================= 顶部 Hero：淡蓝 -> 雾白 -> 暖光 ================= */
+.hero {
+	width: 100%;
+	flex-direction: column;
+	align-items: center;
+	padding: 38px 16px 14px 16px;
+	background: linear-gradient(180deg, #E7EEFF 0%, #F4F7FF 45%, #FFEFE4 82%, #F7F8FA 100%);
 }
 
 .top {
 	width: 100%;
-	height: 96px;
-	padding: 40px 18px 0 18px;
 	flex-direction: row;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: space-between;
-	flex-shrink: 0;
 }
 
 .top-left {
 	flex-direction: column;
-}
-
-.top-right {
-	flex-direction: row;
-	align-items: center;
-}
-
-.conn {
-	width: 66px;
-	font-size: 11px;
-	text-align: right;
-	flex-shrink: 0;
-}
-
-.conn-on {
-	color: #4ce08a;
-}
-
-.conn-off {
-	color: #ff9e4a;
-}
-
-.refresh {
-	width: 64px;
-	height: 32px;
-	border-radius: 16px;
-	background-color: #ffd84d;
-	justify-content: center;
-	align-items: center;
-	flex-direction: row;
-}
-
-.refresh-text {
-	font-size: 14px;
-	font-weight: bold;
-	color: #000000;
+	flex: 1;
 }
 
 .hero-title-row {
@@ -1269,7 +1345,7 @@ export default {
 .hero-name {
 	font-size: 20px;
 	font-weight: bold;
-	color: #ffffff;
+	color: #111318;
 }
 
 .parking-dot {
@@ -1278,175 +1354,399 @@ export default {
 	margin-left: 8px;
 	margin-right: 4px;
 	border-radius: 4px;
-	background-color: #8a8a8a;
+	background-color: #D0D5DD;
 }
 
 .parking-dot-on {
-	background-color: #4ce08a;
+	background-color: #12B76A;
 }
 
 .parking-dot-off {
-	background-color: #ff9e4a;
+	background-color: #F79009;
 }
 
 .hero-parking {
-	font-size: 15px;
-	color: #b8b8b8;
+	font-size: 13px;
+	color: #667085;
 }
 
 .parking-on {
-	color: #4ce08a;
+	color: #0B8A55;
 }
 
 .parking-off {
-	color: #ff9e4a;
+	color: #B54708;
 }
 
 .hero-status {
-	font-size: 12px;
-	color: #b8b8b8;
-	margin-top: 2px;
-}
-
-.battery-ring {
-	width: 100%;
-	height: 140px;
-	margin-top: 8px;
-	flex-direction: row;
-	align-items: center;
-	justify-content: center;
-	flex-grow: 1;
-	flex-shrink: 1;
-}
-
-.ring-wrap {
-	width: 140px;
-	height: 140px;
-	position: relative;
-}
-
-.ring-dot {
-	position: absolute;
-	width: 6px;
-	height: 6px;
-	border-radius: 3px;
-	background-color: #333333;
-}
-
-.dot-on {
-	background-color: #ffd84d;
-}
-
-.ring-center {
-	position: absolute;
-	left: 0;
-	top: 0;
-	width: 140px;
-	height: 140px;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-}
-
-.ring-label {
 	font-size: 11px;
-	color: #b8b8b8;
-	letter-spacing: 1px;
+	color: #667085;
+	margin-top: 3px;
 }
 
-.ring-range {
-	font-size: 26px;
-	font-weight: bold;
-	color: #ffffff;
-	margin-top: 2px;
-	text-align: center;
-}
-
-.ring-percent {
-	font-size: 13px;
-	color: #ffd84d;
-	margin-top: 4px;
-	text-align: center;
-}
-
-.grid-row {
-	width: 100%;
-	height: 90px;
-	margin: 10px 0 0 0;
-	padding: 0 16px;
-	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
-	flex-grow: 1;
-	flex-shrink: 1;
-}
-
-.card-btn {
-	width: 148px;
-	height: 90px;
-	border-radius: 20px;
-	background-color: #1c1c1c;
-	border-width: 0;
-	flex-direction: column;
+.refresh {
+	width: 56px;
+	height: 28px;
+	margin-left: 8px;
+	border-radius: 14px;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
 	justify-content: center;
 	align-items: center;
-}
-
-.card-label {
-	font-size: 13px;
-	color: #ffd84d;
-	text-align: center;
-}
-
-.card-value {
-	font-size: 22px;
-	font-weight: bold;
-	color: #ffffff;
-	margin-top: 2px;
-	text-align: center;
-}
-
-.card-value-small {
-	font-size: 18px;
-}
-
-.bottom {
-	width: 100%;
-	height: 34px;
-	padding: 0 18px;
 	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
 	flex-shrink: 0;
 }
 
-.bottom-msg {
-	width: 180px;
-	font-size: 14px;
-	color: #ffd84d;
+.refresh-text {
+	font-size: 12px;
+	font-weight: bold;
+	color: #2563EB;
 }
 
-.version {
-	width: 40px;
+.car {
+	width: 300px;
+	height: 111px;
+	margin-top: 4px;
+	object-fit: contain;
+}
+
+/* ================= 内容区 ================= */
+.content {
+	width: 100%;
+	flex-direction: column;
+	align-items: center;
+	padding: 0 16px 0 16px;
+}
+
+.card {
+	width: 100%;
+	flex-direction: column;
+	border-radius: 18px;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
+}
+
+.battery-card {
+	padding: 14px;
+}
+
+.card-head {
+	width: 100%;
+	flex-direction: row;
+	align-items: center;
+}
+
+.card-title {
+	font-size: 12px;
+	font-weight: bold;
+	color: #111318;
+}
+
+.pill {
+	height: 20px;
+	margin-left: 8px;
+	padding: 0 8px;
+	border-radius: 10px;
+	flex-direction: row;
+	align-items: center;
+}
+
+.pill-success {
+	background-color: #E8F8F0;
+}
+
+.pill-muted {
+	background-color: #F2F4F7;
+}
+
+.pill-dot {
+	width: 5px;
+	height: 5px;
+	margin-right: 4px;
+	border-radius: 2.5px;
+	background-color: #D0D5DD;
+}
+
+.dot-success {
+	background-color: #12B76A;
+}
+
+.dot-warning {
+	background-color: #F79009;
+}
+
+.dot-muted {
+	background-color: #D0D5DD;
+}
+
+.pill-text {
+	font-size: 10px;
+	font-weight: bold;
+}
+
+.pill-text-success {
+	color: #0B8A55;
+}
+
+.pill-text-muted {
+	color: #667085;
+}
+
+.card-spacer {
+	flex: 1;
+}
+
+.card-link {
 	font-size: 11px;
-	color: #b8b8b8;
-	text-align: right;
+	color: #2563EB;
 }
 
+.battery-main {
+	width: 100%;
+	margin-top: 8px;
+	flex-direction: row;
+	align-items: flex-end;
+	justify-content: space-between;
+}
+
+.battery-value-row {
+	flex-direction: row;
+	align-items: flex-end;
+}
+
+.battery-value {
+	font-size: 38px;
+	font-weight: bold;
+	line-height: 40px;
+	color: #111318;
+}
+
+.battery-unit {
+	font-size: 14px;
+	font-weight: bold;
+	margin-left: 2px;
+	margin-bottom: 4px;
+	color: #111318;
+}
+
+.battery-range-block {
+	flex-direction: column;
+	align-items: flex-end;
+}
+
+.battery-range-label {
+	font-size: 10px;
+	color: #667085;
+}
+
+.battery-range-value {
+	font-size: 17px;
+	font-weight: bold;
+	color: #111318;
+	margin-top: 2px;
+}
+
+.bar-track {
+	width: 100%;
+	height: 8px;
+	margin-top: 8px;
+	border-radius: 4px;
+	background-color: #F2F4F7;
+}
+
+.bar-fill {
+	height: 8px;
+	border-radius: 4px;
+	background-color: #D0D5DD;
+}
+
+.fill-success {
+	background-color: #12B76A;
+}
+
+.fill-warning {
+	background-color: #F79009;
+}
+
+.fill-danger {
+	background-color: #F04438;
+}
+
+.fill-muted {
+	background-color: #D0D5DD;
+}
+
+.metrics-row {
+	width: 100%;
+	margin-top: 10px;
+	flex-direction: row;
+	align-items: flex-start;
+	justify-content: space-between;
+}
+
+.metric {
+	flex-direction: column;
+	align-items: flex-start;
+	flex: 1;
+}
+
+.metric-label {
+	font-size: 10px;
+	color: #667085;
+}
+
+.metric-value {
+	font-size: 12px;
+	font-weight: bold;
+	color: #111318;
+	margin-top: 2px;
+}
+
+/* ================= 快捷操作 2×2 ================= */
+.action-grid {
+	width: 100%;
+	margin-top: 2px;
+	flex-direction: column;
+	align-items: center;
+}
+
+.action-row {
+	width: 100%;
+	margin-top: 10px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.action-tile {
+	width: 147px;
+	height: 78px;
+	padding: 0 10px;
+	border-radius: 16px;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
+	flex-direction: row;
+	align-items: center;
+}
+
+.action-icon {
+	width: 36px;
+	height: 36px;
+	border-radius: 18px;
+	background-color: #EFF4FF;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.action-icon-text {
+	font-size: 14px;
+	font-weight: bold;
+	color: #2563EB;
+}
+
+.action-body {
+	flex-direction: column;
+	align-items: flex-start;
+	margin-left: 8px;
+	flex: 1;
+}
+
+.action-label {
+	font-size: 13px;
+	font-weight: bold;
+	color: #111318;
+}
+
+.action-state {
+	font-size: 10px;
+	color: #667085;
+	margin-top: 2px;
+}
+
+/* ================= 底部连接状态 ================= */
+.footer {
+	width: 100%;
+	margin-top: 14px;
+	padding: 0 2px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.footer-left {
+	flex-direction: row;
+	align-items: center;
+}
+
+.footer-dot {
+	width: 6px;
+	height: 6px;
+	margin-right: 5px;
+	border-radius: 3px;
+	background-color: #D0D5DD;
+}
+
+.conn-on {
+	color: #0B8A55;
+}
+
+.conn-off {
+	color: #B54708;
+}
+
+.footer-conn {
+	font-size: 11px;
+	font-weight: bold;
+}
+
+.footer-version {
+	font-size: 10px;
+	color: #667085;
+}
+
+/* ================= 轻提示 ================= */
+.toast {
+	position: absolute;
+	left: 40px;
+	bottom: 20px;
+	width: 256px;
+	min-height: 34px;
+	padding: 7px 12px;
+	border-radius: 17px;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
+	align-items: center;
+	justify-content: center;
+}
+
+.toast-text {
+	width: 100%;
+	font-size: 12px;
+	color: #111318;
+	text-align: center;
+}
+
+/* ================= 功能面板 ================= */
 .panel-mask {
 	position: absolute;
 	left: 0;
 	top: 0;
 	right: 0;
 	bottom: 0;
-	background-color: #000000;
+	background: linear-gradient(180deg, #E7EEFF 0%, #F4F7FF 30%, #F7F8FA 58%);
 	flex-direction: column;
+	align-items: center;
 }
 
 .panel-top {
 	width: 100%;
 	height: 96px;
-	padding: 40px 16px 0 16px;
+	padding: 38px 16px 0 16px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
@@ -1454,62 +1754,52 @@ export default {
 }
 
 .panel-back {
-	width: 76px;
-	height: 36px;
-	border-radius: 18px;
-	background-color: #262626;
-	border-width: 2px;
-	border-color: #a8a8a8;
+	width: 68px;
+	height: 32px;
+	border-radius: 16px;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
 }
 
 .panel-back-text {
-	font-size: 15px;
-	color: #ffd84d;
+	font-size: 13px;
+	font-weight: bold;
+	color: #111318;
 }
 
 .panel-title {
 	width: 150px;
-	font-size: 20px;
+	font-size: 18px;
 	font-weight: bold;
-	color: #ffffff;
+	color: #111318;
 	text-align: center;
 }
 
 .panel-spacer {
-	width: 76px;
-	height: 36px;
+	width: 68px;
+	height: 32px;
 }
 
 .panel-refresh {
-	width: 76px;
-	height: 36px;
-	border-radius: 18px;
-	background-color: #ffd84d;
+	width: 68px;
+	height: 32px;
+	border-radius: 16px;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
 }
 
 .panel-refresh-text {
-	font-size: 15px;
+	font-size: 13px;
 	font-weight: bold;
-	color: #000000;
-}
-
-.panel-msg-wrap {
-	width: 100%;
-	height: 28px;
-	padding: 0 16px;
-	flex-shrink: 0;
-}
-
-.panel-msg {
-	font-size: 12px;
-	line-height: 16px;
-	color: #ffd84d;
+	color: #2563EB;
 }
 
 .panel-body {
@@ -1525,162 +1815,179 @@ export default {
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
+	padding: 0 16px 12px 16px;
 }
 
 .big-value {
-	height: 100px;
-	margin-top: 8px;
-	font-size: 76px;
+	margin-top: 4px;
+	font-size: 64px;
 	font-weight: bold;
-	color: #ffffff;
+	line-height: 68px;
+	color: #111318;
 	text-align: center;
 }
 
 .big-label {
-	height: 30px;
-	font-size: 20px;
-	color: #ffd84d;
+	margin-top: 2px;
+	font-size: 16px;
+	color: #667085;
 	text-align: center;
 }
 
 .info-card {
 	width: 280px;
-	height: 180px;
-	margin-top: 18px;
-	padding: 10px 16px;
-	border-radius: 18px;
-	background-color: #262626;
+	margin-top: 12px;
+	padding: 8px 14px;
+	border-radius: 16px;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
 	flex-direction: column;
 	justify-content: center;
 }
 
 .info-row {
 	width: 100%;
-	height: 40px;
+	height: 34px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
 }
 
 .info-k {
-	font-size: 16px;
-	color: #d0d0d0;
+	font-size: 13px;
+	color: #667085;
 }
 
 .info-v {
-	font-size: 18px;
-	color: #ffffff;
-}
-
-.panel-btn {
-	width: 260px;
-	height: 56px;
-	margin-top: 20px;
-	border-radius: 28px;
-	background-color: #ffd84d;
-	justify-content: center;
-	align-items: center;
-	flex-direction: row;
-}
-
-.panel-btn-text {
-	font-size: 20px;
+	font-size: 14px;
 	font-weight: bold;
-	color: #000000;
+	color: #111318;
 }
 
 .panel-state {
-	height: 60px;
-	margin-top: 20px;
+	margin-top: 4px;
 	font-size: 36px;
 	font-weight: bold;
-	color: #ffffff;
+	color: #111318;
 	text-align: center;
 }
 
 .panel-hint {
 	width: 280px;
-	margin-top: 6px;
-	font-size: 14px;
-	line-height: 20px;
-	color: #d0d0d0;
+	margin-top: 8px;
+	font-size: 13px;
+	line-height: 18px;
+	color: #667085;
 	text-align: center;
 }
 
 .big-btn {
 	width: 260px;
-	height: 72px;
-	margin-top: 10px;
-	border-radius: 24px;
-	background-color: #ffd84d;
+	height: 64px;
+	margin-top: 12px;
+	border-radius: 18px;
+	background-color: #111318;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
 }
 
+.big-btn-ink {
+	background-color: #111318;
+}
+
+.big-btn-accent {
+	background-color: #2563EB;
+}
+
 .big-btn-text {
-	font-size: 24px;
+	font-size: 22px;
 	font-weight: bold;
-	color: #000000;
+	color: #FFFFFF;
 }
 
 .find-btn {
-	height: 90px;
-	margin-top: 24px;
+	height: 72px;
+	margin-top: 18px;
+}
+
+.option-btn {
+	width: 260px;
+	height: 52px;
+	margin-top: 8px;
+	border-radius: 16px;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+}
+
+.option-btn-text {
+	font-size: 18px;
+	font-weight: bold;
+	color: #111318;
 }
 
 .temp-row {
 	width: 260px;
 	height: 80px;
-	margin-top: 18px;
+	margin-top: 10px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
 }
 
 .temp-big-btn {
-	width: 64px;
-	height: 64px;
-	border-radius: 32px;
-	background-color: #262626;
-	border-width: 2px;
-	border-color: #a8a8a8;
+	width: 56px;
+	height: 56px;
+	border-radius: 28px;
+	background-color: #EFF4FF;
+	border-width: 0;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
 }
 
 .temp-big-text {
-	font-size: 30px;
-	color: #ffd84d;
+	font-size: 28px;
+	font-weight: bold;
+	color: #1D4ED8;
 }
 
 .temp-big-value {
-	width: 100px;
-	font-size: 34px;
+	width: 120px;
+	font-size: 38px;
 	font-weight: bold;
-	color: #ffffff;
+	color: #111318;
 	text-align: center;
 }
 
+.tone-accent {
+	color: #1D4ED8;
+}
+
+/* ================= 遮罩 / 滚轮 / 确认弹窗 ================= */
 .mask {
 	position: absolute;
 	left: 0;
 	top: 0;
 	right: 0;
 	bottom: 0;
-	background-color: rgba(0, 0, 0, 0.7);
+	background-color: rgba(17, 19, 24, 0.45);
 	justify-content: center;
 	align-items: center;
 }
 
 .picker-sheet {
 	width: 300px;
-	padding: 16px;
+	padding: 14px;
 	border-radius: 24px;
-	background-color: #1c1c1c;
-	border-width: 2px;
-	border-color: #a8a8a8;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
 	flex-direction: column;
 	align-items: center;
 }
@@ -1688,7 +1995,7 @@ export default {
 .picker-title {
 	font-size: 16px;
 	font-weight: bold;
-	color: #ffffff;
+	color: #111318;
 }
 
 .window-picker {
@@ -1696,10 +2003,10 @@ export default {
 	height: 160px;
 	margin-top: 8px;
 	font-size: 22px;
-	color: #b8b8b8;
+	color: #667085;
 	selected-font-size: 26px;
-	selected-color: #ffd84d;
-	selected-background-color: #262626;
+	selected-color: #1D4ED8;
+	selected-background-color: #EFF4FF;
 }
 
 .picker-actions {
@@ -1713,93 +2020,93 @@ export default {
 	width: 120px;
 	height: 44px;
 	border-radius: 22px;
-	background-color: #3a3a3a;
-	border-width: 2px;
-	border-color: #a8a8a8;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
 }
 
 .picker-btn-primary {
-	background-color: #ffd84d;
-	border-color: #ffd84d;
+	background-color: #2563EB;
+	border-color: #2563EB;
 }
 
 .picker-btn-text {
-	font-size: 16px;
+	font-size: 15px;
 	font-weight: bold;
-	color: #ffffff;
+	color: #111318;
 }
 
 .picker-btn-text-primary {
-	color: #000000;
+	color: #FFFFFF;
 }
 
 .dialog {
 	width: 280px;
-	height: 170px;
+	padding: 16px;
 	border-radius: 20px;
-	background-color: #262626;
-	border-width: 2px;
-	border-color: #a8a8a8;
-	padding: 18px;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
 	flex-direction: column;
 }
 
 .dialog-title {
-	font-size: 20px;
+	font-size: 18px;
 	font-weight: bold;
-	color: #ffffff;
+	color: #111318;
 }
 
 .dialog-text {
-	font-size: 15px;
-	color: #e0e0e0;
-	margin-top: 10px;
+	font-size: 13px;
+	line-height: 18px;
+	color: #667085;
+	margin-top: 8px;
 }
 
 .dialog-actions {
+	width: 100%;
+	margin-top: 14px;
 	flex-direction: row;
 	justify-content: space-between;
-	margin-top: 16px;
 }
 
 .dialog-btn {
-	width: 112px;
+	width: 116px;
 	height: 40px;
 	border-radius: 20px;
-	background-color: #3a3a3a;
-	border-width: 2px;
-	border-color: #a8a8a8;
+	background-color: #FFFFFF;
+	border-width: 1px;
+	border-color: #E4E7EC;
 	justify-content: center;
 	align-items: center;
 	flex-direction: row;
 }
 
 .dialog-primary {
-	background-color: #ffd84d;
-	border-color: #ffd84d;
+	background-color: #2563EB;
+	border-color: #2563EB;
 }
 
 .dialog-btn-text {
-	font-size: 16px;
+	font-size: 15px;
 	font-weight: bold;
-	color: #ffffff;
+	color: #111318;
 }
 
 .primary-text {
-	color: #000000;
+	color: #FFFFFF;
 }
 
 /* ================= 圆形手表（336x336 设计高度） ================= */
-.page-circle {
-	justify-content: flex-start;
+.scroll-inner-circle {
+	padding-bottom: 18px;
 }
 
-.top-circle {
-	height: 82px;
-	padding: 52px 46px 0 46px;
+.hero-circle {
+	padding: 56px 44px 12px 44px;
 }
 
 .hero-name-circle {
@@ -1812,114 +2119,160 @@ export default {
 
 .hero-status-circle {
 	font-size: 9px;
-	margin-top: 1px;
+	margin-top: 2px;
 }
 
 .refresh-circle {
-	width: 46px;
-	height: 22px;
-	border-radius: 11px;
+	width: 48px;
+	height: 24px;
+	margin-left: 6px;
+	border-radius: 12px;
 }
 
 .refresh-text-circle {
 	font-size: 11px;
 }
 
-.conn-circle {
-	width: 54px;
+.car-circle {
+	width: 248px;
+	height: 92px;
+	margin-top: 2px;
+}
+
+.content-circle {
+	padding: 0 26px 0 26px;
+}
+
+.battery-card-circle {
+	padding: 10px;
+	border-radius: 16px;
+}
+
+.card-title-circle {
+	font-size: 11px;
+}
+
+.pill-text-circle {
 	font-size: 9px;
 }
 
-.battery-ring-circle {
-	flex-grow: 0;
-	flex-shrink: 0;
-	height: 80px;
-	margin-top: 0;
-}
-
-.ring-wrap-circle {
-	width: 76px;
-	height: 76px;
-}
-
-.ring-dot-circle {
-	width: 4px;
-	height: 4px;
-	border-radius: 2px;
-}
-
-.ring-center-circle {
-	width: 76px;
-	height: 76px;
-}
-
-.ring-label-circle {
-	font-size: 9px;
-	letter-spacing: 0;
-}
-
-.ring-range-circle {
-	font-size: 18px;
-	margin-top: 0;
-}
-
-.ring-percent-circle {
+.card-link-circle {
 	font-size: 10px;
+}
+
+.battery-main-circle {
+	margin-top: 6px;
+}
+
+.battery-value-circle {
+	font-size: 32px;
+	line-height: 34px;
+}
+
+.battery-unit-circle {
+	font-size: 12px;
+	margin-bottom: 2px;
+}
+
+.battery-range-label-circle {
+	font-size: 9px;
+}
+
+.battery-range-value-circle {
+	font-size: 15px;
+}
+
+.bar-track-circle {
+	height: 6px;
+	margin-top: 6px;
+	border-radius: 3px;
+}
+
+.bar-fill-circle {
+	height: 6px;
+	border-radius: 3px;
+}
+
+.metrics-row-circle {
+	margin-top: 8px;
+}
+
+.metric-label-circle {
+	font-size: 9px;
+}
+
+.metric-value-circle {
+	font-size: 10px;
+}
+
+.action-grid-circle {
+	margin-top: 0;
+}
+
+.action-row-circle {
+	margin-top: 8px;
+}
+
+.action-tile-circle {
+	width: 137px;
+	height: 68px;
+	padding: 0 8px;
+	border-radius: 14px;
+}
+
+.action-icon-circle {
+	width: 30px;
+	height: 30px;
+	border-radius: 15px;
+}
+
+.action-icon-text-circle {
+	font-size: 12px;
+}
+
+.action-label-circle {
+	font-size: 12px;
+}
+
+.action-state-circle {
+	font-size: 9px;
 	margin-top: 1px;
 }
 
-.grid-row-circle {
-	flex-grow: 0;
-	flex-shrink: 0;
-	height: 44px;
-	margin-top: 4px;
-	padding: 0 53px;
+.footer-circle {
+	margin-top: 10px;
 }
 
-.card-btn-circle {
-	width: 112px;
-	height: 44px;
-	border-radius: 12px;
-}
-
-.card-label-circle {
+.footer-conn-circle {
 	font-size: 10px;
 }
 
-.card-value-circle {
-	font-size: 15px;
-	margin-top: 0;
-}
-
-.card-value-small-circle {
-	font-size: 13px;
-}
-
-.bottom-circle {
-	height: 20px;
-	padding: 0 56px;
-}
-
-.bottom-msg-circle {
-	width: 130px;
-	font-size: 10px;
-}
-
-.version-circle {
-	width: 26px;
+.footer-version-circle {
 	font-size: 9px;
 }
 
+.toast-circle {
+	left: 58px;
+	bottom: 12px;
+	width: 220px;
+	min-height: 30px;
+	padding: 5px 10px;
+	border-radius: 15px;
+}
+
+.toast-text-circle {
+	font-size: 11px;
+}
+
 .panel-top-circle {
-	height: 78px;
-	padding: 50px 46px 0 46px;
+	height: 84px;
+	padding: 56px 44px 0 44px;
 }
 
 .panel-back-circle {
 	width: 50px;
 	height: 26px;
 	border-radius: 13px;
-	border-width: 1px;
 }
 
 .panel-back-text-circle {
@@ -1946,38 +2299,25 @@ export default {
 	font-size: 11px;
 }
 
-.panel-msg-wrap-circle {
-	height: 16px;
-	padding: 0 46px;
-}
-
-.panel-msg-circle {
-	font-size: 10px;
-	line-height: 12px;
-}
-
-.panel-body-circle {
-	flex-grow: 0;
-	flex-shrink: 0;
-	height: 200px;
+.panel-content-circle {
+	padding: 0 30px 24px 30px;
 }
 
 .big-value-circle {
-	height: 54px;
-	margin-top: 2px;
+	margin-top: 0;
 	font-size: 44px;
+	line-height: 46px;
 }
 
 .big-label-circle {
-	height: 18px;
-	font-size: 14px;
+	margin-top: 0;
+	font-size: 13px;
 }
 
 .info-card-circle {
-	width: 210px;
-	height: 104px;
-	margin-top: 4px;
-	padding: 2px 12px;
+	width: 220px;
+	margin-top: 6px;
+	padding: 4px 12px;
 	border-radius: 12px;
 }
 
@@ -1986,33 +2326,21 @@ export default {
 }
 
 .info-k-circle {
-	font-size: 12px;
+	font-size: 11px;
 }
 
 .info-v-circle {
-	font-size: 13px;
-}
-
-.panel-btn-circle {
-	width: 200px;
-	height: 38px;
-	margin-top: 6px;
-	border-radius: 19px;
-}
-
-.panel-btn-text-circle {
-	font-size: 14px;
+	font-size: 12px;
 }
 
 .panel-state-circle {
-	height: 30px;
-	margin-top: 2px;
-	font-size: 22px;
+	margin-top: 0;
+	font-size: 24px;
 }
 
 .panel-hint-circle {
-	width: 210px;
-	margin-top: 2px;
+	width: 220px;
+	margin-top: 4px;
 	font-size: 10px;
 	line-height: 14px;
 }
@@ -2020,8 +2348,8 @@ export default {
 .big-btn-circle {
 	width: 200px;
 	height: 40px;
-	margin-top: 4px;
-	border-radius: 16px;
+	margin-top: 8px;
+	border-radius: 14px;
 }
 
 .big-btn-text-circle {
@@ -2030,7 +2358,18 @@ export default {
 
 .find-btn-circle {
 	height: 48px;
-	margin-top: 6px;
+	margin-top: 10px;
+}
+
+.option-btn-circle {
+	width: 200px;
+	height: 34px;
+	margin-top: 5px;
+	border-radius: 12px;
+}
+
+.option-btn-text-circle {
+	font-size: 14px;
 }
 
 .temp-row-circle {
@@ -2043,7 +2382,6 @@ export default {
 	width: 36px;
 	height: 36px;
 	border-radius: 18px;
-	border-width: 1px;
 }
 
 .temp-big-text-circle {
@@ -2052,14 +2390,13 @@ export default {
 
 .temp-big-value-circle {
 	width: 80px;
-	font-size: 22px;
+	font-size: 24px;
 }
 
 .picker-sheet-circle {
 	width: 220px;
 	padding: 8px;
 	border-radius: 16px;
-	border-width: 1px;
 }
 
 .picker-title-circle {
@@ -2083,7 +2420,6 @@ export default {
 	width: 84px;
 	height: 30px;
 	border-radius: 15px;
-	border-width: 1px;
 }
 
 .picker-btn-text-circle {
@@ -2092,10 +2428,8 @@ export default {
 
 .dialog-circle {
 	width: 220px;
-	height: 132px;
 	padding: 12px;
 	border-radius: 14px;
-	border-width: 1px;
 }
 
 .dialog-title-circle {
@@ -2104,6 +2438,7 @@ export default {
 
 .dialog-text-circle {
 	font-size: 11px;
+	line-height: 14px;
 	margin-top: 4px;
 }
 
@@ -2115,17 +2450,19 @@ export default {
 	width: 84px;
 	height: 28px;
 	border-radius: 14px;
-	border-width: 1px;
 }
 
 .dialog-btn-text-circle {
 	font-size: 12px;
 }
 
-/* ================= 小尺寸矩形手表（如 REDMI Watch 5） ================= */
-.top-compact {
-	height: 84px;
-	padding: 30px 24px 0 24px;
+/* ================= 小尺寸矩形手表 ================= */
+.scroll-inner-compact {
+	padding-bottom: 18px;
+}
+
+.hero-compact {
+	padding: 28px 14px 12px 14px;
 }
 
 .hero-name-compact {
@@ -2133,203 +2470,178 @@ export default {
 }
 
 .hero-parking-compact {
-	font-size: 14px;
+	font-size: 12px;
 }
 
 .hero-status-compact {
-	font-size: 11px;
+	font-size: 10px;
 }
 
 .refresh-compact {
-	width: 56px;
-	height: 28px;
-	border-radius: 14px;
+	width: 52px;
+	height: 26px;
+	border-radius: 13px;
 }
 
 .refresh-text-compact {
+	font-size: 12px;
+}
+
+.car-compact {
+	width: 296px;
+	height: 109px;
+	margin-top: 2px;
+}
+
+.content-compact {
+	padding: 0 14px 0 14px;
+}
+
+.battery-card-compact {
+	padding: 12px;
+}
+
+.battery-value-compact {
+	font-size: 36px;
+	line-height: 38px;
+}
+
+.battery-unit-compact {
 	font-size: 13px;
+	margin-bottom: 3px;
 }
 
-.conn-compact {
-	width: 58px;
-	font-size: 11px;
-}
-
-.battery-ring-compact {
-	height: 104px;
-	margin-top: 4px;
-}
-
-.ring-wrap-compact {
-	width: 104px;
-	height: 104px;
-}
-
-.ring-dot-compact {
-	width: 5px;
-	height: 5px;
-	border-radius: 2.5px;
-}
-
-.ring-center-compact {
-	width: 104px;
-	height: 104px;
-}
-
-.ring-label-compact {
-	font-size: 10px;
-}
-
-.ring-range-compact {
-	font-size: 22px;
-}
-
-.ring-percent-compact {
-	font-size: 12px;
-}
-
-.grid-row-compact {
-	height: 70px;
-	margin-top: 6px;
-	padding: 0 16px;
-}
-
-.card-btn-compact {
-	height: 70px;
-	border-radius: 16px;
-}
-
-.card-label-compact {
-	font-size: 12px;
-}
-
-.card-value-compact {
-	font-size: 19px;
-}
-
-.card-value-small-compact {
+.battery-range-value-compact {
 	font-size: 16px;
 }
 
-.bottom-compact {
-	height: 26px;
-	padding: 0 20px;
+.metric-label-compact {
+	font-size: 10px;
 }
 
-.bottom-msg-compact {
-	width: 160px;
+.metric-value-compact {
+	font-size: 11px;
+}
+
+.action-row-compact {
+	margin-top: 8px;
+}
+
+.action-tile-compact {
+	width: 149px;
+	height: 72px;
+	padding: 0 9px;
+}
+
+.action-icon-compact {
+	width: 34px;
+	height: 34px;
+	border-radius: 17px;
+}
+
+.action-icon-text-compact {
+	font-size: 13px;
+}
+
+.action-label-compact {
 	font-size: 12px;
 }
 
-.version-compact {
+.action-state-compact {
 	font-size: 10px;
+}
+
+.footer-compact {
+	margin-top: 12px;
+}
+
+.toast-compact {
+	left: 44px;
+	bottom: 16px;
+	width: 248px;
 }
 
 .panel-top-compact {
 	height: 84px;
-	padding: 30px 20px 0 20px;
+	padding: 28px 16px 0 16px;
 }
 
 .panel-back-compact {
-	width: 68px;
-	height: 30px;
-	border-radius: 15px;
+	width: 60px;
+	height: 28px;
+	border-radius: 14px;
 }
 
 .panel-back-text-compact {
-	font-size: 13px;
+	font-size: 12px;
 }
 
 .panel-title-compact {
 	width: 150px;
-	font-size: 18px;
-}
-
-.panel-spacer-compact {
-	width: 68px;
-	height: 30px;
-}
-
-.panel-refresh-compact {
-	width: 68px;
-	height: 30px;
-	border-radius: 15px;
-}
-
-.panel-refresh-text-compact {
-	font-size: 13px;
-}
-
-.panel-msg-wrap-compact {
-	height: 24px;
-	padding: 0 20px;
-}
-
-.panel-msg-compact {
-	font-size: 11px;
-	line-height: 14px;
-}
-
-.big-value-compact {
-	height: 70px;
-	margin-top: 4px;
-	font-size: 56px;
-}
-
-.big-label-compact {
-	height: 24px;
 	font-size: 17px;
 }
 
-.info-card-compact {
-	width: 260px;
-	height: 152px;
-	margin-top: 8px;
-	padding: 6px 14px;
+.panel-spacer-compact {
+	width: 60px;
+	height: 28px;
+}
+
+.panel-refresh-compact {
+	width: 60px;
+	height: 28px;
 	border-radius: 14px;
 }
 
-.info-row-compact {
-	height: 34px;
+.panel-refresh-text-compact {
+	font-size: 12px;
 }
 
-.info-k-compact {
-	font-size: 14px;
+.panel-content-compact {
+	padding: 0 16px 10px 16px;
 }
 
-.info-v-compact {
+.big-value-compact {
+	font-size: 56px;
+	line-height: 60px;
+}
+
+.big-label-compact {
 	font-size: 15px;
 }
 
-.panel-btn-compact {
-	width: 220px;
-	height: 44px;
-	margin-top: 8px;
-	border-radius: 22px;
+.info-card-compact {
+	width: 270px;
+	margin-top: 10px;
+	padding: 6px 14px;
 }
 
-.panel-btn-text-compact {
-	font-size: 16px;
+.info-row-compact {
+	height: 30px;
+}
+
+.info-k-compact {
+	font-size: 12px;
+}
+
+.info-v-compact {
+	font-size: 13px;
 }
 
 .panel-state-compact {
-	height: 40px;
-	margin-top: 4px;
-	font-size: 28px;
+	font-size: 30px;
 }
 
 .panel-hint-compact {
-	width: 250px;
-	margin-top: 4px;
+	width: 260px;
 	font-size: 12px;
 	line-height: 16px;
 }
 
 .big-btn-compact {
-	width: 220px;
-	height: 52px;
-	margin-top: 6px;
-	border-radius: 18px;
+	width: 240px;
+	height: 50px;
+	margin-top: 8px;
+	border-radius: 16px;
 }
 
 .big-btn-text-compact {
@@ -2337,14 +2649,25 @@ export default {
 }
 
 .find-btn-compact {
-	height: 60px;
-	margin-top: 10px;
+	height: 58px;
+	margin-top: 12px;
+}
+
+.option-btn-compact {
+	width: 240px;
+	height: 42px;
+	margin-top: 6px;
+	border-radius: 14px;
+}
+
+.option-btn-text-compact {
+	font-size: 15px;
 }
 
 .temp-row-compact {
-	width: 220px;
+	width: 240px;
 	height: 58px;
-	margin-top: 8px;
+	margin-top: 6px;
 }
 
 .temp-big-btn-compact {
@@ -2358,14 +2681,80 @@ export default {
 }
 
 .temp-big-value-compact {
-	width: 90px;
-	font-size: 24px;
+	width: 100px;
+	font-size: 30px;
 }
 
-/* ================= 胶囊形手环（小米手环 9 / 10 等长屏） ================= */
-.top-pill {
-	height: 140px;
-	padding: 80px 30px 0 30px;
+.picker-sheet-compact {
+	width: 280px;
+	padding: 12px;
+	border-radius: 20px;
+}
+
+.picker-title-compact {
+	font-size: 14px;
+}
+
+.window-picker-compact {
+	width: 240px;
+	height: 130px;
+	margin-top: 6px;
+	font-size: 18px;
+	selected-font-size: 22px;
+}
+
+.picker-actions-compact {
+	width: 240px;
+	margin-top: 10px;
+}
+
+.picker-btn-compact {
+	width: 108px;
+	height: 38px;
+	border-radius: 19px;
+}
+
+.picker-btn-text-compact {
+	font-size: 14px;
+}
+
+.dialog-compact {
+	width: 250px;
+	padding: 14px;
+	border-radius: 18px;
+}
+
+.dialog-title-compact {
+	font-size: 16px;
+}
+
+.dialog-text-compact {
+	font-size: 12px;
+	line-height: 16px;
+	margin-top: 6px;
+}
+
+.dialog-actions-compact {
+	margin-top: 12px;
+}
+
+.dialog-btn-compact {
+	width: 104px;
+	height: 36px;
+	border-radius: 18px;
+}
+
+.dialog-btn-text-compact {
+	font-size: 14px;
+}
+
+/* ================= 胶囊形手环（长屏） ================= */
+.scroll-inner-pill {
+	padding-bottom: 48px;
+}
+
+.hero-pill {
+	padding: 76px 30px 16px 30px;
 }
 
 .hero-name-pill {
@@ -2373,99 +2762,151 @@ export default {
 }
 
 .hero-parking-pill {
-	font-size: 17px;
+	font-size: 16px;
 }
 
 .hero-status-pill {
-	font-size: 14px;
+	font-size: 13px;
+	margin-top: 4px;
 }
 
 .refresh-pill {
-	width: 72px;
-	height: 36px;
-	border-radius: 18px;
+	width: 64px;
+	height: 32px;
+	border-radius: 16px;
 }
 
 .refresh-text-pill {
-	font-size: 16px;
-}
-
-.conn-pill {
-	width: 70px;
 	font-size: 14px;
 }
 
-.battery-ring-pill {
-	height: 180px;
-	margin-top: 8px;
+.car-pill {
+	width: 276px;
+	height: 102px;
+	margin-top: 4px;
 }
 
-.ring-wrap-pill {
-	width: 180px;
-	height: 180px;
+.content-pill {
+	padding: 0 18px 0 18px;
 }
 
-.ring-dot-pill {
-	width: 7px;
-	height: 7px;
-	border-radius: 3.5px;
+.battery-card-pill {
+	padding: 16px;
 }
 
-.ring-center-pill {
-	width: 180px;
-	height: 180px;
+.card-title-pill {
+	font-size: 14px;
 }
 
-.ring-label-pill {
+.pill-text-pill {
+	font-size: 12px;
+}
+
+.card-link-pill {
 	font-size: 13px;
 }
 
-.ring-range-pill {
-	font-size: 32px;
+.battery-main-pill {
+	margin-top: 10px;
 }
 
-.ring-percent-pill {
+.battery-value-pill {
+	font-size: 44px;
+	line-height: 46px;
+}
+
+.battery-unit-pill {
+	font-size: 16px;
+	margin-bottom: 4px;
+}
+
+.battery-range-label-pill {
+	font-size: 12px;
+}
+
+.battery-range-value-pill {
+	font-size: 20px;
+}
+
+.bar-track-pill {
+	height: 10px;
+	margin-top: 10px;
+	border-radius: 5px;
+}
+
+.bar-fill-pill {
+	height: 10px;
+	border-radius: 5px;
+}
+
+.metrics-row-pill {
+	margin-top: 12px;
+}
+
+.metric-label-pill {
+	font-size: 12px;
+}
+
+.metric-value-pill {
+	font-size: 14px;
+}
+
+.action-grid-pill {
+	margin-top: 4px;
+}
+
+.action-row-pill {
+	margin-top: 12px;
+}
+
+.action-tile-pill {
+	width: 145px;
+	height: 84px;
+	padding: 0 10px;
+	border-radius: 18px;
+}
+
+.action-icon-pill {
+	width: 40px;
+	height: 40px;
+	border-radius: 20px;
+}
+
+.action-icon-text-pill {
+	font-size: 16px;
+}
+
+.action-label-pill {
 	font-size: 15px;
 }
 
-.grid-row-pill {
-	height: 120px;
-	margin-top: 10px;
-	padding: 0 16px;
-}
-
-.card-btn-pill {
-	width: 148px;
-	height: 120px;
-	border-radius: 24px;
-}
-
-.card-label-pill {
-	font-size: 16px;
-}
-
-.card-value-pill {
-	font-size: 26px;
-}
-
-.card-value-small-pill {
-	font-size: 21px;
-}
-
-.bottom-pill {
-	height: 114px;
-	padding: 0 30px 80px 30px;
-	align-items: center;
-}
-
-.bottom-msg-pill {
-	width: 140px;
-	font-size: 16px;
-}
-
-.version-pill {
-	width: 40px;
+.action-state-pill {
 	font-size: 12px;
+}
+
+.footer-pill {
+	margin-top: 18px;
+}
+
+.footer-conn-pill {
+	font-size: 13px;
+}
+
+.footer-version-pill {
+	font-size: 12px;
+}
+
+.toast-pill {
+	left: 40px;
+	bottom: 24px;
+	width: 256px;
+	min-height: 38px;
+	padding: 8px 14px;
+	border-radius: 19px;
+}
+
+.toast-text-pill {
+	font-size: 14px;
 }
 
 .panel-top-pill {
@@ -2503,61 +2944,172 @@ export default {
 	font-size: 15px;
 }
 
-.panel-msg-wrap-pill {
-	height: 28px;
-	padding: 0 30px;
-}
-
-.panel-msg-pill {
-	font-size: 14px;
-	line-height: 18px;
+.panel-content-pill {
+	padding: 0 18px 16px 18px;
 }
 
 .big-value-pill {
-	height: 100px;
-	margin-top: 8px;
-	font-size: 82px;
+	font-size: 80px;
+	line-height: 84px;
 }
 
 .big-label-pill {
-	height: 30px;
-	font-size: 23px;
-}
-
-.info-k-pill {
-	font-size: 18px;
-}
-
-.info-v-pill {
-	font-size: 20px;
-}
-
-.panel-btn-text-pill {
 	font-size: 22px;
 }
 
+.info-card-pill {
+	width: 300px;
+	margin-top: 16px;
+	padding: 10px 16px;
+}
+
+.info-row-pill {
+	height: 40px;
+}
+
+.info-k-pill {
+	font-size: 16px;
+}
+
+.info-v-pill {
+	font-size: 18px;
+}
+
 .panel-state-pill {
-	height: 60px;
-	margin-top: 20px;
 	font-size: 40px;
 }
 
 .panel-hint-pill {
 	width: 280px;
-	margin-top: 6px;
-	font-size: 16px;
-	line-height: 24px;
+	font-size: 15px;
+	line-height: 22px;
+}
+
+.big-btn-pill {
+	width: 280px;
+	height: 72px;
+	margin-top: 14px;
+	border-radius: 20px;
 }
 
 .big-btn-text-pill {
-	font-size: 26px;
+	font-size: 24px;
+}
+
+.find-btn-pill {
+	height: 84px;
+	margin-top: 20px;
+}
+
+.option-btn-pill {
+	width: 280px;
+	height: 60px;
+	margin-top: 10px;
+	border-radius: 18px;
+}
+
+.option-btn-text-pill {
+	font-size: 20px;
+}
+
+.temp-row-pill {
+	width: 280px;
+	height: 88px;
+	margin-top: 10px;
+}
+
+.temp-big-btn-pill {
+	width: 64px;
+	height: 64px;
+	border-radius: 32px;
 }
 
 .temp-big-text-pill {
-	font-size: 34px;
+	font-size: 32px;
 }
 
 .temp-big-value-pill {
-	font-size: 38px;
+	width: 130px;
+	font-size: 44px;
+}
+
+.picker-sheet-pill {
+	width: 300px;
+	padding: 14px;
+	border-radius: 24px;
+}
+
+.picker-title-pill {
+	font-size: 18px;
+}
+
+.window-picker-pill {
+	width: 270px;
+	height: 160px;
+	margin-top: 8px;
+	font-size: 22px;
+	selected-font-size: 26px;
+}
+
+.picker-actions-pill {
+	width: 270px;
+	margin-top: 12px;
+}
+
+.picker-btn-pill {
+	width: 128px;
+	height: 44px;
+	border-radius: 22px;
+}
+
+.picker-btn-text-pill {
+	font-size: 16px;
+}
+
+.dialog-pill {
+	width: 300px;
+	padding: 18px;
+	border-radius: 22px;
+}
+
+.dialog-title-pill {
+	font-size: 20px;
+}
+
+.dialog-text-pill {
+	font-size: 15px;
+	line-height: 20px;
+	margin-top: 10px;
+}
+
+.dialog-actions-pill {
+	margin-top: 16px;
+}
+
+.dialog-btn-pill {
+	width: 124px;
+	height: 44px;
+	border-radius: 22px;
+}
+
+.dialog-btn-text-pill {
+	font-size: 16px;
+}
+
+/* 语义文字色放在最后，覆盖 big-value / battery-value 等基础色。 */
+.text-success {
+	color: #0B8A55;
+}
+
+.text-warning {
+	color: #B54708;
+}
+
+.text-danger {
+	color: #B42318;
+}
+
+.text-muted {
+	color: #667085;
 }
 </style>
