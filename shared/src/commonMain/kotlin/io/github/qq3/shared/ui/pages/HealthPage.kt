@@ -13,8 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.github.qq3.shared.VehicleSnapshot
-import io.github.qq3.shared.ui.components.GlassIconButton
-import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.KeyValueRow
 import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.QQ3PullRefresh
@@ -65,15 +63,6 @@ fun HealthPage(
                 subtitle = "胎压告警与电池读数",
                 onBack = onBack,
                 showBack = false,
-                trailing = {
-                    GlassIconButton(
-                        icon = IconKind.Refresh,
-                        contentDescription = "刷新车辆健康",
-                        onClick = onRefresh,
-                        enabled = !refreshing,
-                        tint = QQ3Colors.Accent,
-                    )
-                },
             )
 
             // ---- 胎压 ----

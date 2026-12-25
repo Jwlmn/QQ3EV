@@ -40,7 +40,6 @@ import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.WindowMode
 import io.github.qq3.shared.ui.components.ChargingSummaryCard
 import io.github.qq3.shared.ui.components.DEFAULT_CAR_IMAGE_ASPECT
-import io.github.qq3.shared.ui.components.GlassIconButton
 import io.github.qq3.shared.ui.components.HeroGradient
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.QQ3Icon
@@ -125,8 +124,6 @@ fun HomePage(
                     HomeTopBar(
                         vehicle = vehicle,
                         snapshot = snapshot,
-                        refreshing = refreshing,
-                        onRefresh = onRefresh,
                     )
                     Box(
                         Modifier
@@ -289,17 +286,16 @@ fun HomePage(
 }
 
 /**
- * 顶栏：车名 + 在线胶囊 + 最近更新时间；右侧刷新按钮。
+ * 顶栏：车名 + 在线胶囊 + 最近更新时间。
  *
  * 与旧版相比：车锁状态移到 Hero 右上角，驻车状态放进副标题，
  * 让标题行更接近参考图的「车名 + 状态」结构。
+ * 刷新统一走整页下拉，不再在顶栏放刷新按钮。
  */
 @Composable
 private fun HomeTopBar(
     vehicle: Vehicle,
     snapshot: VehicleSnapshot,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -347,14 +343,6 @@ private fun HomeTopBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(QQ3Spacing.sm))
-        GlassIconButton(
-            icon = IconKind.Refresh,
-            contentDescription = "刷新车况",
-            onClick = onRefresh,
-            enabled = !refreshing,
-            tint = QQ3Colors.Accent,
-        )
     }
 }
 

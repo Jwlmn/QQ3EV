@@ -17,8 +17,6 @@ import io.github.qq3.shared.ChargeSchedule
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.BatteryCard
 import io.github.qq3.shared.ui.components.ChargeScheduleCard
-import io.github.qq3.shared.ui.components.GlassIconButton
-import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.QQ3PullRefresh
 import io.github.qq3.shared.ui.components.SurfaceCard
@@ -64,15 +62,6 @@ fun ChargingPage(
                 subtitle = "电量、续航与预约充电",
                 onBack = onBack,
                 showBack = false,
-                trailing = {
-                    GlassIconButton(
-                        icon = IconKind.Refresh,
-                        contentDescription = "刷新充电状态",
-                        onClick = onRefresh,
-                        enabled = !refreshing,
-                        tint = QQ3Colors.Accent,
-                    )
-                },
             )
 
             BatteryCard(snapshot = snapshot)

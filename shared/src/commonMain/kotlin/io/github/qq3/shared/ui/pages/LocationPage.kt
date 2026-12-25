@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,11 +26,11 @@ import io.github.qq3.shared.GeoCoord
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.platform.VehicleLocationMap
 import io.github.qq3.shared.platform.rememberPhoneLocation
-import io.github.qq3.shared.ui.components.GlassIconButton
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.PrimaryActionButton
 import io.github.qq3.shared.ui.components.QQ3Icon
+import io.github.qq3.shared.ui.components.QQ3PullRefresh
 import io.github.qq3.shared.ui.components.StatusPill
 import io.github.qq3.shared.ui.components.SurfaceCard
 import io.github.qq3.shared.ui.components.hairlineBorder
@@ -40,8 +42,10 @@ import io.github.qq3.shared.ui.theme.QQ3Type
 /**
  * 当前位置二级页：真实地图 + 地址/坐标 + 导航/寻车/刷新。
  *
- * 页面不做整页滚动，地图用 weight(1f) 吃掉剩余高度：地图直接挂在
- * 非滚动 Column 下，WebView 的拖动/双指缩放不会被父级滚动吞掉。
+ * 地图用 weight(1f) 吃掉剩余高度，且**不放进任何可滚动容器**：
+ * WebView 的拖动/双指缩放不会被父级滚动吞掉。
+ * 顶部栏与下方信息区各自放在独立的纵向滚动容器里，只用于把下拉手势
+ * 冒泡给 PullToRefreshBox——在这两处下拉即可刷新，地图区域保持原生手势。
  *
  * 爱车首页只放紧凑卡（不加载真实地图），点击后进入本页。
  */
@@ -97,27 +101,33 @@ fun LocationPage(
         else -> "车辆暂未定位"
     }
 
-    Column(
-        Modifier
+    QQ3PullRefresh(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier
             .fillMaxSize()
-            .background(QQ3Colors.Canvas)
-            .padding(horizontal = QQ3Spacing.md),
+            .background(QQ3Colors.Canvas),
     ) {
-        PageTopBar(
-            title = "当前位置",
-            subtitle = "车辆定位与地图",
-            onBack = onBack,
-            showBack = false,
-            trailing = {
-                GlassIconButton(
-                    icon = IconKind.Refresh,
-                    contentDescription = "刷新定位",
-                    onClick = onRefresh,
-                    enabled = !refreshing,
-                    tint = QQ3Colors.Accent,
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = QQ3Spacing.md),
+        ) {
+            // 顶部栏放在独立的纵向滚动容器里，只为让下拉手势能冒泡到
+            // PullToRefreshBox；它本身内容很短，不会产生实际滚动。
+            // 地图不在任何可滚动容器内，避免父级滚动抢走 WebView 手势。
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                PageTopBar(
+                    title = "当前位置",
+                    subtitle = "车辆定位与地图",
+                    onBack = onBack,
+                    showBack = false,
                 )
-            },
-        )
+            }
 
         // ---- 真实地图：非滚动 Column + weight(1f)，保证 WebView 手势 ----
         Box(
@@ -186,6 +196,13 @@ fun LocationPage(
             }
         }
 
+        // 下方信息区同样放在独立滚动容器里：内容放不下时可滚动，
+        // 在顶部继续下拉则触发整页刷新。
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
         Spacer(Modifier.height(QQ3Spacing.md))
 
         // ---- 位置信息 ----
@@ -263,5 +280,7 @@ fun LocationPage(
             color = QQ3Colors.InkSecondary,
         )
         Spacer(Modifier.height(QQ3Spacing.md))
+        }
+        }
     }
 }

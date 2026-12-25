@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -20,9 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.VehicleSnapshot
-import io.github.qq3.shared.ui.components.GlassIconButton
 import io.github.qq3.shared.ui.components.HeroGradient
-import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.PrimaryActionButton
 import io.github.qq3.shared.ui.components.QQ3PullRefresh
 import io.github.qq3.shared.ui.components.StatusPill
@@ -116,14 +113,6 @@ fun ClimatePage(
                             )
                         }
                         StatusPill(text = statusText, color = statusColor)
-                        Spacer(Modifier.width(QQ3Spacing.sm))
-                        GlassIconButton(
-                            icon = IconKind.Refresh,
-                            contentDescription = "刷新车况",
-                            onClick = onRefresh,
-                            enabled = !refreshing,
-                            tint = QQ3Colors.Accent,
-                        )
                     }
 
                     // ---- 大号目标温度 ----
