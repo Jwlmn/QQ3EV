@@ -162,8 +162,10 @@
 			</div>
 		</div>
 
-		<div class="{{cls.toast}}" if="{{msg}}">
-			<text class="{{cls.toastText}}">{{msg}}</text>
+		<div class="{{cls.toastLayer}}" if="{{msg}}">
+			<div class="{{cls.toast}}">
+				<text class="{{cls.toastText}}">{{msg}}</text>
+			</div>
 		</div>
 	</div>
 </template>
@@ -264,6 +266,7 @@ function layoutClasses(mode) {
 		footerDot: 'footer-dot',
 		footerConn: suffix('footer-conn'),
 		footerVersion: suffix('footer-version'),
+		toastLayer: suffix('toast-layer'),
 		toast: suffix('toast'),
 		toastText: suffix('toast-text'),
 		bigBtn: suffix('big-btn'),
@@ -1709,11 +1712,18 @@ export default {
 }
 
 /* ================= 轻提示 ================= */
-.toast {
+.toast-layer {
 	position: absolute;
-	left: 40px;
-	top: 14px;
-	width: 256px;
+	left: 0;
+	top: 82px;
+	width: 100%;
+	flex-direction: row;
+	justify-content: center;
+	align-items: flex-start;
+}
+
+.toast {
+	max-width: 280px;
 	min-height: 34px;
 	padding: 7px 12px;
 	border-radius: 17px;
@@ -1725,7 +1735,6 @@ export default {
 }
 
 .toast-text {
-	width: 100%;
 	font-size: 12px;
 	color: #111318;
 	text-align: center;
@@ -2052,10 +2061,12 @@ export default {
 	font-size: 9px;
 }
 
+.toast-layer-circle {
+	top: 92px;
+}
+
 .toast-circle {
-	left: 58px;
-	top: 42px;
-	width: 220px;
+	max-width: 220px;
 	min-height: 30px;
 	padding: 5px 10px;
 	border-radius: 15px;
@@ -2273,10 +2284,12 @@ export default {
 	margin-top: 12px;
 }
 
+.toast-layer-compact {
+	top: 68px;
+}
+
 .toast-compact {
-	left: 44px;
-	top: 10px;
-	width: 248px;
+	max-width: 260px;
 }
 
 .picker-sheet-compact {
@@ -2528,10 +2541,12 @@ export default {
 	font-size: 12px;
 }
 
+.toast-layer-pill {
+	top: 126px;
+}
+
 .toast-pill {
-	left: 40px;
-	top: 28px;
-	width: 256px;
+	max-width: 280px;
 	min-height: 38px;
 	padding: 8px 14px;
 	border-radius: 19px;
