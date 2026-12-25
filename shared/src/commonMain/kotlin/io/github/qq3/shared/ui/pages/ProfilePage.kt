@@ -100,6 +100,8 @@ fun ProfilePage(
     onTiandituKeyErrorClear: () -> Unit = {},
     /** 当前安装包版本号；null 表示读取失败 */
     appVersion: String? = null,
+    /** 是否为 debug 构建；用于版本号旁标注 debug / 正式版 */
+    isDebugBuild: Boolean = false,
     /** 正在检查 GitHub 更新 */
     updateChecking: Boolean = false,
     onCheckUpdate: () -> Unit = {},
@@ -406,7 +408,7 @@ fun ProfilePage(
                         color = QQ3Colors.Ink,
                     )
                     Text(
-                        "版本 ${appVersion ?: "—"}",
+                        "版本 ${appVersion ?: "—"} · ${if (isDebugBuild) "debug" else "正式版"}",
                         fontSize = QQ3Type.Meta,
                         color = QQ3Colors.InkSecondary,
                     )

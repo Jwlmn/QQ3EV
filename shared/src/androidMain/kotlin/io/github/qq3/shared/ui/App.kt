@@ -53,6 +53,7 @@ import android.content.Intent
 import android.app.Activity
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -563,6 +564,7 @@ private fun AppContent(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val appVersion = remember { appVersionName(context) }
+    val isDebugBuild = remember { appIsDebugBuild(context) }
     var updateChecking by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<UpdateDialogState?>(null) }
 
@@ -2414,6 +2416,7 @@ private fun AppContent(
                             },
                             cacheStats = cacheStats,
                             appVersion = appVersion,
+                            isDebugBuild = isDebugBuild,
                             updateChecking = updateChecking,
                             onCheckUpdate = {
                                 if (!updateChecking) {
@@ -2936,6 +2939,10 @@ private fun appVersionName(context: Context): String? = try {
 } catch (e: Exception) {
     null
 }
+
+/** 当前安装包是否 debuggable（debug 构建）；用于版本号旁标注 debug / 正式版。 */
+private fun appIsDebugBuild(context: Context): Boolean =
+    (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
 private data class UpdateDialogState(
     val title: String,

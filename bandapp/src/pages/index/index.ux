@@ -120,7 +120,7 @@
 							<div class="{{cls.footerDot}} {{connected ? 'dot-success' : 'dot-warning'}}"></div>
 							<text class="{{cls.footerConn}} {{connected ? 'conn-on' : 'conn-off'}}">{{connText}}</text>
 						</div>
-						<text class="{{cls.footerVersion}}">v{{version}}</text>
+						<text class="{{cls.footerVersion}}">v{{version}} {{buildType}}</text>
 					</div>
 				</div>
 			</div>
@@ -305,6 +305,7 @@ export default {
 		debugStep: 'boot',
 		debugText: 'state ? boot',
 		version: '0.3.1',
+		buildType: process.env.NODE_ENV === 'production' ? '正式版' : 'debug',
 		busy: false,
 		busyType: '',
 		msg: '',
