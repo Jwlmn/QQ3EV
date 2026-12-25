@@ -33,11 +33,25 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!--
+                小爱同学「训练计划 → 打开网页」等外部入口：
+                qq3://control/air_on 开空调 / qq3://control/air_off 关空调。
+                仅空调开关在解析层白名单内；车锁、车窗、后备箱、寻车不开放。
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="qq3"
+                    android:host="control" />
             </intent-filter>
         </activity>
 

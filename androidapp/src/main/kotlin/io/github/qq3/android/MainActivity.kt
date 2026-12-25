@@ -1,12 +1,16 @@
 package io.github.qq3.android
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.mutableStateOf
 import androidx.fragment.app.FragmentActivity
 import io.github.qq3.shared.AppLock
+import io.github.qq3.shared.VoiceCommand
+import io.github.qq3.shared.VoiceRequest
 import io.github.qq3.shared.WearRemoteSettings
 import io.github.qq3.shared.ui.App
 import io.github.qq3.android.wear.WearPermissionRequester
@@ -14,6 +18,8 @@ import io.github.qq3.android.wear.WearPermissionRequester
 // androidx.biometric 的 BiometricPrompt 要求宿主是 FragmentActivity
 class MainActivity : FragmentActivity() {
     private lateinit var appLock: AppLock
+    /** 语音入口待执行请求；由 AppContent 消费后置空。 */
+    private val pendingVoiceRequest = mutableStateOf<VoiceRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 边到边：让内容（含底部玻璃导航栏）铺到屏幕最底部。
@@ -30,6 +36,9 @@ class MainActivity : FragmentActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // 只有首次创建才处理启动 intent：进程被回收后重建时 savedInstanceState 非空，
+        // 若再次执行同一个 deep link 会把车控重复下发一遍。
+        if (savedInstanceState == null) handleVoiceIntent(intent)
         val repo = (application as QQ3App).repo
         appLock = AppLock(this)
         // 冷启动时若已开启应用锁，先把窗口标成安全窗口，避免最近任务预览露出内容
@@ -41,8 +50,32 @@ class MainActivity : FragmentActivity() {
                 repo,
                 AndroidNotifier(this),
                 appLock = appLock,
+                voiceRequest = pendingVoiceRequest.value,
+                onVoiceRequestConsumed = { pendingVoiceRequest.value = null },
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleVoiceIntent(intent)
+    }
+
+    /**
+     * 解析小爱同学等外部入口发来的 deep link。
+     *
+     * 解析失败（非 qq3://control/air_on|air_off）直接忽略；成功后清掉 intent 的 data，
+     * 避免 Activity 重建时同一条指令再执行一次。
+     */
+    private fun handleVoiceIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val action = VoiceCommand.parse(intent.dataString) ?: return
+        intent.data = null
+        pendingVoiceRequest.value = VoiceRequest(
+            action = action,
+            requestedAt = System.currentTimeMillis(),
+        )
     }
 
     override fun onStop() {

@@ -80,6 +80,7 @@ import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.TrackPoint
+import io.github.qq3.shared.VoiceRequest
 import io.github.qq3.shared.WindowMode
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -540,6 +541,14 @@ private fun requestNotificationPermission(context: Context) {
 private const val NOTIFICATION_PERMISSION_REQUEST = 1002
 
 /**
+ * 语音入口请求的等待时限。
+ *
+ * 应用锁未解锁 / 首次车况加载中时请求会等待；超过时限就丢弃，
+ * 避免用户几分钟后打开 App 时旧语音指令突然执行。
+ */
+private const val VOICE_REQUEST_TTL_MS = 5 * 60 * 1000L
+
+/**
  * 应用根组合。
  *
  * 二级页顶栏不显示返回按钮：用系统边缘内滑手势返回，显式按钮多余且占空间。
@@ -549,9 +558,11 @@ fun App(
     repo: QQ3Repository,
     notifier: Notifier? = null,
     appLock: AppLock? = null,
+    voiceRequest: VoiceRequest? = null,
+    onVoiceRequestConsumed: () -> Unit = {},
 ) {
     QQ3Theme {
-        AppContent(repo, notifier, appLock)
+        AppContent(repo, notifier, appLock, voiceRequest, onVoiceRequestConsumed)
     }
 }
 
@@ -560,6 +571,8 @@ private fun AppContent(
     repo: QQ3Repository,
     notifier: Notifier?,
     appLock: AppLock?,
+    voiceRequest: VoiceRequest?,
+    onVoiceRequestConsumed: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -1031,6 +1044,12 @@ private fun AppContent(
      */
     var airLastReportedTemperature by remember { mutableStateOf<Int?>(null) }
     /**
+     * 首次车况里的空调温度是否已并入 [airTemperature]。
+     *
+     * 语音「开空调」在冷启动时必须等这一步完成，否则会拿默认 24℃ 覆盖车端上次的设定值。
+     */
+    var airTemperatureSynced by remember { mutableStateOf(false) }
+    /**
      * 最近一次「用户改了温度」的请求序号，用来触发防抖下发。
      *
      * 为什么不用 airPendingTemperature 直接当触发器：下发完要清掉这个标记，
@@ -1495,6 +1514,109 @@ private fun AppContent(
         }
     }
 
+    /**
+     * 开启空调（当前温度 + 当前时长）。
+     *
+     * 空调页的「开启」按钮与「小爱同学」语音入口共用这一条路径：
+     * 参数取 App 层保存的 [airTemperature] / [airDurationMinutes]，
+     * 与用户在空调页点开关时下发的参数完全一致。
+     */
+    fun turnOnAirFromUi() {
+        val temp = airTemperature
+        val duration = airDurationMinutes
+        val v = vehicle ?: return
+        // 立刻把「要下发的温度」压到显示层：车端执行完并回报之前，
+        // 快照里的 lAreaTemp 还是旧值。
+        airPendingTemperature = temp
+        scope.launch {
+            busy = true
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    repo.turnOnAir(v.vin, temp, duration)
+                }
+                recordCommand("空调 $temp℃", outcome.recordOutcome())
+                message = when (outcome) {
+                    is CommandOutcome.Success ->
+                        "空调已开启：$temp℃ · ${AirDuration.label(duration)}"
+                    is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
+                    is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
+                    is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"
+                }
+                // 受理即标记：Pending 时结果未知，同样不该断言「已关闭」
+                if (outcome is CommandOutcome.Success || outcome is CommandOutcome.Pending) {
+                    airCommandedOn = true
+                } else {
+                    // 没被受理：撤掉刚压上去的意图值
+                    airPendingTemperature = null
+                }
+                if (outcome is CommandOutcome.Success) {
+                    reloadSnapshotQuietly()
+                }
+            } catch (e: Exception) {
+                recordCommand("空调 $temp℃", CommandRecordOutcome.Uncertain)
+                message = "开启失败：${friendlyError(e)}"
+                // 抛异常同样没被受理，撤掉意图值
+                airPendingTemperature = null
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    // ---- 小爱同学等外部语音入口 ----
+    //
+    // MainActivity 解析 deep link（qq3://control/air_on / air_off）后传入。
+    // 只开放空调开关：它们与空调页按钮同属低风险动作，页面上点击也是直接下发；
+    // 高风险动作（车锁/车窗/后备箱/寻车）不在白名单内，避免外部链接绕过确认与密码。
+    //
+    // 执行前置条件：已登录、车辆信息加载完成、应用锁已解锁、没有其他指令在跑。
+    // 应用锁未解锁或首次加载中时**保留**待执行动作，等状态就绪后执行；
+    // 未登录 / 加载失败 / 有指令在执行时消费掉并提示，避免过期指令稍后突然生效。
+    LaunchedEffect(
+        voiceRequest,
+        loggedIn,
+        loading,
+        loadError,
+        lockEnabled,
+        locked,
+        vehicle,
+        busy,
+        airTemperatureSynced,
+    ) {
+        val request = voiceRequest ?: return@LaunchedEffect
+        if (System.currentTimeMillis() - request.requestedAt > VOICE_REQUEST_TTL_MS) {
+            onVoiceRequestConsumed()
+            message = "小爱语音控制：指令已过期，请重新说"
+            return@LaunchedEffect
+        }
+        if (!loggedIn) {
+            onVoiceRequestConsumed()
+            message = "小爱语音控制：请先登录"
+            return@LaunchedEffect
+        }
+        if (loadError != null) {
+            onVoiceRequestConsumed()
+            message = "小爱语音控制：车辆信息加载失败，请先在 App 内处理"
+            return@LaunchedEffect
+        }
+        if (lockEnabled && locked) return@LaunchedEffect
+        if (loading || vehicle == null) return@LaunchedEffect
+        // 冷启动时等车端温度并入本地状态，避免语音开机拿默认温度覆盖车端设定
+        if (request.action == ControlAction.AIR_ON && !airTemperatureSynced) return@LaunchedEffect
+        if (busy) {
+            onVoiceRequestConsumed()
+            message = "有指令正在执行，请稍后再试"
+            return@LaunchedEffect
+        }
+        onVoiceRequestConsumed()
+        when (request.action) {
+            ControlAction.AIR_ON -> turnOnAirFromUi()
+            ControlAction.AIR_OFF -> runAction(ControlAction.AIR_OFF)
+            // 解析层已白名单限制；这里兜底忽略，防止以后误加高风险动作
+            else -> Unit
+        }
+    }
+
     /** 调起系统地图选择器导航到车；坐标缺失或没有地图应用时给一次提示。 */
     fun openCarNavigation() {
         val lon = snapshot?.longitude
@@ -1899,7 +2021,7 @@ private fun AppContent(
     // （车端本来就 26、用户设 26 再开机），此时 snapshot 不变、effect 不会
     // 重跑，pending 就永远清不掉，之后车机上改温度 App 也不再跟随。
     // 把 pending 放进 key 后，这种「压上即已确认」的情况会立刻被清掉。
-    LaunchedEffect(snapshot?.airTemperature, airPendingTemperature) {
+    LaunchedEffect(snapshot != null, snapshot?.airTemperature, airPendingTemperature) {
         val reported = snapshot?.airTemperature
         // 车端回报出与本地意图一致的值 → 写入已落地，撤掉本地覆盖，
         // 重新回到「显示跟车端」。这样用户在车机上再改温度时 App 会跟随。
@@ -1914,6 +2036,9 @@ private fun AppContent(
         // 否则车辆短暂失联后重新报回同一个值，会被当成「车端变了」而覆盖
         // 用户在离线期间预调的温度。
         if (reported != null) airLastReportedTemperature = reported
+        // 第一次拿到车况（即使温度字段为空/哨兵）就算完成同步，
+        // 之后语音开空调才可以使用「最后已知温度」。
+        if (snapshot != null) airTemperatureSynced = true
     }
 
 
@@ -2319,45 +2444,7 @@ private fun AppContent(
                                 if (snapshot?.airOn == true) {
                                     runAction(ControlAction.AIR_OFF)
                                 } else {
-                                    val temp = airTemperature
-                                    val duration = airDurationMinutes
-                                    val v = vehicle ?: return@ClimatePage
-                                    // 立刻把「要下发的温度」压到显示层：车端执行完并回报
-                                    // 之前，快照里的 lAreaTemp 还是旧值。
-                                    airPendingTemperature = temp
-                                    scope.launch {
-                                        busy = true
-                                        try {
-                                            val outcome = withContext(Dispatchers.IO) {
-                                                repo.turnOnAir(v.vin, temp, duration)
-                                            }
-                                            recordCommand("空调 $temp℃", outcome.recordOutcome())
-                                            message = when (outcome) {
-                                                is CommandOutcome.Success ->
-                                                    "空调已开启：$temp℃ · ${AirDuration.label(duration)}"
-                                                is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
-                                                is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
-                                                is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"
-                                            }
-                                            // 受理即标记：Pending 时结果未知，同样不该断言「已关闭」
-                                            if (outcome is CommandOutcome.Success || outcome is CommandOutcome.Pending) {
-                                                airCommandedOn = true
-                                            } else {
-                                                // 没被受理：撤掉刚压上去的意图值
-                                                airPendingTemperature = null
-                                            }
-                                            if (outcome is CommandOutcome.Success) {
-                                                reloadSnapshotQuietly()
-                                            }
-                                        } catch (e: Exception) {
-                                            recordCommand("空调 $temp℃", CommandRecordOutcome.Uncertain)
-                                            message = "开启失败：${friendlyError(e)}"
-                                            // 抛异常同样没被受理，撤掉意图值
-                                            airPendingTemperature = null
-                                        } finally {
-                                            busy = false
-                                        }
-                                    }
+                                    turnOnAirFromUi()
                                 }
                             },
                         )
