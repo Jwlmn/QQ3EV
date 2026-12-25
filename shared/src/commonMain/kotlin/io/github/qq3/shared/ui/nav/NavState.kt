@@ -20,7 +20,7 @@ enum class Tab(
     /** 概览：车图 Hero + 续航/充电 + 快捷操作 + 座舱/健康/位置/行程入口 */
     HOME("爱车", IconKind.Car),
 
-    /** 空调：开关 + 15–31℃ 温度设定（保留 App 层防抖与待确认语义） */
+    /** 空调：开关 + 15–31℃ 温度设定 + 开启时长（保留 App 层防抖与待确认语义） */
     CLIMATE("空调", IconKind.Snowflake),
 
     PROFILE("我的", IconKind.User),

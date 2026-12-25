@@ -17,8 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.qq3.shared.AirDuration
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.ui.components.AirDurationPicker
 import io.github.qq3.shared.ui.components.HeroGradient
 import io.github.qq3.shared.ui.components.PrimaryActionButton
 import io.github.qq3.shared.ui.components.QQ3PullRefresh
@@ -30,15 +32,16 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
- * 空调页：专注「开关 + 目标温度」。
+ * 空调页：专注「开关 + 目标温度 + 开启时长」。
  *
- * QQ3 车端不支持设置 AC 开关、制冷/制热模式、风量或运行时长（2026-12-10
- * 实车确认），因此这里不出现模式段选、座椅通风加热、除霜、换气等参考图
- * 里的功能——只保留实车验证过的两项。
+ * QQ3 车端不支持设置 AC 开关、制冷/制热模式或风量（2026-12-10 实车确认），
+ * 因此这里不出现模式段选、座椅通风加热、除霜、换气等参考图里的功能。
+ * 开启时长走协议的 `times` 字段：常开（不传）或 5–30 分钟。
  *
  * 所有控制语义仍由 App 层持有：
  * - 温度双向同步（车端上报 → 本地最后已知值）；
  * - 开着空调时调温 600ms 防抖后下发；
+ * - 运行中改时长同样防抖后带当前温度重新下发（会重置倒计时）；
  * - 待确认意图值压住车端旧值，失败时回滚；
  * - 关闭空调走 AIR_OFF 白名单动作。
  */
@@ -48,6 +51,7 @@ fun ClimatePage(
     airOn: Boolean?,
     temperature: Int,
     temperatureRange: IntRange,
+    durationMinutes: Int?,
     busy: Boolean,
     refreshing: Boolean,
     dataAgeMinutes: Long?,
@@ -55,6 +59,7 @@ fun ClimatePage(
     pendingTemperature: Int?,
     onRefresh: () -> Unit,
     onTemperatureChange: (Int) -> Unit,
+    onDurationChange: (Int?) -> Unit,
     onToggle: () -> Unit,
 ) {
     val on = airOn == true
@@ -151,7 +156,7 @@ fun ClimatePage(
                             when {
                                 on -> "空调运行中 · 温度调整会自动下发"
                                 pendingConfirm -> "已下发，等待车辆上报确认"
-                                else -> "空调已关闭 · 调整温度后点击开启"
+                                else -> "调整温度后点击开启"
                             },
                             fontSize = QQ3Type.Meta,
                             color = if (stale) QQ3Colors.Warning else QQ3Colors.InkSecondary,
@@ -167,19 +172,12 @@ fun ClimatePage(
                 verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
             ) {
                 SurfaceCard {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "空调控制",
-                            fontSize = QQ3Type.Label,
-                            fontWeight = FontWeight.SemiBold,
-                            color = QQ3Colors.Ink,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatusPill(text = statusText, color = statusColor)
-                    }
+                    Text(
+                        "空调控制",
+                        fontSize = QQ3Type.Label,
+                        fontWeight = FontWeight.SemiBold,
+                        color = QQ3Colors.Ink,
+                    )
 
                     Spacer(Modifier.height(QQ3Spacing.lg))
                     TemperatureStepper(
@@ -190,15 +188,42 @@ fun ClimatePage(
                         modifier = Modifier.fillMaxWidth(),
                         compact = false,
                     )
+
+                    Spacer(Modifier.height(QQ3Spacing.lg))
+                    Text(
+                        "运行时长",
+                        fontSize = QQ3Type.Label,
+                        fontWeight = FontWeight.SemiBold,
+                        color = QQ3Colors.Ink,
+                    )
+                    Spacer(Modifier.height(QQ3Spacing.sm))
+                    AirDurationPicker(
+                        selected = durationMinutes,
+                        onSelect = onDurationChange,
+                        enabled = !busy,
+                    )
+                    Spacer(Modifier.height(QQ3Spacing.sm))
+                    Text(
+                        if (on) {
+                            "修改时长会立即重新下发并重置倒计时"
+                        } else {
+                            "到达时长后空调自动关闭；常开由你手动关闭"
+                        },
+                        fontSize = QQ3Type.Micro,
+                        color = QQ3Colors.InkSecondary,
+                    )
                     Spacer(Modifier.height(QQ3Spacing.lg))
 
                     PrimaryActionButton(
                         text = when {
                             on -> "关闭空调"
-                            else -> "开启空调 · " + AirTemperature.label(shownTemperature) +
-                                if (shownTemperature == AirTemperature.LO ||
-                                    shownTemperature == AirTemperature.HI
-                                ) "" else "℃"
+                            else -> {
+                                val tempText = AirTemperature.label(shownTemperature) +
+                                    if (shownTemperature == AirTemperature.LO ||
+                                        shownTemperature == AirTemperature.HI
+                                    ) "" else "℃"
+                                "开启空调 · $tempText · ${AirDuration.label(durationMinutes)}"
+                            }
                         },
                         onClick = onToggle,
                         enabled = !busy,
@@ -233,8 +258,10 @@ fun ClimatePage(
                     )
                     Spacer(Modifier.height(QQ3Spacing.sm))
                     Text(
-                        "QQ3 仅支持空调开关与 15–31℃ 温度设定（LO / HI）。" +
-                            "车端未提供制冷制热模式、风量、座椅通风加热或运行时长，因此界面不提供这些设置。",
+                        "QQ3 支持空调开关、15–31℃ 温度设定（LO / HI）与开启时长" +
+                            "（常开或 5–30 分钟，对应协议的 times 字段）。" +
+                            "车端未提供制冷制热模式、风量或座椅通风加热，因此界面不提供这些设置。" +
+                            "开启时长按旧版协议实现，是否到点自动关闭以实车表现为准。",
                         fontSize = QQ3Type.Meta,
                         color = QQ3Colors.InkSecondary,
                     )

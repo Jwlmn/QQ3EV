@@ -68,6 +68,7 @@ import io.github.qq3.shared.api.QQLoginException
 import io.github.qq3.shared.CaptchaImage
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction
+import io.github.qq3.shared.AirDuration
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.AppLock
 import io.github.qq3.shared.WearBridgeGate
@@ -158,6 +159,14 @@ private const val TOAST_DURATION_MS = 2500L
  * 又不会让单次点击感觉被延迟（人的点击间隔通常在 150–300ms）。
  */
 private const val AIR_DEBOUNCE_MS = 600L
+
+/**
+ * 运行中修改空调时长的编辑起点。
+ *
+ * 用包装类型而不是裸 `Int?`：时长语义里 `null` 表示「常开」，
+ * 需要另一个状态表示「本轮没有时长编辑」。
+ */
+private data class AirDurationBaseline(val minutes: Int?)
 
 /**
  * 「加载更多」加载态的最短展示时长。
@@ -970,6 +979,20 @@ private fun AppContent(
     var airEditBaseline by remember { mutableStateOf<Int?>(null) }
 
     /**
+     * 空调开启时长（分钟）；`null` 表示常开（请求不携带 `times`）。
+     *
+     * 与温度一样提到 App 层：切 Tab 时页面会离开组合树，放在页面内会丢。
+     * 默认常开，保持此前「不传 times、由用户手动关闭」的行为。
+     */
+    var airDurationMinutes by rememberSaveable { mutableStateOf<Int?>(AirDuration.DEFAULT) }
+
+    /**
+     * 运行中修改时长的编辑起点；`null` 表示本轮没有时长编辑。
+     * 下发被明确拒绝时用它把选择退回改动前的值。
+     */
+    var airDurationBaseline by remember { mutableStateOf<AirDurationBaseline?>(null) }
+
+    /**
      * 本次会话是否刚成功下发过「开启空调」。
      *
      * 为什么要单独记：空调状态只能靠车辆上报刷新，而车辆离线/刚下电时
@@ -1346,6 +1369,7 @@ private fun AppContent(
                         // 会直接返回），挂着的 pending 永远等不到车端确认来清除，
                         // 会长期压住车端值。这里一并撤掉。
                         airPendingTemperature = null
+                        airDurationBaseline = null
                     }
                     reloadSnapshotQuietly()
                 }
@@ -1930,31 +1954,35 @@ private fun AppContent(
 
     // ---- 空调双向同步：手机 → 车端 ----
     //
-    // 防抖：连续点加减只在停手 600ms 后发**最后那个值**。
+    // 防抖：连续点加减或切时长只在停手 600ms 后发**最后那组参数**。
     // 不防抖的话连点 5 下会向车端排队下发 5 条指令，既慢又可能触发限流。
     //
-    // 只在下发时发送当前模式+温度这一整组参数：协议里 airControlType="1"
-    // 就是「开」，参数是整组替换语义，单独发温度也需要带上 airType。
+    // 只在下发时发送当前温度+时长这一整组参数：协议里 airControlType="1"
+    // 就是「开」，参数是整组替换语义，单独发温度或时长也需要带上 airType。
     LaunchedEffect(airRequestSeq) {
         // 0 是初始值，代表用户还没改过任何参数
         if (airRequestSeq == 0) return@LaunchedEffect
-        val pendingTemp = airPendingTemperature ?: return@LaunchedEffect
         val v = vehicle ?: return@LaunchedEffect
         // 关机状态下不发：空调关着时改参数没有意义，等用户点开启
         if (snapshot?.airOn != true) return@LaunchedEffect
+        // 温度可能没变（只改了时长）：此时以当前显示温度为准。
+        val pendingTemp = airPendingTemperature
+        val sendTemp = pendingTemp ?: airTemperature
+        val sendMinutes = airDurationMinutes
         kotlinx.coroutines.delay(AIR_DEBOUNCE_MS)
-        // 用户刚调了温度：进 5 秒档，等车端把新值回报上来
+        // 用户刚调了参数：进 5 秒档，等车端把新值回报上来
         markUserAction()
         busy = true
         try {
             val outcome = withContext(Dispatchers.IO) {
-                repo.turnOnAir(v.vin, pendingTemp)
+                repo.turnOnAir(v.vin, sendTemp, sendMinutes)
             }
             when (outcome) {
                 is CommandOutcome.Success -> {
                     // 成功即刷新一次，让车端值尽快跟上。
                     // 这次编辑到此结束：清掉起点，下次点 ± 重新取。
                     airEditBaseline = null
+                    airDurationBaseline = null
                     reloadSnapshotQuietly()
                 }
                 is CommandOutcome.Failed -> {
@@ -1969,7 +1997,7 @@ private fun AppContent(
                     // 飞行途中又点了 +，那时新值对应的请求还在飞，回滚会把
                     // 它一起冲掉、界面自己往回跳。判定见
                     // [AirTemperature.shouldRollbackFailedEdit]。
-                    if (AirTemperature.shouldRollbackFailedEdit(
+                    if (pendingTemp != null && AirTemperature.shouldRollbackFailedEdit(
                             failedValue = pendingTemp,
                             currentIntent = airPendingTemperature,
                             baseline = airEditBaseline,
@@ -1978,7 +2006,13 @@ private fun AppContent(
                         airEditBaseline?.let { airTemperature = it }
                         airPendingTemperature = null
                     }
+                    // 时长同理：只有失败的仍是当前选择才退回起点，避免冲掉
+                    // 飞行途中刚改的新值（新值会由下一轮 Effect 下发）。
+                    if (airDurationBaseline != null && sendMinutes == airDurationMinutes) {
+                        airDurationMinutes = airDurationBaseline?.minutes
+                    }
                     airEditBaseline = null
+                    airDurationBaseline = null
                 }
                 is CommandOutcome.Pending ->
                     // 结果未知：**不回滚**。车端可能已经执行了，退回旧值等于
@@ -1990,7 +2024,7 @@ private fun AppContent(
             }
         } catch (e: CancellationException) {
             // ⚠️ 必须原样抛出：这个 Effect 被取消的唯一原因是用户又点了一次
-            // ±（airRequestSeq 变了），新值会由下一轮 Effect 下发。
+            // ± 或切了时长（airRequestSeq 变了），新值会由下一轮 Effect 下发。
             // 若在这里吞掉并当失败处理，会同时弹一条假的「调整失败」、
             // 清掉新值的 pending，甚至把温度回滚到起点——界面自己往回跳。
             throw e
@@ -2002,6 +2036,7 @@ private fun AppContent(
             // 把车端真实值同步回来，车端没执行时看到的自然还是旧温度。
             airPendingTemperature = null
             airEditBaseline = null
+            airDurationBaseline = null
         } finally {
             // 待确认温度不在此清：它要等车端回报出同样的值才清，
             // 否则下发完立刻回到车端旧值，看起来像「按了又弹回去」。
@@ -2159,6 +2194,7 @@ private fun AppContent(
                             airOn = snapshot!!.airOn,
                             temperature = airTemperature,
                             temperatureRange = AirTemperature.LO..AirTemperature.HI,
+                            durationMinutes = airDurationMinutes,
                             busy = busy,
                             refreshing = snapshotRefreshing,
                             dataAgeMinutes = snapshot!!.minutesSinceUpdate(System.currentTimeMillis()),
@@ -2178,11 +2214,27 @@ private fun AppContent(
                                     airRequestSeq++
                                 }
                             },
+                            onDurationChange = { next ->
+                                if (next != airDurationMinutes) {
+                                    val running = snapshot?.airOn == true
+                                    // 只有运行中改时长才需要记录起点用于失败回退；
+                                    // 关机时只是预选，不会立刻下发。
+                                    if (running && airDurationBaseline == null) {
+                                        airDurationBaseline =
+                                            AirDurationBaseline(airDurationMinutes)
+                                    }
+                                    airDurationMinutes = next
+                                    // 运行中改时长要重新下发（带当前温度，重置倒计时）；
+                                    // 关机时等用户点「开启空调」再随整组参数发送。
+                                    if (running) airRequestSeq++
+                                }
+                            },
                             onToggle = {
                                 if (snapshot?.airOn == true) {
                                     runAction(ControlAction.AIR_OFF)
                                 } else {
                                     val temp = airTemperature
+                                    val duration = airDurationMinutes
                                     val v = vehicle ?: return@ClimatePage
                                     // 立刻把「要下发的温度」压到显示层：车端执行完并回报
                                     // 之前，快照里的 lAreaTemp 还是旧值。
@@ -2191,11 +2243,12 @@ private fun AppContent(
                                         busy = true
                                         try {
                                             val outcome = withContext(Dispatchers.IO) {
-                                                repo.turnOnAir(v.vin, temp)
+                                                repo.turnOnAir(v.vin, temp, duration)
                                             }
                                             recordCommand("空调 $temp℃", outcome.recordOutcome())
                                             message = when (outcome) {
-                                                is CommandOutcome.Success -> "空调已开启：$temp℃"
+                                                is CommandOutcome.Success ->
+                                                    "空调已开启：$temp℃ · ${AirDuration.label(duration)}"
                                                 is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
                                                 is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
                                                 is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"

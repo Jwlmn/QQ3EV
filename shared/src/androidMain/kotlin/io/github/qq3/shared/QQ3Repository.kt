@@ -500,7 +500,32 @@ class QQ3Repository(
             return CommandOutcome.Failed("", "credential-required", "该操作需要控制密码")
         }
         val ticket: CommandTicket = try {
-            client.qqControl(vin, action.wire)
+            when (action) {
+                // 后备箱 / 前备箱不在 qqControl 的 7 个白名单动作里，走通用 NTSP 路径。
+                // 路径与参数取自上游控制目录；QQ3 未实机验证：
+                // - 尾门 /asc/v1/vc/tailgateControl，controlType 字符串 "0"/"1"
+                // - 电动前备箱 /asc/v1/vc/powered/frunk，controlType 整数 0/1
+                // 若服务端返回 A08980，按 ControlAction 类注释改用控制密码流程。
+                ControlAction.TRUNK_OPEN, ControlAction.TRUNK_CLOSE -> client.qqControlRaw(
+                    vin = vin,
+                    action = action.wire,
+                    path = "/asc/v1/vc/tailgateControl",
+                    params = JSONObject().put(
+                        "controlType",
+                        if (action == ControlAction.TRUNK_OPEN) "1" else "0",
+                    ),
+                )
+                ControlAction.FRUNK_OPEN, ControlAction.FRUNK_CLOSE -> client.qqControlRaw(
+                    vin = vin,
+                    action = action.wire,
+                    path = "/asc/v1/vc/powered/frunk",
+                    params = JSONObject().put(
+                        "controlType",
+                        if (action == ControlAction.FRUNK_OPEN) 1 else 0,
+                    ),
+                )
+                else -> client.qqControl(vin, action.wire)
+            }
         } catch (e: CheryException) {
             val seq = e.ticket?.seq ?: ""
             return when (e.kind) {
@@ -619,13 +644,15 @@ class QQ3Repository(
      *   （抓包观测到上游一直在发），因此保留发送、固定成唯一实测过的值，
      *   避免因省略字段触发未验证的服务端行为。
      *
-     * **不发送 `times`（运行时长）**：按用户要求改为「开启后常开、由用户自己关」。
-     * 协议目录里 `times` 是 `required: false`，省略是合法的；SDK 的
-     * `validateControl` 虽然对 `action="air"` 要求 times 为正整数，但那条
-     * 校验只在 `submitUnverified` 路径上跑，本方法走 `qqControlRaw`，不受其约束。
+     * - `times` 运行分钟数字符串，可选：传 `null` 表示**常开**（不携带该字段，
+     *   由用户手动关闭），这是已验证可用的默认行为；传具体分钟数则写入
+     *   `times`，并钳制到 [AirDuration.MIN_MINUTES]–[AirDuration.MAX_MINUTES]。
      *
-     * ⚠️ 若服务端对缺省 times 返回参数错误（表现为下发失败且回执带原因），
-     * 说明车端要求显式时长，此时应补回 `times` 而不是改成猜一个「足够大」的值。
+     * ⚠️ `times` 的单位按旧版客户端与 SDK 的用法取「分钟」，但车端是否在
+     * 到点后自动关闭仍以实车验证为准。协议目录里 `times` 是 `required: false`，
+     * 省略是合法的；SDK 的 `validateControl` 虽然对 `action="air"` 要求 times
+     * 为正整数，但那条校验只在 `submitUnverified` 路径上跑，本方法走
+     * `qqControlRaw`，不受其约束。
      *
      * ⚠️ 温度范围协议未定义，这里做本地兜底钳制 [MIN_TEMP, MAX_TEMP]，
      * 避免把明显越界的值发给服务端。2026-12-17 实车回读确认车机面板的
@@ -636,6 +663,7 @@ class QQ3Repository(
     fun turnOnAir(
         vin: String,
         temperature: Int,
+        minutes: Int? = AirDuration.DEFAULT,
         waitMillis: Long = 30_000,
     ): CommandOutcome {
         val t = temperature.coerceIn(MIN_TEMP, MAX_TEMP)
@@ -643,6 +671,9 @@ class QQ3Repository(
             .put("airType", AIR_TYPE)
             .put("airControlType", "1")
             .put("temperature", t.toString())
+        if (minutes != null) {
+            params.put("times", AirDuration.clamp(minutes).toString())
+        }
         return submitRaw(
             vin = vin,
             path = "/asc/v1/vc/airControl",
@@ -693,6 +724,12 @@ class QQ3Repository(
 
         /** 温度上限：对应车机面板 HI（实车回读为 31） */
         const val MAX_TEMP = AirTemperature.HI
+
+        /** 开启时长下限（分钟），与 [AirDuration] 保持一致。 */
+        const val MIN_MINUTES = AirDuration.MIN_MINUTES
+
+        /** 开启时长上限（分钟），与 [AirDuration] 保持一致。 */
+        const val MAX_MINUTES = AirDuration.MAX_MINUTES
 
         /**
          * 空调请求里 `airType` 的固定值。

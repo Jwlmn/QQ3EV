@@ -20,6 +20,9 @@ class CredentialActionTest {
             ControlAction.LOCK, ControlAction.UNLOCK,
             ControlAction.WINDOW_CLOSE, ControlAction.WINDOW_VENT, ControlAction.WINDOW_OPEN,
             ControlAction.AIR_ON, ControlAction.AIR_OFF,
+            // 后备箱/前备箱先不带密码直接下发；实车返回 A08980 再改为凭证动作
+            ControlAction.TRUNK_OPEN, ControlAction.TRUNK_CLOSE,
+            ControlAction.FRUNK_OPEN, ControlAction.FRUNK_CLOSE,
         )
         for (a in noCredential) assertFalse(a.requiresCredential, "${a.label} 不应要求控制密码")
 
@@ -49,6 +52,23 @@ class CredentialActionTest {
     fun findCarHasNoStateAndNoWindowTarget() {
         // 寻车是一次性触发，没有「当前状态」：不该有窗口档位之类的目标状态
         assertEquals(null, ControlAction.FIND_CAR.windowTargetMode)
+    }
+
+    @Test
+    fun trunkActionsConfirmAndDoNotUseCredentialYet() {
+        // 四个动作都是物理动作，必须二次确认；当前按「先不带密码」实现
+        val trunkActions = listOf(
+            ControlAction.TRUNK_OPEN, ControlAction.TRUNK_CLOSE,
+            ControlAction.FRUNK_OPEN, ControlAction.FRUNK_CLOSE,
+        )
+        for (a in trunkActions) {
+            assertTrue(a.requiresConfirm, "${a.label} 应二次确认")
+            assertFalse(a.requiresCredential, "${a.label} 暂不走控制密码")
+        }
+        assertEquals("trunk_open", ControlAction.TRUNK_OPEN.wire)
+        assertEquals("trunk_close", ControlAction.TRUNK_CLOSE.wire)
+        assertEquals("frunk_open", ControlAction.FRUNK_OPEN.wire)
+        assertEquals("frunk_close", ControlAction.FRUNK_CLOSE.wire)
     }
 
     @Test

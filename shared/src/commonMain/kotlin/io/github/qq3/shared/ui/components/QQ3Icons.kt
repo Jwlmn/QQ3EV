@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
  */
 enum class IconKind {
     Lock, Unlock, Window, Vent, WindowOpen,
-    Snowflake, Wind, Hood, Plug, Tyre, Thermometer,
+    Snowflake, Wind, Hood, Trunk, Plug, Tyre, Thermometer,
     Fire, Refresh, ChevronDown, ChevronUp, Car, Location,
     ChevronRight, Back, User, Settings, Gauge, Info,
     Power, Horn, Navigate, Logout, Shield, Bolt, Clock,
@@ -51,6 +51,7 @@ fun QQ3Icon(
             IconKind.Snowflake -> drawSnowflake(this, tint, stroke)
             IconKind.Wind -> drawWind(this, tint, stroke)
             IconKind.Hood -> drawHood(this, tint, stroke)
+            IconKind.Trunk -> drawTrunk(this, tint, stroke)
             IconKind.Plug -> drawPlug(this, tint, stroke)
             IconKind.Tyre -> drawTyre(this, tint, stroke)
             IconKind.Thermometer -> drawThermometer(this, tint, stroke)
@@ -235,6 +236,28 @@ private fun drawHood(d: DrawScope, c: Color, s: Stroke) {
         }
         drawPath(p, c, style = s)
         drawLine(c, Offset(px(3f), px(16f)), Offset(px(21f), px(16f)), s.width, StrokeCap.Round)
+    }
+}
+
+/** 后备箱：掀背尾门 + 箱体 */
+private fun drawTrunk(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        // 箱体
+        drawRoundRect(
+            color = c,
+            topLeft = Offset(px(5f), px(11f)),
+            size = Size(px(14f), px(8f)),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(px(2f)),
+            style = s,
+        )
+        // 掀起的尾门
+        val lid = Path().apply {
+            moveTo(px(5f), px(11f))
+            lineTo(px(7f), px(5f))
+            lineTo(px(17f), px(5f))
+            lineTo(px(19f), px(11f))
+        }
+        drawPath(lid, c, style = s)
     }
 }
 

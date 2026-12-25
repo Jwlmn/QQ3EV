@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.qq3.shared.AirDuration
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
@@ -114,6 +115,78 @@ fun TemperatureStepper(
             enabled = enabled && value < range.last,
             onClick = { onValueChange((value + 1).coerceIn(range.first, range.last)) },
             size = buttonSize,
+        )
+    }
+}
+
+/**
+ * 空调开启时长选择：常开 + 5 / 10 / 15 / 20 / 30 分钟。
+ *
+ * - `null` 表示常开（请求不携带 `times`），是此前已验证的默认行为；
+ * - 固定档位而不是自由输入：协议未定义 `times` 的合法范围与单位边界，
+ *   只暴露旧版客户端与 SDK 使用过的 5–30 分钟区间；
+ * - 两行三列等宽按钮，避免六个选项挤在一行导致文字截断。
+ */
+@Composable
+fun AirDurationPicker(
+    selected: Int?,
+    onSelect: (Int?) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+    ) {
+        AirDuration.OPTIONS.chunked(3).forEach { rowOptions ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+            ) {
+                rowOptions.forEach { minutes ->
+                    DurationOptionChip(
+                        label = AirDuration.label(minutes),
+                        selected = minutes == selected,
+                        enabled = enabled,
+                        onClick = { onSelect(minutes) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 时长选项按钮：选中态用浅蓝底 + 强调色文字，未选中用中性底。 */
+@Composable
+private fun DurationOptionChip(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg = if (selected && enabled) QQ3Colors.AccentSoft else QQ3Colors.SurfaceMuted
+    val fg = when {
+        !enabled -> QQ3Colors.InkSecondary.copy(alpha = 0.45f)
+        selected -> QQ3Colors.AccentStrong
+        else -> QQ3Colors.InkSecondary
+    }
+
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(QQ3Shapes.Button))
+            .background(bg)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            fontSize = QQ3Type.Label,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = fg,
+            maxLines = 1,
         )
     }
 }

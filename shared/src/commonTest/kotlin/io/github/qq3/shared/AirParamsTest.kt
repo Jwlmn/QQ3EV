@@ -11,8 +11,8 @@ import kotlin.test.assertTrue
  * 协议没有定义温度范围，代码里做了本地兜底钳制，
  * 避免把明显越界的值发给服务端。
  *
- * 运行时长（`times`）已按用户要求从界面与请求中移除——空调默认常开、
- * 由用户自己关，因此这里不再钉时长的上下限。
+ * 开启时长（`times`，分钟）支持「常开」或 5–30 分钟固定档位：
+ * 常开时不携带 `times`（保持已验证的默认行为），具体分钟数则钳制到区间内。
  */
 class AirParamsTest {
 
@@ -72,25 +72,58 @@ class AirParamsTest {
     }
 
     @Test
-    fun noRunDurationIsSent() {
-        // 用户要求「默认永久开启」，空调请求不再带 times。
-        // 协议目录里 times 是 required=false，省略合法。
-        // 这条测试守的是「别有人好心把 times 加回去」。
-        val params = buildAirParams(26)
-        assertTrue(!params.containsKey("times"), "空调请求不应包含 times")
-        assertTrue(!params.containsKey("duration"))
+    fun airDurationOptionsAndBounds() {
+        // 界面固定档位：常开 / 5 / 10 / 15 / 20 / 30 分钟，默认常开
+        assertEquals(listOf(null, 5, 10, 15, 20, 30), AirDuration.OPTIONS)
+        assertEquals(null, AirDuration.DEFAULT)
+        assertEquals(5, AirDuration.MIN_MINUTES)
+        assertEquals(30, AirDuration.MAX_MINUTES)
+        assertEquals(5, QQ3Repository.MIN_MINUTES)
+        assertEquals(30, QQ3Repository.MAX_MINUTES)
+        assertEquals("常开", AirDuration.label(null))
+        assertEquals("10 分钟", AirDuration.label(10))
+        // 越界钳制到区间
+        assertEquals(5, AirDuration.clamp(1))
+        assertEquals(30, AirDuration.clamp(120))
+        assertEquals(15, AirDuration.clamp(15))
+    }
+
+    @Test
+    fun alwaysOnOmitsTimes() {
+        // 常开：不传 times（省略是合法的，也是此前实车验证过的行为）。
+        val params = buildAirParams(26, minutes = null)
+        assertTrue(!params.containsKey("times"), "常开时请求不应包含 times")
         assertEquals("0", params["airType"])
         assertEquals("1", params["airControlType"])
         assertEquals("26", params["temperature"])
     }
 
+    @Test
+    fun durationWireFormatAndClamp() {
+        // 协议要求字符串形式，单位分钟
+        assertEquals("10", buildAirParams(26, minutes = 10)["times"])
+        assertEquals("5", buildAirParams(26, minutes = 1)["times"])
+        assertEquals("30", buildAirParams(26, minutes = 120)["times"])
+        // 其他字段不受影响
+        val params = buildAirParams(24, minutes = 15)
+        assertEquals("0", params["airType"])
+        assertEquals("1", params["airControlType"])
+        assertEquals("24", params["temperature"])
+        assertEquals("15", params["times"])
+    }
+
     /** 与 QQ3Repository.turnOnAir 构造的参数体保持一致（只取关键字段）。 */
-    private fun buildAirParams(temperature: Int): Map<String, String> =
-        mapOf(
+    private fun buildAirParams(temperature: Int, minutes: Int?): Map<String, String> {
+        val params = mutableMapOf(
             "airType" to QQ3Repository.AIR_TYPE,
             "airControlType" to "1",
             "temperature" to temperature.toString(),
         )
+        if (minutes != null) {
+            params["times"] = AirDuration.clamp(minutes).toString()
+        }
+        return params
+    }
 }
 
 /**

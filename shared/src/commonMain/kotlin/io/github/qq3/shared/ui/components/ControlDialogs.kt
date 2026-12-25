@@ -50,21 +50,21 @@ fun WindowPickerDialog(
         )
         Spacer(Modifier.height(QQ3Spacing.md))
         Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.xs)) {
-            WindowChoice(
+            PickerChoice(
                 icon = IconKind.Window,
                 label = "关窗",
                 current = windowMode == WindowMode.Closed,
                 enabled = !busy,
                 onClick = { onPick(ControlAction.WINDOW_CLOSE) },
             )
-            WindowChoice(
+            PickerChoice(
                 icon = IconKind.Vent,
                 label = "留缝",
                 current = windowMode == WindowMode.Vent,
                 enabled = !busy,
                 onClick = { onPick(ControlAction.WINDOW_VENT) },
             )
-            WindowChoice(
+            PickerChoice(
                 icon = IconKind.WindowOpen,
                 label = "开窗",
                 current = windowMode == WindowMode.Open,
@@ -82,8 +82,107 @@ fun WindowPickerDialog(
     }
 }
 
+/**
+ * 前 / 后备箱选择弹窗：一个入口里先选舱门，再选开启或关闭。
+ *
+ * 后备箱在车况里没有开闭状态字段，因此不标「当前」；前备箱按 [hoodClosed]
+ * 标出当前档。这里只负责选动作，二次确认仍由 App 层统一弹窗。
+ * 两项控制均未在 QQ3 实车验证，失败以服务端回执为准。
+ */
 @Composable
-private fun WindowChoice(
+fun TrunkPickerDialog(
+    hoodClosed: Boolean?,
+    busy: Boolean,
+    onPick: (ControlAction) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    QQ3Dialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+    ) {
+        Text(
+            "前 / 后备箱",
+            fontSize = QQ3Type.BarTitle,
+            fontWeight = FontWeight.Bold,
+            color = QQ3Colors.Ink,
+        )
+        Spacer(Modifier.height(QQ3Spacing.xs))
+        Text(
+            "控制能力尚未实机验证，失败以服务端回执为准。",
+            fontSize = QQ3Type.Meta,
+            color = QQ3Colors.InkSecondary,
+        )
+        Spacer(Modifier.height(QQ3Spacing.md))
+        Text(
+            "后备箱",
+            fontSize = QQ3Type.Label,
+            fontWeight = FontWeight.SemiBold,
+            color = QQ3Colors.Ink,
+        )
+        Spacer(Modifier.height(QQ3Spacing.xs))
+        Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.xs)) {
+            PickerChoice(
+                icon = IconKind.Trunk,
+                label = "开启后备箱",
+                current = false,
+                enabled = !busy,
+                onClick = { onPick(ControlAction.TRUNK_OPEN) },
+            )
+            PickerChoice(
+                icon = IconKind.Trunk,
+                label = "关闭后备箱",
+                current = false,
+                enabled = !busy,
+                onClick = { onPick(ControlAction.TRUNK_CLOSE) },
+            )
+        }
+        Spacer(Modifier.height(QQ3Spacing.md))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "前备箱",
+                fontSize = QQ3Type.Label,
+                fontWeight = FontWeight.SemiBold,
+                color = QQ3Colors.Ink,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                when (hoodClosed) {
+                    true -> "当前已关闭"
+                    false -> "当前已开启"
+                    null -> "状态未知"
+                },
+                fontSize = QQ3Type.Meta,
+                color = QQ3Colors.InkSecondary,
+            )
+        }
+        Spacer(Modifier.height(QQ3Spacing.xs))
+        Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.xs)) {
+            PickerChoice(
+                icon = IconKind.Hood,
+                label = "开启前备箱",
+                current = hoodClosed == false,
+                enabled = !busy,
+                onClick = { onPick(ControlAction.FRUNK_OPEN) },
+            )
+            PickerChoice(
+                icon = IconKind.Hood,
+                label = "关闭前备箱",
+                current = hoodClosed == true,
+                enabled = !busy,
+                onClick = { onPick(ControlAction.FRUNK_CLOSE) },
+            )
+        }
+        Spacer(Modifier.height(QQ3Spacing.sm))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
+        }
+    }
+}
+
+@Composable
+private fun PickerChoice(
     icon: IconKind,
     label: String,
     current: Boolean,

@@ -48,6 +48,7 @@ import io.github.qq3.shared.ui.components.QQ3PullRefresh
 import io.github.qq3.shared.ui.components.QuickActionTile
 import io.github.qq3.shared.ui.components.StatusPill
 import io.github.qq3.shared.ui.components.SurfaceCard
+import io.github.qq3.shared.ui.components.TrunkPickerDialog
 import io.github.qq3.shared.ui.components.TyreAlarmRow
 import io.github.qq3.shared.ui.components.VehicleLocationCard
 import io.github.qq3.shared.ui.components.WindowPickerDialog
@@ -65,15 +66,17 @@ import org.jetbrains.compose.resources.imageResource
  * 布局语言参考社区截图：顶部车图 Hero + 玻璃卡片 + 大号读数 + 四宫格快捷
  * 操作 + 可滚动页面。页面允许超过一屏，不再沿用旧的「首页一屏」约束。
  *
- * 只展示 QQ3 实车验证过的能力：
+ * 只展示 QQ3 实车验证过的能力（前/后备箱为 2026-12-25 新增的未实机验证例外，
+ * 弹窗内已明确提示）：
  * - 充电与续航（电量 / 续航 / CLTC / 充电状态 / 电压 / 电流 / 功率）；
- * - 车锁、车窗三档、寻车、预约充电；
- * - 空调开关 + 设定温度（模式/风量/时长车端没有，不显示）；
+ * - 车锁、车窗三档、前/后备箱（合并入口）、寻车；
+ * - 空调开关 + 设定温度（模式/风量车端没有，不显示）；
  * - 四轮胎压告警（只有告警标志，没有数值/胎温）；
  * - 当前位置紧凑卡（点击进入地图二级页）与行程入口。
  *
- * 车锁/车窗的二次确认由 App 层统一弹窗（[onRequestAction]），车窗档位选择
- * 在本页先弹三选一，再交给 App 层确认。寻车需要控制密码，走 [onFindCar]。
+ * 车锁/车窗/前/后备箱的二次确认由 App 层统一弹窗（[onRequestAction]），车窗档位
+ * 与前/后备箱选择在本页先弹窗，再交给 App 层确认。寻车需要控制密码，走 [onFindCar]。
+ * 预约充电只保留在充电与续航二级页，首页不再放磁贴。
  */
 @Composable
 fun HomePage(
@@ -101,6 +104,7 @@ fun HomePage(
     val carImage: ImageBitmap = imageResource(Res.drawable.car_qq3_side)
 
     var showWindowPicker by remember { mutableStateOf(false) }
+    var showTrunkPicker by remember { mutableStateOf(false) }
     val windowMode = pendingWindowMode ?: snapshot.windowMode
     val doorLocked = pendingDoorLocked ?: snapshot.doorLocked
 
@@ -197,18 +201,19 @@ fun HomePage(
                         modifier = Modifier.weight(1f),
                     )
                     QuickActionTile(
+                        icon = IconKind.Trunk,
+                        label = "前/后备箱",
+                        stateText = "选择控制",
+                        enabled = !busy,
+                        onClick = { showTrunkPicker = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickActionTile(
                         icon = IconKind.Horn,
                         label = "寻车",
                         stateText = "需要密码",
                         enabled = !busy,
                         onClick = onFindCar,
-                        modifier = Modifier.weight(1f),
-                    )
-                    QuickActionTile(
-                        icon = IconKind.Plug,
-                        label = "预约充电",
-                        stateText = "设置时段",
-                        onClick = onOpenCharging,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -255,6 +260,18 @@ fun HomePage(
                 onRequestAction(action)
             },
             onDismiss = { showWindowPicker = false },
+        )
+    }
+
+    if (showTrunkPicker) {
+        TrunkPickerDialog(
+            hoodClosed = snapshot.hoodClosed,
+            busy = busy,
+            onPick = { action ->
+                showTrunkPicker = false
+                onRequestAction(action)
+            },
+            onDismiss = { showTrunkPicker = false },
         )
     }
 }

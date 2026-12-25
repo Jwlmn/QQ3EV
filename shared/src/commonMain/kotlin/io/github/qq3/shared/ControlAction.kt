@@ -12,6 +12,11 @@ package io.github.qq3.shared
  * `A08980`——凭证本身没问题（寻车用它能过），是服务端对这一项单独不放行，
  * 原因未知。上游在捷途上对「发动机停机」记录了同样的现象。一个点了必然失败、
  * 还要先输密码的按钮只会让人以为密码错了，所以不放进界面。
+ *
+ * ⚠️ **后备箱 / 前备箱（2026-12-25 新增）**：上游控制目录里有对应 NTSP 路径，
+ * 但 QQ3 尚未实车验证，可能被服务端以 `A08980 无操作权限` 或参数错误拒绝。
+ * 按用户要求先不带控制密码直接下发；若实车返回 `A08980`，再改为
+ * [requiresCredential] 走控制密码流程。四个动作都是物理动作，统一二次确认。
  */
 enum class ControlAction(
     val wire: String,
@@ -38,6 +43,12 @@ enum class ControlAction(
     WINDOW_OPEN("window_open", "开窗", true),
     AIR_ON("air_on", "开空调 25℃", false),
     AIR_OFF("air_off", "关空调", false),
+
+    // ---- 后备箱 / 前备箱（协议路径来自上游控制目录，QQ3 未实机验证）----
+    TRUNK_OPEN("trunk_open", "开启后备箱", true),
+    TRUNK_CLOSE("trunk_close", "关闭后备箱", true),
+    FRUNK_OPEN("frunk_open", "开启前备箱", true),
+    FRUNK_CLOSE("frunk_close", "关闭前备箱", true),
 
     // ---- 需要控制密码的动作 ----
     //
