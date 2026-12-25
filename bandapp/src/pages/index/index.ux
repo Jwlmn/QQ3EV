@@ -1715,7 +1715,7 @@ export default {
 .toast-layer {
 	position: absolute;
 	left: 0;
-	top: 82px;
+	top: 74px;
 	width: 100%;
 	flex-direction: row;
 	justify-content: center;
@@ -2062,7 +2062,7 @@ export default {
 }
 
 .toast-layer-circle {
-	top: 92px;
+	top: 84px;
 }
 
 .toast-circle {
@@ -2285,7 +2285,7 @@ export default {
 }
 
 .toast-layer-compact {
-	top: 68px;
+	top: 60px;
 }
 
 .toast-compact {
@@ -2542,7 +2542,7 @@ export default {
 }
 
 .toast-layer-pill {
-	top: 126px;
+	top: 118px;
 }
 
 .toast-pill {
