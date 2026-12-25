@@ -94,7 +94,7 @@ fun HomeSkeleton(modifier: Modifier = Modifier) {
             }
         }
 
-        // 座舱环境 ∥ 车辆健康
+        // 座舱环境 ∥ 当前位置
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.md),

@@ -94,7 +94,6 @@ fun HomePage(
     onFindCar: () -> Unit,
     onOpenClimate: () -> Unit,
     onOpenCharging: () -> Unit,
-    onOpenHealth: () -> Unit,
     onOpenLocation: () -> Unit,
     onOpenTrip: () -> Unit,
 ) {
@@ -264,7 +263,7 @@ fun HomePage(
                 }
 
                 // ---- 胎压监测 ----
-                TyreSummaryCard(snapshot = snapshot, onClick = onOpenHealth)
+                TyreSummaryCard(snapshot = snapshot)
 
                 // ---- 行程入口 ----
                 TripEntryCard(onClick = onOpenTrip)
@@ -417,11 +416,10 @@ private fun ClimateSummaryCard(
     }
 }
 
-/** 胎压监测卡：四轮告警状态 + 说明。 */
+/** 胎压监测卡：四轮告警状态 + 说明（纯展示，无二级页）。 */
 @Composable
 private fun TyreSummaryCard(
     snapshot: VehicleSnapshot,
-    onClick: () -> Unit,
 ) {
     val warning = snapshot.tyreWarning
     val statusText = when (warning) {
@@ -434,9 +432,7 @@ private fun TyreSummaryCard(
         false -> QQ3Colors.Success
         null -> QQ3Colors.InkSecondary
     }
-    SurfaceCard(
-        modifier = Modifier.clickable(onClickLabel = "查看车辆健康", onClick = onClick),
-    ) {
+    SurfaceCard {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -449,8 +445,6 @@ private fun TyreSummaryCard(
             )
             Spacer(Modifier.weight(1f))
             Text(statusText, fontSize = QQ3Type.Meta, color = statusColor)
-            Spacer(Modifier.width(2.dp))
-            QQ3Icon(IconKind.ChevronRight, QQ3Colors.Neutral, size = 16.dp)
         }
         Spacer(Modifier.height(QQ3Spacing.md))
         TyreAlarmRow(tyreAlarms = snapshot.tyreAlarms)

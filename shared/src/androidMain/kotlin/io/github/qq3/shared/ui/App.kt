@@ -103,7 +103,6 @@ import io.github.qq3.shared.ChargeSaveResult
 import androidx.activity.compose.BackHandler
 import io.github.qq3.shared.ui.pages.ChargingPage
 import io.github.qq3.shared.ui.pages.ClimatePage
-import io.github.qq3.shared.ui.pages.HealthPage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.LocationPage
 import io.github.qq3.shared.ui.pages.ProfilePage
@@ -303,7 +302,7 @@ internal fun isAuthFailure(e: Throwable): Boolean = when (e) {
  */
 internal fun Route.needsVehiclePolling(): Boolean = when (this) {
     Route.Home, Route.Climate, Route.Profile,
-    Route.Charging, Route.Health, Route.Location -> true
+    Route.Charging, Route.Location -> true
     Route.Trip, is Route.TripTrack -> false
 }
 
@@ -2150,7 +2149,6 @@ private fun AppContent(
                             onFindCar = { pendingCredentialAction = ControlAction.FIND_CAR },
                             onOpenClimate = { nav = nav.selectTab(Tab.CLIMATE) },
                             onOpenCharging = { nav = nav.push(Route.Charging) },
-                            onOpenHealth = { nav = nav.push(Route.Health) },
                             onOpenLocation = { nav = nav.push(Route.Location) },
                             onOpenTrip = { nav = nav.push(Route.Trip) },
                         )
@@ -2239,13 +2237,6 @@ private fun AppContent(
                             chargeSaving = chargeSaving,
                             onChargeDraftChange = { chargeDraft = it },
                             onSaveChargeSchedule = { saveChargeSchedule() },
-                        )
-
-                        Route.Health -> HealthPage(
-                            snapshot = snapshot!!,
-                            refreshing = snapshotRefreshing,
-                            onRefresh = { refresh() },
-                            onBack = { nav = nav.back() },
                         )
 
                         Route.Location -> LocationPage(

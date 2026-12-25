@@ -65,7 +65,6 @@ class PollIntervalTest {
         assertTrue(Route.Climate.needsVehiclePolling())
         assertTrue(Route.Profile.needsVehiclePolling())
         assertTrue(Route.Charging.needsVehiclePolling())
-        assertTrue(Route.Health.needsVehiclePolling())
         assertTrue(Route.Location.needsVehiclePolling())
     }
 

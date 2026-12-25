@@ -10,7 +10,7 @@ import io.github.qq3.shared.ui.components.IconKind
  * - 「空调」专注空调开关与目标温度；
  * - 「我的」是账号与本机设置。
  *
- * 安全页已移除；行程、充电与续航、车辆健康、当前位置改为二级页，
+ * 安全页与车辆健康页已移除；行程、充电与续航、当前位置改为二级页，
  * 不再占用底部导航。
  */
 enum class Tab(
@@ -50,9 +50,6 @@ sealed interface Route {
     /** 充电管理（电量明细 + 预约充电，从爱车页进入）。 */
     data object Charging : Route
 
-    /** 车辆健康（胎压告警 + 电池读数，从爱车页进入）。 */
-    data object Health : Route
-
     /** 当前位置（真实地图 + 导航/寻车/刷新，从爱车页的紧凑卡进入）。 */
     data object Location : Route
 }
@@ -82,7 +79,7 @@ val Route.ownerTab: Tab
         Route.Home -> Tab.HOME
         Route.Climate -> Tab.CLIMATE
         Route.Trip, is Route.TripTrack, Route.Charging,
-        Route.Health, Route.Location -> Tab.HOME
+        Route.Location -> Tab.HOME
         Route.Profile -> Tab.PROFILE
     }
 
