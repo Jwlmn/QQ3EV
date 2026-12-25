@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.qq3.shared.AirDuration
@@ -148,7 +147,6 @@ fun AirDurationPicker(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(QQ3Shapes.Small))
-            .background(QQ3Colors.SurfaceMuted)
             .then(
                 if (enabled) {
                     Modifier.clickable(onClickLabel = "选择运行时长") { showPicker = true }
@@ -156,26 +154,25 @@ fun AirDurationPicker(
                     Modifier
                 }
             )
-            .padding(horizontal = QQ3Spacing.sm, vertical = 12.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             "运行时长",
-            fontSize = QQ3Type.Meta,
+            fontSize = QQ3Type.Label,
             fontWeight = FontWeight.Medium,
             color = QQ3Colors.InkSecondary,
             maxLines = 1,
+            modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.width(QQ3Spacing.sm))
         Text(
             AirDuration.label(selected),
             fontSize = QQ3Type.Value,
             fontWeight = FontWeight.Bold,
             color = if (enabled) QQ3Colors.Ink else QQ3Colors.InkSecondary,
             maxLines = 1,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f),
         )
+        Spacer(Modifier.width(QQ3Spacing.xs))
         QQ3Icon(
             IconKind.ChevronDown,
             if (enabled) QQ3Colors.Accent else QQ3Colors.InkSecondary,
