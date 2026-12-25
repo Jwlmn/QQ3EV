@@ -379,6 +379,8 @@ private val controlFailureHints: Map<String, String> = mapOf(
     "31" to "车辆已启动，无法远程执行。请熄火锁车后再试",
     // 上游实测：车未上锁时部分指令被拒
     "11" to "车门未上锁，无法执行该操作",
+    // 车辆正在执行上一条指令（一次操作被重复下发或操作过快时常见）
+    "A00082" to "车辆正在执行上一条指令，请稍后重试",
 )
 
 /**
@@ -395,14 +397,17 @@ internal fun credentialWarning(action: ControlAction): String = when (action) {
 }
 
 /** 把车控失败提示翻译得更友好；非已知码原样保留。 */
-internal fun friendlyControlFailure(code: String, reason: String): String {    val hint = controlFailureHints[code]
+internal fun friendlyControlFailure(code: String, reason: String): String {
+    val hint = controlFailureHints[code]
+    // 内部 SDK 异常文案（如 "Chery SDK: business (A00082)"）不是服务端原话，不展示给用户。
+    val serverText = reason.takeIf { it.isNotBlank() && !it.startsWith("Chery SDK:") }
     return when {
         // 已知码 + 无服务端内文：用我们的固定译文
-        hint != null && reason.isBlank() -> hint
+        hint != null && serverText == null -> hint
         // 已知码 + 有内文：译文为主，服务端原话附在后面供排查
-        hint != null -> "$hint（服务端说明：$reason）"
+        hint != null -> "$hint（服务端说明：$serverText）"
         // 未知码：不编造含义，有内文给内文，没内文给裸码
-        reason.isNotBlank() -> reason
+        serverText != null -> serverText
         else -> "执行失败（码 $code）"
     }
 }

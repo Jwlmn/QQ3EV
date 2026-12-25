@@ -370,6 +370,7 @@ export default {
 		lastState: null,
 		hasSnapshot: false,
 		seq: 0,
+		cmdId: '',
 		timeoutId: null,
 		chunks: {},
 		msgTimer: null,
@@ -597,22 +598,35 @@ export default {
 			return;
 		}
 		if (msg.t === 'result') {
-			this.finishPending(msg.id);
-			this.busy = false;
-			this.busyType = '';
-			if (msg.status === 'success') {
-				this.setMsg('指令已执行');
-				this.requestSnapshot(600);
-			} else if (msg.status === 'pending') {
-				this.setMsg('指令已受理，等待车端确认');
-				this.requestSnapshot(1200);
-			} else if (msg.status === 'uncertain') {
-				this.setMsg(msg.message || '结果不确定，请稍后刷新');
-				this.requestSnapshot(1500);
-			} else {
-				this.setMsg(msg.message || '操作失败');
-				this.requestSnapshot(600);
+			const isCurrentCmd = this.busy && this.busyType === 'cmd' && this.cmdId && msg.id === this.cmdId;
+			// 另一条指令正在执行时忽略上一条指令的迟到回执，避免误清当前 busy 状态。
+			if (this.busy && this.busyType === 'cmd' && !isCurrentCmd) {
+				return;
 			}
+			if (isCurrentCmd) {
+				this.finishPending(msg.id);
+				this.busy = false;
+				this.busyType = '';
+				this.cmdId = '';
+			}
+			this.applyResultMessage(msg);
+			return;
+		}
+	},
+
+	applyResultMessage(msg) {
+		if (msg.status === 'success') {
+			this.setMsg(msg.message || '指令已执行');
+			this.requestSnapshot(600);
+		} else if (msg.status === 'pending') {
+			this.setMsg(msg.message || '指令已受理，等待车端确认');
+			this.requestSnapshot(1200);
+		} else if (msg.status === 'uncertain') {
+			this.setMsg(msg.message || '结果不确定，请稍后刷新');
+			this.requestSnapshot(1500);
+		} else {
+			this.setMsg(msg.message || '操作失败');
+			this.requestSnapshot(600);
 		}
 	},
 
@@ -888,6 +902,7 @@ export default {
 		}
 		this.busy = false;
 		this.busyType = '';
+		this.cmdId = '';
 	},
 
 	requestSnapshot(delayMs) {
@@ -917,7 +932,7 @@ export default {
 				this.busy = false;
 				this.busyType = '';
 				this.setMsg('手机未连接');
-				return;
+				return '';
 			}
 			const id = 'q' + (++this.seq);
 			const req = { v: 1, id: id, t: type };
@@ -929,14 +944,19 @@ export default {
 				this.timeoutId = null;
 				this.busy = false;
 				this.busyType = '';
+				this.cmdId = '';
 				this.setMsg('手机响应超时，请重试');
 			}, timeoutMs);
+			if (type === 'cmd') this.cmdId = id;
 			this.dispatchObject(req);
+			return id;
 		} catch (e) {
 			this.busy = false;
 			this.busyType = '';
+			this.cmdId = '';
 			this.setDebug('req err');
 			this.setMsg('请求异常');
+			return '';
 		}
 	},
 
@@ -954,6 +974,7 @@ export default {
 						this.finishPending(obj.id);
 						this.busy = false;
 						this.busyType = '';
+						this.cmdId = '';
 						this.setMsg('发送失败' + (code ? '（' + code + '）' : ''));
 					}
 				});
@@ -981,6 +1002,7 @@ export default {
 								this.finishPending(obj.id);
 								this.busy = false;
 								this.busyType = '';
+								this.cmdId = '';
 								this.setMsg('发送失败' + (code ? '（' + code + '）' : ''));
 							}
 						});
@@ -990,6 +1012,7 @@ export default {
 		} catch (e) {
 			this.busy = false;
 			this.busyType = '';
+			this.cmdId = '';
 			this.setMsg('发送失败');
 		}
 	},

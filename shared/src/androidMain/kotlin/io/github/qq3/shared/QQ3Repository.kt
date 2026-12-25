@@ -719,6 +719,14 @@ class QQ3Repository(
      * 见 TripTrackParsingTest。
      */
     companion object {
+        /**
+         * 传给 `waitMillis` 表示「只等云端受理，不等车端最终回执」。
+         *
+         * 此时提交成功后立即返回 [CommandOutcome.Pending]；需要最终结果时，
+         * 调用方可用返回的 seq 在后台调用 [waitReceipt]。
+         */
+        const val WAIT_ACCEPTED_ONLY = -1L
+
         /** 温度下限：对应车机面板 LO（实车回读为 15） */
         const val MIN_TEMP = AirTemperature.LO
 
@@ -769,6 +777,9 @@ class QQ3Repository(
     }
 
     private fun resolve(ticket: CommandTicket, waitMillis: Long): CommandOutcome {
+        // 负数表示「只等受理、不等车端回执」：提交成功即返回 Pending，
+        // 供手环桥接层先给用户即时反馈，再由调用方在后台查询最终结果。
+        if (waitMillis < 0) return CommandOutcome.Pending(ticket.seq)
         val result: CommandResult = try {
             if (waitMillis > 0) client.waitForCommand(ticket, waitMillis, 3_000)
             else client.commandResult(ticket)
@@ -793,6 +804,22 @@ class QQ3Repository(
             )
             else -> CommandOutcome.Pending(ticket.seq)
         }
+    }
+
+    /**
+     * 查询一条已提交指令的最终回执。
+     *
+     * 配合 [WAIT_ACCEPTED_ONLY] 使用：先提交拿到 seq 并立即给用户「已下发」反馈，
+     * 再在后台用本方法等待车端最终结果。语义与 [submit] 一致：不重发，超时返回 Pending。
+     */
+    fun waitReceipt(
+        vin: String,
+        seq: String,
+        action: String,
+        waitMillis: Long = 30_000,
+    ): CommandOutcome {
+        if (seq.isBlank()) return CommandOutcome.Failed("", "invalid-input", "缺少指令序号")
+        return resolve(CommandTicket(vin, seq, action), waitMillis)
     }
 }
 

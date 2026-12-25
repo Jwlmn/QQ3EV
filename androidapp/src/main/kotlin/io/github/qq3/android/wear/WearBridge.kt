@@ -19,6 +19,7 @@ import io.github.qq3.shared.WearBridgeGate
 import io.github.qq3.shared.WearControlPasswordStore
 import io.github.qq3.shared.WindowMode
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -60,11 +61,19 @@ class WearBridge(
     @Volatile
     private var serviceConnected: Boolean = false
 
-    @Volatile
-    private var listenerRegistered: Boolean = false
+    private val listenerLock = Any()
+
+    /** 当前正在注册或已注册监听的节点 id（避免并发重复 addListener）。 */
+    private var listenerNodeId: String? = null
+
+    /** 已确认注册成功的节点 id。 */
+    private var registeredNodeId: String? = null
 
     @Volatile
     private var lastPermissionRequestAt: Long = 0L
+
+    private val recentRequestsLock = Any()
+    private val recentRequests = LinkedHashMap<String, Long>()
 
     private var cachedVin: String? = null
     private var cachedVehicleName: String? = null
@@ -78,7 +87,10 @@ class WearBridge(
 
         override fun onServiceDisconnected() {
             serviceConnected = false
-            listenerRegistered = false
+            synchronized(listenerLock) {
+                listenerNodeId = null
+                registeredNodeId = null
+            }
             Log.d(TAG, "wear service disconnected")
         }
     }
@@ -114,8 +126,12 @@ class WearBridge(
         runCatching {
             serviceApi.unregisterServiceConnectionListener(serviceListener)
         }
-        nodeId?.let { id ->
+        (nodeId ?: registeredNodeId)?.let { id ->
             runCatching { messageApi.removeListener(id) }
+        }
+        synchronized(listenerLock) {
+            listenerNodeId = null
+            registeredNodeId = null
         }
     }
 
@@ -124,25 +140,53 @@ class WearBridge(
             .addOnSuccessListener { nodes ->
                 val node = nodes.firstOrNull() ?: return@addOnSuccessListener
                 val id = node.id
-                val oldId = nodeId
-                if (id != oldId) {
-                    if (oldId != null) {
-                        runCatching { messageApi.removeListener(oldId) }
+                var oldId: String? = null
+                synchronized(listenerLock) {
+                    if (nodeId != id) {
+                        oldId = nodeId
+                        nodeId = id
+                        listenerNodeId = null
+                        registeredNodeId = null
                     }
-                    nodeId = id
-                    listenerRegistered = false
                 }
+                oldId?.let { runCatching { messageApi.removeListener(it) } }
                 ensurePermission(id)
-                if (!listenerRegistered) {
-                    messageApi.addListener(id, messageListener)
-                        .addOnSuccessListener {
-                            listenerRegistered = true
-                            Log.d(TAG, "message listener registered for $id")
-                        }
-                        .addOnFailureListener { Log.w(TAG, "addListener failed", it) }
-                }
+                ensureMessageListener(id)
             }
             .addOnFailureListener { Log.w(TAG, "getConnectedNodes failed", it) }
+    }
+
+    /**
+     * 同一个节点只注册一次消息监听。
+     *
+     * `refreshNode` 会被启动循环、服务连接回调和 `ensureStarted` 并发调用；
+     * 以前只在 addListener 的成功回调里置位，回调回来前会重复注册，
+     * 导致同一条穿戴端消息被处理多次（例如一次点击重复下发多条车控）。
+     */
+    private fun ensureMessageListener(id: String) {
+        var oldIdToRemove: String? = null
+        synchronized(listenerLock) {
+            if (nodeId != id) return
+            if (listenerNodeId == id) return
+            oldIdToRemove = registeredNodeId?.takeIf { it != id }
+            listenerNodeId = id
+        }
+        oldIdToRemove?.let { runCatching { messageApi.removeListener(it) } }
+        messageApi.addListener(id, messageListener)
+            .addOnSuccessListener {
+                synchronized(listenerLock) {
+                    if (nodeId == id && listenerNodeId == id) {
+                        registeredNodeId = id
+                        Log.d(TAG, "message listener registered for $id")
+                    }
+                }
+            }
+            .addOnFailureListener {
+                synchronized(listenerLock) {
+                    if (listenerNodeId == id) listenerNodeId = null
+                }
+                Log.w(TAG, "addListener failed", it)
+            }
     }
 
     private fun ensurePermission(id: String) {
@@ -192,6 +236,10 @@ class WearBridge(
     private fun handleMessage(obj: JSONObject) {
         val id = obj.optString("id")
         val type = obj.optString("t")
+        if (isDuplicateRequest(obj)) {
+            Log.d(TAG, "ignore duplicate $type id=$id")
+            return
+        }
         scope.launch {
             try {
                 when (type) {
@@ -212,6 +260,44 @@ class WearBridge(
                 sendError(id, type, "手机端处理失败")
             }
         }
+    }
+
+    /**
+     * 同一请求被重复投递时只处理一次。
+     *
+     * 穿戴端每次操作都会生成新的请求 id；重复回调/重复投递会在极短时间内
+     * 到达同一 id + 同一类型/动作，因此用短 TTL 缓存兜底，避免重复下发车控。
+     */
+    private fun isDuplicateRequest(obj: JSONObject): Boolean {
+        val id = obj.optString("id")
+        if (id.isBlank()) return false
+        val key = listOf(
+            id,
+            obj.optString("t"),
+            obj.optString("action"),
+            obj.optString("temp"),
+        ).joinToString("|")
+        val now = System.currentTimeMillis()
+        synchronized(recentRequestsLock) {
+            val iterator = recentRequests.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (now - entry.value > REQUEST_DEDUPE_TTL_MS) iterator.remove()
+            }
+            val previous = recentRequests[key]
+            if (previous != null && now - previous <= REQUEST_DEDUPE_TTL_MS) return true
+            recentRequests[key] = now
+            while (recentRequests.size > MAX_RECENT_REQUESTS) {
+                val oldest = recentRequests.entries.iterator()
+                if (oldest.hasNext()) {
+                    oldest.next()
+                    oldest.remove()
+                } else {
+                    break
+                }
+            }
+        }
+        return false
     }
 
     private fun handleSnapshot(id: String) {
@@ -238,23 +324,49 @@ class WearBridge(
 
         scope.launch {
             try {
+                var vin = ""
                 val outcome = commandMutex.withLock {
                     val error = readyError()
                     if (error != null) {
                         return@withLock CommandOutcome.Failed("", "not-ready", error)
                     }
-                    val vin = resolveVin()
+                    vin = resolveVin()
                     when (action) {
-                        "lock" -> repo.submit(vin, ControlAction.LOCK)
-                        "unlock" -> repo.submit(vin, ControlAction.UNLOCK)
-                        "window_close" -> repo.submit(vin, ControlAction.WINDOW_CLOSE)
-                        "window_vent" -> repo.submit(vin, ControlAction.WINDOW_VENT)
-                        "window_open" -> repo.submit(vin, ControlAction.WINDOW_OPEN)
-                        "air_off" -> repo.submit(vin, ControlAction.AIR_OFF)
+                        "lock" -> repo.submit(
+                            vin,
+                            ControlAction.LOCK,
+                            waitMillis = QQ3Repository.WAIT_ACCEPTED_ONLY,
+                        )
+                        "unlock" -> repo.submit(
+                            vin,
+                            ControlAction.UNLOCK,
+                            waitMillis = QQ3Repository.WAIT_ACCEPTED_ONLY,
+                        )
+                        "window_close" -> repo.submit(
+                            vin,
+                            ControlAction.WINDOW_CLOSE,
+                            waitMillis = QQ3Repository.WAIT_ACCEPTED_ONLY,
+                        )
+                        "window_vent" -> repo.submit(
+                            vin,
+                            ControlAction.WINDOW_VENT,
+                            waitMillis = QQ3Repository.WAIT_ACCEPTED_ONLY,
+                        )
+                        "window_open" -> repo.submit(
+                            vin,
+                            ControlAction.WINDOW_OPEN,
+                            waitMillis = QQ3Repository.WAIT_ACCEPTED_ONLY,
+                        )
+                        "air_off" -> repo.submit(
+                            vin,
+                            ControlAction.AIR_OFF,
+                            waitMillis = QQ3Repository.WAIT_ACCEPTED_ONLY,
+                        )
                         "air_on" -> repo.turnOnAir(
                             vin,
                             (temp ?: AirTemperature.DEFAULT)
                                 .coerceIn(AirTemperature.LO, AirTemperature.HI),
+                            waitMillis = QQ3Repository.WAIT_ACCEPTED_ONLY,
                         )
                         "air_temp" -> if (temp == null) {
                             CommandOutcome.Failed("", "invalid-input", "缺少空调温度")
@@ -262,6 +374,7 @@ class WearBridge(
                             repo.turnOnAir(
                                 vin,
                                 temp.coerceIn(AirTemperature.LO, AirTemperature.HI),
+                                waitMillis = QQ3Repository.WAIT_ACCEPTED_ONLY,
                             )
                         }
                         "find_car" -> {
@@ -273,16 +386,53 @@ class WearBridge(
                                     "请先在手机端「我的 → 手环 / 手表远控」设置控制密码",
                                 )
                             } else {
-                                repo.submit(vin, ControlAction.FIND_CAR, password)
+                                repo.submit(
+                                    vin,
+                                    ControlAction.FIND_CAR,
+                                    password,
+                                    waitMillis = QQ3Repository.WAIT_ACCEPTED_ONLY,
+                                )
                             }
                         }
                         else -> CommandOutcome.Failed("", "unsupported", "不支持的动作")
                     }
                 }
-                sendResult(id, action, outcome)
+                val acceptedSent = sendResult(id, action, outcome)
+                // 受理即回执：后台继续等车端最终结果，拿到成功/明确失败后再补发一条。
+                if (outcome is CommandOutcome.Pending && outcome.seq.isNotBlank() && vin.isNotBlank()) {
+                    awaitFinalReceipt(id, action, vin, outcome.seq, acceptedSent)
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "command $action failed", e)
                 sendError(id, "cmd", "手机端处理失败")
+            }
+        }
+    }
+
+    private fun awaitFinalReceipt(
+        id: String,
+        action: String,
+        vin: String,
+        seq: String,
+        acceptedSent: Job?,
+    ) {
+        scope.launch {
+            try {
+                // 保证「已下发」先于后续最终结果送达穿戴端。
+                acceptedSent?.join()
+                val outcome = repo.waitReceipt(vin, seq, action, FINAL_RECEIPT_WAIT_MS)
+                when (outcome) {
+                    is CommandOutcome.Success,
+                    is CommandOutcome.Uncertain -> sendResult(id, action, outcome)
+                    is CommandOutcome.Failed -> {
+                        // 只有服务端明确回执的失败才补发；网络异常不作为「明确失败」打扰用户。
+                        if (outcome.code.isNotBlank()) sendResult(id, action, outcome)
+                    }
+                    // 超时仍未知：初始的「已下发」已经提示过，不再重复。
+                    is CommandOutcome.Pending -> Unit
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "await receipt for $action failed", e)
             }
         }
     }
@@ -328,7 +478,7 @@ class WearBridge(
         snapshot.dataTime?.let { put("dataTime", it) }
     }
 
-    private fun sendResult(id: String, action: String, outcome: CommandOutcome) {
+    private fun sendResult(id: String, action: String, outcome: CommandOutcome): Job? {
         val status: String
         val message: String
         when (outcome) {
@@ -338,12 +488,15 @@ class WearBridge(
             }
             is CommandOutcome.Pending -> {
                 status = "pending"
-                message = "已受理，等待车端确认"
+                message = "已下发，等待车端确认"
             }
             is CommandOutcome.Failed -> {
                 status = "failed"
-                message = outcome.reason.ifBlank {
-                    outcome.code.ifBlank { "操作失败" }
+                message = when {
+                    outcome.code == "A00082" -> "车辆正在执行上一条指令，请稍后重试"
+                    outcome.reason.isNotBlank() -> outcome.reason
+                    outcome.code.isNotBlank() -> outcome.code
+                    else -> "操作失败"
                 }
             }
             is CommandOutcome.Uncertain -> {
@@ -351,7 +504,7 @@ class WearBridge(
                 message = "结果不确定：${outcome.message}，请稍后刷新确认"
             }
         }
-        send(
+        return send(
             id,
             JSONObject()
                 .put("v", PROTOCOL_VERSION)
@@ -377,10 +530,10 @@ class WearBridge(
         send(id, obj)
     }
 
-    private fun send(id: String, obj: JSONObject) {
-        val node = nodeId ?: return
+    private fun send(id: String, obj: JSONObject): Job? {
+        val node = nodeId ?: return null
         val text = obj.toString()
-        scope.launch {
+        return scope.launch {
             sendMutex.withLock {
                 val parts = if (text.length <= MAX_MESSAGE_CHARS) {
                     listOf(text)
@@ -436,5 +589,8 @@ class WearBridge(
         const val PROTOCOL_VERSION = 1
         const val MAX_MESSAGE_CHARS = 100
         const val PERMISSION_RETRY_MS = 60_000L
+        const val FINAL_RECEIPT_WAIT_MS = 30_000L
+        const val REQUEST_DEDUPE_TTL_MS = 5_000L
+        const val MAX_RECENT_REQUESTS = 128
     }
 }

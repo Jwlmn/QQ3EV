@@ -91,6 +91,16 @@ class FriendlyErrorTest {
     }
 
     @Test
+    fun busyVehicleCodeHasHintAndHidesInternalSdkText() {
+        // A00082 = 车辆正在执行上一条指令；内部 SDK 文案不直接展示
+        assertEquals(
+            "车辆正在执行上一条指令，请稍后重试",
+            friendlyControlFailure("A00082", "Chery SDK: business (A00082)"),
+        )
+        assertEquals("执行失败（码 88）", friendlyControlFailure("88", "Chery SDK: business (88)"))
+    }
+
+    @Test
     fun unknownCodesPassServerTextThrough() {
         // 不编造未知码的含义：有原文显示原文，没原文显示裸码
         assertEquals("车内有钥匙，无法远控", friendlyControlFailure("12", "车内有钥匙，无法远控"))

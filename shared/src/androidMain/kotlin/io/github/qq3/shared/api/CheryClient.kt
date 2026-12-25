@@ -525,7 +525,12 @@ internal class CheryClient(
         return CommandResult.parse(native("/asd/v1/vehicle/control/result", body, timeout = timeout), ticket)
     }
 
-    @Synchronized
+    /**
+     * 轮询等待最终回执。
+     *
+     * 注意：不在整个等待期间持有客户端锁——每次回执请求单独加锁，
+     * 轮询间隔让出锁，避免长时间阻塞车况查询或其他车控请求。
+     */
     fun waitForCommand(
         ticket: CommandTicket,
         timeoutMillis: Long = 50000,
@@ -536,7 +541,9 @@ internal class CheryClient(
         while (true) {
             val remaining = timeoutMillis - (System.nanoTime() - start) / 1000000
             if (remaining <= 0) throw CheryException("timeout", ticket = ticket)
-            val r = receipt(ticket, minOf(this.timeoutMillis.toLong(), remaining).toInt().coerceAtLeast(1))
+            val r = synchronized(this) {
+                receipt(ticket, minOf(this.timeoutMillis.toLong(), remaining).toInt().coerceAtLeast(1))
+            }
             if (r.status in listOf("success", "failed")) return r
             val rest = timeoutMillis - (System.nanoTime() - start) / 1000000
             if (rest <= 0) throw CheryException("timeout", ticket = ticket)
