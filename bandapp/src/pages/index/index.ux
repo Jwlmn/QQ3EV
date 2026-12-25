@@ -1712,7 +1712,7 @@ export default {
 .toast {
 	position: absolute;
 	left: 40px;
-	bottom: 20px;
+	top: 14px;
 	width: 256px;
 	min-height: 34px;
 	padding: 7px 12px;
@@ -2054,7 +2054,7 @@ export default {
 
 .toast-circle {
 	left: 58px;
-	bottom: 12px;
+	top: 42px;
 	width: 220px;
 	min-height: 30px;
 	padding: 5px 10px;
@@ -2275,7 +2275,7 @@ export default {
 
 .toast-compact {
 	left: 44px;
-	bottom: 16px;
+	top: 10px;
 	width: 248px;
 }
 
@@ -2530,7 +2530,7 @@ export default {
 
 .toast-pill {
 	left: 40px;
-	bottom: 24px;
+	top: 28px;
 	width: 256px;
 	min-height: 38px;
 	padding: 8px 14px;
