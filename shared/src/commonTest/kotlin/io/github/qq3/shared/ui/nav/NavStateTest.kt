@@ -25,6 +25,7 @@ class NavStateTest {
         assertEquals(Tab.HOME, Route.Trip.ownerTab)
         assertEquals(Tab.HOME, Route.Charging.ownerTab)
         assertEquals(Tab.HOME, Route.Location.ownerTab)
+        assertEquals(Tab.PROFILE, Route.CommandHistory.ownerTab)
 
         val nav = NavState().push(detail)
         assertEquals(Tab.HOME, nav.tab)
@@ -70,6 +71,10 @@ class NavStateTest {
         val location = NavState().push(Route.Location)
         assertEquals(Tab.HOME, location.tab)
         assertEquals(Route.Home, location.back().route)
+
+        val history = NavState().push(Route.CommandHistory)
+        assertEquals(Tab.PROFILE, history.tab)
+        assertEquals(Route.Profile, history.back().route)
     }
 
     @Test

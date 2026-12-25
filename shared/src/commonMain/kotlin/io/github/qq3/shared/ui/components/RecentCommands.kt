@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.qq3.shared.CommandRecordOutcome
+import io.github.qq3.shared.CommandSource
 import io.github.qq3.shared.RecentCommand
 import io.github.qq3.shared.formatCommandTime
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -34,21 +35,24 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
- * 近期指令卡：本地保存的车控记录。
+ * 近期指令卡：本地保存的最近 [COMMAND_HISTORY_CARD_LIMIT] 条车控记录。
  *
- * 记录只含动作名、结果与时间；不展示服务端原始错误文本，也不含 VIN、
- * 位置或密码。最多保留 [io.github.qq3.shared.RECENT_COMMAND_LIMIT] 条。
+ * 记录只含动作名、结果、时间与来源；不展示服务端原始错误文本，也不含 VIN、
+ * 位置或密码。完整历史在二级页分页展示，点击整张卡片进入。
  */
 @Composable
 fun RecentCommandsCard(
     commands: List<RecentCommand>,
+    /** 本地保存的指令总数（卡片只展示最近几条） */
+    totalCount: Int,
     nowMillis: Long,
     onClear: () -> Unit,
+    onOpenAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
 
-    SurfaceCard(modifier = modifier) {
+    SurfaceCard(modifier = modifier, onClick = onOpenAll) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -61,7 +65,7 @@ fun RecentCommandsCard(
             )
             Spacer(Modifier.width(QQ3Spacing.sm))
             Text(
-                "共 ${commands.size} 条",
+                "共 $totalCount 条",
                 fontSize = QQ3Type.Meta,
                 color = QQ3Colors.InkSecondary,
             )
@@ -93,6 +97,21 @@ fun RecentCommandsCard(
                     RecentCommandRow(command = command, nowMillis = nowMillis)
                 }
             }
+            Spacer(Modifier.height(QQ3Spacing.xs))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = QQ3Spacing.xs),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "查看全部",
+                    fontSize = QQ3Type.Meta,
+                    color = QQ3Colors.Accent,
+                )
+                QQ3Icon(IconKind.ChevronRight, QQ3Colors.Accent, size = 14.dp)
+            }
         }
     }
 
@@ -115,7 +134,7 @@ fun RecentCommandsCard(
 }
 
 @Composable
-private fun RecentCommandRow(
+fun RecentCommandRow(
     command: RecentCommand,
     nowMillis: Long,
 ) {
@@ -149,11 +168,22 @@ private fun RecentCommandRow(
                 color = QQ3Colors.Ink,
                 maxLines = 1,
             )
-            Text(
-                formatCommandTime(command.timestampMillis, nowMillis),
-                fontSize = QQ3Type.Micro,
-                color = QQ3Colors.InkSecondary,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${command.source.label}下发",
+                    fontSize = QQ3Type.Micro,
+                    color = if (command.source == CommandSource.WEAR) {
+                        QQ3Colors.Accent
+                    } else {
+                        QQ3Colors.InkSecondary
+                    },
+                )
+                Text(
+                    " · ${formatCommandTime(command.timestampMillis, nowMillis)}",
+                    fontSize = QQ3Type.Micro,
+                    color = QQ3Colors.InkSecondary,
+                )
+            }
         }
         Text(
             outcomeText,

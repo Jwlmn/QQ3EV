@@ -108,6 +108,7 @@ import io.github.qq3.shared.ui.pages.ClimatePage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.LocationPage
 import io.github.qq3.shared.ui.pages.ProfilePage
+import io.github.qq3.shared.ui.pages.CommandHistoryPage
 import io.github.qq3.shared.AddressResolver
 import io.github.qq3.shared.TiandituKeySettings
 import io.github.qq3.shared.TripEntry
@@ -119,8 +120,9 @@ import io.github.qq3.shared.ui.pages.TripPage
 import io.github.qq3.shared.ui.pages.TripDisabledPage
 import io.github.qq3.shared.CommandHistoryStore
 import io.github.qq3.shared.CommandRecordOutcome
+import io.github.qq3.shared.CommandSource
 import io.github.qq3.shared.RecentCommand
-import io.github.qq3.shared.withRecentCommand
+import io.github.qq3.shared.recordOutcome
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -176,6 +178,14 @@ private data class AirDurationBaseline(val minutes: Int?)
  * 取 500ms 让转圈稳定可见，又不会让人等得不耐烦。
  */
 private const val LOAD_MORE_MIN_MS = 500L
+
+/**
+ * 指令记录下拉刷新指示器的最短展示时长。
+ *
+ * 本地 SQLite 查询通常几毫秒就返回；没有最短时长时刷新指示器一闪而过，
+ * 用户会以为刷新没有生效。取 600ms 让指示器完整停留一次再收回。
+ */
+private const val COMMAND_REFRESH_MIN_MS = 600L
 
 /**
  * 行程记录的展示顺序：日期倒序，同一天内开始时刻倒序。
@@ -313,7 +323,7 @@ internal fun isAuthFailure(e: Throwable): Boolean = when (e) {
 internal fun Route.needsVehiclePolling(): Boolean = when (this) {
     Route.Home, Route.Climate, Route.Profile,
     Route.Charging, Route.Location -> true
-    Route.Trip, is Route.TripTrack -> false
+    Route.Trip, is Route.TripTrack, Route.CommandHistory -> false
 }
 
 /**
@@ -410,14 +420,6 @@ internal fun friendlyControlFailure(code: String, reason: String): String {
         serverText != null -> serverText
         else -> "执行失败（码 $code）"
     }
-}
-
-/** 车控结果 → 近期指令记录的结果（一一对应，不改变原有语义）。 */
-private fun CommandOutcome.recordOutcome(): CommandRecordOutcome = when (this) {
-    is CommandOutcome.Success -> CommandRecordOutcome.Success
-    is CommandOutcome.Pending -> CommandRecordOutcome.Pending
-    is CommandOutcome.Failed -> CommandRecordOutcome.Failed
-    is CommandOutcome.Uncertain -> CommandRecordOutcome.Uncertain
 }
 
 /**
@@ -675,21 +677,81 @@ private fun AppContent(
 
     // ---- 近期指令（本地持久化）----
     //
-    // 只记录动作名、结果与时间；不存 VIN、密码、坐标或服务端原始错误文本。
+    // 只记录动作名、结果、时间与来源；不存 VIN、密码、坐标或服务端原始错误文本。
     // 退出登录 / 会话失效时一并清空，避免下一个账号看到上一个账号的操作记录。
+    // 完整历史存在本地 SQLite（CommandHistoryStore），卡片只展示最近 3 条。
     val commandHistoryStore = remember { CommandHistoryStore(context) }
-    var commandHistory by remember { mutableStateOf(commandHistoryStore.load()) }
+    var commandHistory by remember { mutableStateOf<List<RecentCommand>>(emptyList()) }
+    var commandHistoryCount by remember { mutableStateOf(0) }
+    // 指令记录二级页（分页）
+    var historyItems by remember { mutableStateOf<List<RecentCommand>>(emptyList()) }
+    var historyHasMore by remember { mutableStateOf(false) }
+    var historyLoading by remember { mutableStateOf(false) }
+    var historyLoadingMore by remember { mutableStateOf(false) }
+    var historyRefreshing by remember { mutableStateOf(false) }
+    var historyCursor by remember { mutableStateOf<RecentCommand?>(null) }
 
-    fun recordCommand(label: String, outcome: CommandRecordOutcome) {
-        val updated = commandHistory.withRecentCommand(
-            RecentCommand(
-                timestampMillis = System.currentTimeMillis(),
-                label = label.take(40),
-                outcome = outcome,
-            )
-        )
-        commandHistory = updated
-        commandHistoryStore.save(updated)
+    suspend fun reloadCommandHistory() {
+        val (recent, count) = withContext(Dispatchers.IO) {
+            commandHistoryStore.loadRecent() to commandHistoryStore.count()
+        }
+        commandHistory = recent
+        commandHistoryCount = count
+    }
+
+    /**
+     * 记录一条手机端发起的指令。
+     *
+     * 穿戴端发起的指令由 WearBridge 直接写入同一个存储（来源标记为 WEAR），
+     * 两者都会通过 CommandHistoryStore.changes 通知界面刷新。
+     */
+    suspend fun recordCommand(label: String, outcome: CommandRecordOutcome) {
+        withContext(Dispatchers.IO) {
+            commandHistoryStore.append(label, outcome, CommandSource.PHONE)
+        }
+        reloadCommandHistory()
+    }
+
+    /**
+     * 加载指令记录二级页。
+     *
+     * [reset] 为 true 时从最新一条重新加载；否则按当前游标追加下一页。
+     */
+    suspend fun loadHistoryPage(reset: Boolean) {
+        if (reset) {
+            historyLoading = true
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    commandHistoryStore.loadPage(before = null)
+                }
+                historyItems = page.items
+                historyHasMore = page.hasMore
+                historyCursor = page.items.lastOrNull()
+            } finally {
+                historyLoading = false
+            }
+        } else {
+            if (historyLoadingMore || !historyHasMore) return
+            historyLoadingMore = true
+            try {
+                // 与行程列表一致：加载动画至少展示 [LOAD_MORE_MIN_MS]，
+                // 避免本地查询太快导致转圈一闪而过。
+                val startedAt = System.currentTimeMillis()
+                val page = withContext(Dispatchers.IO) {
+                    commandHistoryStore.loadPage(before = historyCursor)
+                }
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < LOAD_MORE_MIN_MS) delay(LOAD_MORE_MIN_MS - elapsed)
+                if (page.items.isNotEmpty()) {
+                    val seen = historyItems.mapTo(HashSet()) { it.id }
+                    historyItems = historyItems + page.items.filter { it.id !in seen }
+                    historyCursor = page.items.last()
+                }
+                historyHasMore = page.hasMore
+            } finally {
+                historyLoadingMore = false
+            }
+        }
     }
 
     /**
@@ -757,6 +819,15 @@ private fun AppContent(
     val wearPasswordStore = remember { WearControlPasswordStore(context) }
     var wearRemoteEnabled by remember { mutableStateOf(wearSettings.enabled) }
     var wearPasswordSaved by remember { mutableStateOf(wearPasswordStore.hasPassword()) }
+
+    // 启动时读一次本地历史；此后手机端与穿戴端任一侧写入都会通知刷新。
+    LaunchedEffect(Unit) {
+        reloadCommandHistory()
+        CommandHistoryStore.changes.collect {
+            reloadCommandHistory()
+            if (nav.route == Route.CommandHistory) loadHistoryPage(reset = true)
+        }
+    }
 
     /** 锁屏层请求解锁：系统验证成功后才会撤掉锁屏。 */
     fun requestUnlock() {
@@ -1148,6 +1219,11 @@ private fun AppContent(
         nav = NavState()
         pendingConfirmAction = null
         commandHistory = emptyList()
+        commandHistoryCount = 0
+        historyItems = emptyList()
+        historyHasMore = false
+        historyRefreshing = false
+        historyCursor = null
         commandHistoryStore.clear()
     }
 
@@ -2117,6 +2193,9 @@ private fun AppContent(
             // 行程已不再是底部 Tab，改为按 route 触发；仍在进入瞬间开始取数，
             // 避免先闪一帧「暂无行程记录」。
             LaunchedEffect(nav.route, pagerTargetTab, tripEnabled) {
+                if (nav.route == Route.CommandHistory) {
+                    loadHistoryPage(reset = true)
+                }
                 if (tripEnabled &&
                     (nav.route == Route.Trip || nav.route is Route.TripTrack) &&
                     tripSettings == null &&
@@ -2318,11 +2397,20 @@ private fun AppContent(
                             refreshing = snapshotRefreshing,
                             onRefresh = { refresh() },
                             recentCommands = commandHistory,
+                            recentCommandsCount = commandHistoryCount,
                             nowMillis = System.currentTimeMillis(),
+                            onOpenHistory = { nav = nav.push(Route.CommandHistory) },
                             onClearHistory = {
-                                commandHistory = emptyList()
-                                commandHistoryStore.clear()
-                                message = "近期指令已清除"
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { commandHistoryStore.clear() }
+                                    commandHistory = emptyList()
+                                    commandHistoryCount = 0
+                                    historyItems = emptyList()
+                                    historyHasMore = false
+                                    historyRefreshing = false
+                                    historyCursor = null
+                                    message = "近期指令已清除"
+                                }
                             },
                             cacheStats = cacheStats,
                             appVersion = appVersion,
@@ -2490,6 +2578,39 @@ private fun AppContent(
                                 repo.clearSession()
                                 disableWearRemoteOnLogout()
                                 clearLocalState()
+                            },
+                        )
+
+                        Route.CommandHistory -> CommandHistoryPage(
+                            commands = historyItems,
+                            totalCount = commandHistoryCount,
+                            loading = historyLoading,
+                            loadingMore = historyLoadingMore,
+                            hasMore = historyHasMore,
+                            refreshing = historyRefreshing,
+                            nowMillis = System.currentTimeMillis(),
+                            onBack = { nav = nav.back() },
+                            onRefresh = {
+                                if (!historyRefreshing) {
+                                    scope.launch {
+                                        historyRefreshing = true
+                                        val startedAt = System.currentTimeMillis()
+                                        try {
+                                            loadHistoryPage(reset = true)
+                                        } finally {
+                                            // 刷新很快完成时也保留一段可见的过渡，
+                                            // 不让指示器一闪而过。
+                                            val elapsed = System.currentTimeMillis() - startedAt
+                                            if (elapsed < COMMAND_REFRESH_MIN_MS) {
+                                                delay(COMMAND_REFRESH_MIN_MS - elapsed)
+                                            }
+                                            historyRefreshing = false
+                                        }
+                                    }
+                                }
+                            },
+                            onLoadMore = {
+                                scope.launch { loadHistoryPage(reset = false) }
                             },
                         )
 

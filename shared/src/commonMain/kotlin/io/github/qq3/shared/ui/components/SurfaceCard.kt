@@ -2,6 +2,7 @@ package io.github.qq3.shared.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -91,6 +92,8 @@ fun SurfaceCard(
     shape: RoundedCornerShape = RoundedCornerShape(QQ3Shapes.Card),
     contentPadding: Dp = QQ3Spacing.md,
     glass: Boolean = true,
+    /** 整卡可点时的回调（如「近期指令」卡进入完整列表）；null 表示不可点。 */
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -98,6 +101,7 @@ fun SurfaceCard(
             .fillMaxWidth()
             .let { if (glass) it.glassCardSurface(shape) else it.clip(shape).background(QQ3Colors.Surface) }
             .hairlineBorder(shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(contentPadding),
         content = content,
     )

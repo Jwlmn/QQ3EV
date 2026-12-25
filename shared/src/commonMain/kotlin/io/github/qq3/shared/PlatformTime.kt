@@ -17,3 +17,10 @@ internal expect fun localUtcOffsetSeconds(nowMillis: Long): Int
  * commonMain 拿不到平台日期格式化 API，因此由平台提供；用本地时区。
  */
 internal expect fun formatCommandTime(timestampMillis: Long, nowMillis: Long): String
+
+/**
+ * 指令记录的日期分组（本地时区，`yyyy-MM-dd`）。
+ *
+ * 指令历史二级页按天分组展示，与行程记录保持一致的阅读方式。
+ */
+internal expect fun formatCommandDay(timestampMillis: Long): String

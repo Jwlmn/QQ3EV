@@ -63,8 +63,12 @@ fun ProfilePage(
     onRefresh: () -> Unit,
     /** 近期指令记录（本地持久化） */
     recentCommands: List<RecentCommand>,
+    /** 本地保存的指令总数（卡片只展示最近几条） */
+    recentCommandsCount: Int = recentCommands.size,
     nowMillis: Long,
     onClearHistory: () -> Unit,
+    /** 点击「近期指令」卡片进入完整列表 */
+    onOpenHistory: () -> Unit = {},
     /** 行程本地缓存统计；null 表示未启用本地库 */
     cacheStats: TripStoreStats?,
     onClearCache: () -> Unit,
@@ -211,8 +215,10 @@ fun ProfilePage(
 
         RecentCommandsCard(
             commands = recentCommands,
+            totalCount = recentCommandsCount,
             nowMillis = nowMillis,
             onClear = onClearHistory,
+            onOpenAll = onOpenHistory,
         )
 
         SectionCard(title = "安全与互联") {

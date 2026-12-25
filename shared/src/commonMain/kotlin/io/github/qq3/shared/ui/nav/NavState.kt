@@ -52,6 +52,9 @@ sealed interface Route {
 
     /** 当前位置（真实地图 + 导航/寻车/刷新，从爱车页的紧凑卡进入）。 */
     data object Location : Route
+
+    /** 指令记录完整列表（从「我的 → 近期指令」卡片进入）。 */
+    data object CommandHistory : Route
 }
 
 /**
@@ -81,6 +84,7 @@ val Route.ownerTab: Tab
         Route.Trip, is Route.TripTrack, Route.Charging,
         Route.Location -> Tab.HOME
         Route.Profile -> Tab.PROFILE
+        Route.CommandHistory -> Tab.PROFILE
     }
 
 /**

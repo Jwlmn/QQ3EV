@@ -26,3 +26,10 @@ internal actual fun formatCommandTime(timestampMillis: Long, nowMillis: Long): S
         .apply { timeZone = tz }
         .format(Date(timestampMillis))
 }
+
+internal actual fun formatCommandDay(timestampMillis: Long): String {
+    val tz = TimeZone.getDefault()
+    return SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        .apply { timeZone = tz }
+        .format(Date(timestampMillis))
+}

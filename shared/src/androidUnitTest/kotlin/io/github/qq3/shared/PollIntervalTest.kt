@@ -48,8 +48,10 @@ class PollIntervalTest {
         // 这是唯一一处「按功能决定要不要轮询」。
         assertNull(interval(Route.Trip), "行程页不显示车况，不该轮询")
         assertNull(interval(Route.TripTrack("123")), "轨迹页不显示车况，不该轮询")
+        assertNull(interval(Route.CommandHistory), "指令记录页不显示车况，不该轮询")
         assertTrue(!Route.Trip.needsVehiclePolling())
         assertTrue(!Route.TripTrack("123").needsVehiclePolling())
+        assertTrue(!Route.CommandHistory.needsVehiclePolling())
     }
 
     @Test

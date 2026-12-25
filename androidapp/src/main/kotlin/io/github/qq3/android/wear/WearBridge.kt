@@ -11,13 +11,17 @@ import com.xiaomi.xms.wearable.node.NodeApi
 import com.xiaomi.xms.wearable.service.OnServiceConnectionListener
 import com.xiaomi.xms.wearable.service.ServiceApi
 import io.github.qq3.shared.AirTemperature
+import io.github.qq3.shared.CommandHistoryStore
 import io.github.qq3.shared.CommandOutcome
+import io.github.qq3.shared.CommandRecordOutcome
+import io.github.qq3.shared.CommandSource
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.WearBridgeGate
 import io.github.qq3.shared.WearControlPasswordStore
 import io.github.qq3.shared.WindowMode
+import io.github.qq3.shared.recordOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -54,6 +58,8 @@ class WearBridge(
     private val commandMutex = Mutex()
     private val sendMutex = Mutex()
     private val chunks = ConcurrentHashMap<String, ChunkBuffer>()
+    /** 手机端指令历史库：穿戴端下发的指令同样记一条，来源标记为 WEAR。 */
+    private val historyStore = CommandHistoryStore(context)
 
     @Volatile
     private var nodeId: String? = null
@@ -321,8 +327,10 @@ class WearBridge(
     private fun handleCommand(id: String, obj: JSONObject) {
         val action = obj.optString("action")
         val temp = if (obj.has("temp") && !obj.isNull("temp")) obj.optInt("temp") else null
+        val label = labelFor(action, temp)
 
         scope.launch {
+            var recorded = false
             try {
                 var vin = ""
                 val outcome = commandMutex.withLock {
@@ -397,24 +405,74 @@ class WearBridge(
                         else -> CommandOutcome.Failed("", "unsupported", "不支持的动作")
                     }
                 }
+                val recordId = recordHistory(label, outcome)
+                recorded = true
                 val acceptedSent = sendResult(id, action, outcome)
                 // 受理即回执：后台继续等车端最终结果，拿到成功/明确失败后再补发一条。
                 if (outcome is CommandOutcome.Pending && outcome.seq.isNotBlank() && vin.isNotBlank()) {
-                    awaitFinalReceipt(id, action, vin, outcome.seq, acceptedSent)
+                    awaitFinalReceipt(id, action, label, vin, outcome.seq, acceptedSent, recordId)
                 }
             } catch (e: Exception) {
+                if (!recorded) {
+                    runCatching {
+                        historyStore.append(
+                            label,
+                            CommandRecordOutcome.Uncertain,
+                            CommandSource.WEAR,
+                        )
+                    }
+                }
                 Log.e(TAG, "command $action failed", e)
                 sendError(id, "cmd", "手机端处理失败")
             }
         }
     }
 
+    /**
+     * 穿戴端动作名 → 与手机端一致的指令显示名。
+     *
+     * 空调类记录带目标温度，与手机端「空调 25℃」的口径一致；
+     * 未知动作退化为协议里的原始动作名，不编造含义。
+     */
+    private fun labelFor(action: String, temp: Int?): String = when (action) {
+        "lock" -> ControlAction.LOCK.label
+        "unlock" -> ControlAction.UNLOCK.label
+        "window_close" -> ControlAction.WINDOW_CLOSE.label
+        "window_vent" -> ControlAction.WINDOW_VENT.label
+        "window_open" -> ControlAction.WINDOW_OPEN.label
+        "air_off" -> ControlAction.AIR_OFF.label
+        "air_on" -> "空调 ${
+            (temp ?: AirTemperature.DEFAULT).coerceIn(AirTemperature.LO, AirTemperature.HI)
+        }℃"
+        "air_temp" -> temp?.let {
+            "空调 ${it.coerceIn(AirTemperature.LO, AirTemperature.HI)}℃"
+        } ?: "空调温度"
+        "find_car" -> ControlAction.FIND_CAR.label
+        else -> action.ifBlank { "未知指令" }
+    }
+
+    /** 写入一条来源为穿戴端的指令记录；失败不影响车控本身。 */
+    private fun recordHistory(label: String, outcome: CommandOutcome): Long =
+        runCatching {
+            historyStore.append(label, outcome.recordOutcome(), CommandSource.WEAR)
+        }.getOrDefault(-1L)
+
+    /** 两段回执拿到最终结果后，回填同一行记录的结果。 */
+    private fun updateHistory(recordId: Long, outcome: CommandOutcome) {
+        if (recordId <= 0L) return
+        runCatching {
+            historyStore.updateOutcome(recordId, outcome.recordOutcome())
+        }
+    }
+
     private fun awaitFinalReceipt(
         id: String,
         action: String,
+        label: String,
         vin: String,
         seq: String,
         acceptedSent: Job?,
+        recordId: Long,
     ) {
         scope.launch {
             try {
@@ -423,16 +481,22 @@ class WearBridge(
                 val outcome = repo.waitReceipt(vin, seq, action, FINAL_RECEIPT_WAIT_MS)
                 when (outcome) {
                     is CommandOutcome.Success,
-                    is CommandOutcome.Uncertain -> sendResult(id, action, outcome)
+                    is CommandOutcome.Uncertain -> {
+                        sendResult(id, action, outcome)
+                        updateHistory(recordId, outcome)
+                    }
                     is CommandOutcome.Failed -> {
                         // 只有服务端明确回执的失败才补发；网络异常不作为「明确失败」打扰用户。
-                        if (outcome.code.isNotBlank()) sendResult(id, action, outcome)
+                        if (outcome.code.isNotBlank()) {
+                            sendResult(id, action, outcome)
+                            updateHistory(recordId, outcome)
+                        }
                     }
                     // 超时仍未知：初始的「已下发」已经提示过，不再重复。
                     is CommandOutcome.Pending -> Unit
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "await receipt for $action failed", e)
+                Log.w(TAG, "await receipt for $action ($label) failed", e)
             }
         }
     }
