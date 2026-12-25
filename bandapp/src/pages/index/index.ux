@@ -44,6 +44,10 @@
 						</div>
 						<div class="{{cls.metricsRow}}">
 							<div class="{{cls.metric}}">
+								<text class="{{cls.metricLabel}}">温度</text>
+								<text class="{{cls.metricValue}}">{{batteryTempText}}</text>
+							</div>
+							<div class="{{cls.metric}}">
 								<text class="{{cls.metricLabel}}">电压</text>
 								<text class="{{cls.metricValue}}">{{voltageText}}</text>
 							</div>
@@ -189,6 +193,10 @@ function formatVoltage(v) {
 	return formatReading(v) + ' V';
 }
 
+function formatTemperature(v) {
+	return formatReading(v) + ' ℃';
+}
+
 // 车辆上报正=放电、负=充电，显示时翻转成耗电为负、充电为正。
 function formatCurrent(a) {
 	return formatReading(-a) + ' A';
@@ -300,6 +308,7 @@ export default {
 
 		batteryPercent: null,
 		rangeKm: null,
+		batteryTemperature: null,
 		batteryVoltage: null,
 		batteryCurrent: null,
 		batteryPowerKw: null,
@@ -321,6 +330,7 @@ export default {
 		batteryFillClass: 'fill-muted',
 		batteryBarStyle: 'width:0%;',
 		rangeText: '--',
+		batteryTempText: '--',
 		voltageText: '--',
 		currentText: '--',
 		powerText: '--',
@@ -611,8 +621,10 @@ export default {
 		if (data.rangeKm !== undefined && data.rangeKm !== null) {
 			this.rangeKm = data.rangeKm;
 		}
-		// 电压/电流/功率是高压系统实时读数：本次快照缺失时清空，
+		// 电池温度/电压/电流/功率是实时读数：本次快照缺失时清空，
 		// 避免休眠后继续显示上一次的旧值。
+		this.batteryTemperature = (data.batteryTemperature !== undefined && data.batteryTemperature !== null && !isNaN(data.batteryTemperature))
+			? Number(data.batteryTemperature) : null;
 		this.batteryVoltage = (data.batteryVoltage !== undefined && data.batteryVoltage !== null && !isNaN(data.batteryVoltage))
 			? Number(data.batteryVoltage) : null;
 		this.batteryCurrent = (data.batteryCurrent !== undefined && data.batteryCurrent !== null && !isNaN(data.batteryCurrent))
@@ -726,6 +738,8 @@ export default {
 		}
 		this.rangeText = (this.rangeKm === null || this.rangeKm === undefined)
 			? '--' : this.rangeKm + ' km';
+		this.batteryTempText = (this.batteryTemperature === null || this.batteryTemperature === undefined)
+			? '--' : formatTemperature(this.batteryTemperature);
 		this.voltageText = (this.batteryVoltage === null || this.batteryVoltage === undefined)
 			? '--' : formatVoltage(this.batteryVoltage);
 		this.currentText = (this.batteryCurrent === null || this.batteryCurrent === undefined)

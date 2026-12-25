@@ -305,6 +305,7 @@ class WearBridge(
         cachedVehicleName?.let { put("vehicleName", it) }
         snapshot.batteryPercent?.let { put("batteryPercent", it) }
         snapshot.rangeKm?.let { put("rangeKm", it) }
+        snapshot.batteryTemperature?.let { put("batteryTemperature", it) }
         snapshot.batteryVoltage?.let { put("batteryVoltage", it) }
         snapshot.batteryCurrent?.let { put("batteryCurrent", it) }
         snapshot.batteryPowerKw?.let { put("batteryPowerKw", it) }
