@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -76,6 +77,8 @@ fun <T> WheelColumn(
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = state)
     val scope = rememberCoroutineScope()
     val currentOnSelect by rememberUpdatedState(onSelectIndex)
+    val currentSelected by rememberUpdatedState(normalizedSelected)
+    val programmaticScroll = remember { ProgrammaticScroll() }
 
     // 滚动（含松手吸附）过程中，把离视口中心最近的项回写成选择。
     // 用 snapshotFlow 而不是手势回调：无论是拖动、惯性还是点击滚动，
@@ -91,7 +94,37 @@ fun <T> WheelColumn(
         }
             .filterNotNull()
             .distinctUntilChanged()
-            .collect { index -> items.getOrNull(index)?.let { currentOnSelect(index) } }
+            .collect { index ->
+                // 点击触发的滚动过渡期间不回写中间项，选中值以点击目标为准。
+                if (!programmaticScroll.isRunning && index != currentSelected) {
+                    items.getOrNull(index)?.let { currentOnSelect(index) }
+                }
+            }
+    }
+
+    // 外部把 selectedIndex 改成别的值（例如空调时长失败回滚）时，
+    // 把列表滚到对应项，避免「高亮条停在旧项、蓝色文字却已经是新项」的错位。
+    // 用户正在拖动/惯性滚动时不抢手势；滚动停止后 snapshotFlow 会把最终中间项回写。
+    LaunchedEffect(normalizedSelected, items) {
+        if (items.isEmpty()) return@LaunchedEffect
+        // 这次 selectedIndex 变化就是点击过渡的目标，交给 animateScrollToItem 处理；
+        // 但若外部在过渡途中又改了选中项，则允许打断并同步到外部值。
+        if (programmaticScroll.isRunning && programmaticScroll.target == normalizedSelected) {
+            return@LaunchedEffect
+        }
+        if (state.isScrollInProgress && !programmaticScroll.isRunning) return@LaunchedEffect
+        val info = state.layoutInfo
+        // 首次布局前不要主动 scrollToItem：LazyListState 的 initialFirstVisibleItemIndex
+        // 已经负责初始定位，提前滚动反而会被 snapshotFlow 的首帧读数覆盖。
+        if (info.visibleItemsInfo.isEmpty()) return@LaunchedEffect
+        val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+        val centered = nearestCenteredIndex(
+            itemCenters = info.visibleItemsInfo.map { it.index to (it.offset + it.size / 2) },
+            viewportCenter = center,
+        )
+        if (centered != normalizedSelected) {
+            state.scrollToItem(normalizedSelected)
+        }
     }
 
     Box(
@@ -125,8 +158,35 @@ fun <T> WheelColumn(
                         .then(
                             if (enabled) {
                                 Modifier.clickable {
+                                    // 点击后先回写目标项，再用滚动过渡滚到该项：
+                                    // 过渡期间选中值始终是点击目标，立刻点确定也不会选到中间项。
+                                    val token = programmaticScroll.begin(index)
                                     currentOnSelect(index)
-                                    scope.launch { state.animateScrollToItem(index) }
+                                    scope.launch {
+                                        try {
+                                            state.animateScrollToItem(index)
+                                        } finally {
+                                            // 动画正常结束或被手势打断：若这次仍是当前过渡，
+                                            // 用当前视口中心项校准选中值，避免被跳过的
+                                            // snapshotFlow 读数让高亮与选中值永久错位。
+                                            if (programmaticScroll.end(token)) {
+                                                val info = state.layoutInfo
+                                                if (info.visibleItemsInfo.isNotEmpty()) {
+                                                    val center =
+                                                        (info.viewportStartOffset + info.viewportEndOffset) / 2
+                                                    val centered = nearestCenteredIndex(
+                                                        itemCenters = info.visibleItemsInfo.map {
+                                                            it.index to (it.offset + it.size / 2)
+                                                        },
+                                                        viewportCenter = center,
+                                                    )
+                                                    if (centered != null && centered != currentSelected) {
+                                                        currentOnSelect(centered)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             } else {
                                 Modifier
@@ -166,3 +226,30 @@ internal fun nearestCenteredIndex(
     itemCenters: List<Pair<Int, Int>>,
     viewportCenter: Int,
 ): Int? = itemCenters.minByOrNull { (_, center) -> abs(center - viewportCenter) }?.first
+
+/**
+ * 点击触发的滚动过渡状态。
+ *
+ * 用代次 token 而不是简单布尔锁：连续快速点击时，前一次动画被取消后
+ * 在 finally 里不能把后一次动画的锁误释放掉。
+ */
+private class ProgrammaticScroll {
+    private var token = 0
+    var target: Int = -1
+        private set
+
+    val isRunning: Boolean get() = target >= 0
+
+    fun begin(index: Int): Int {
+        token += 1
+        target = index
+        return token
+    }
+
+    /** @return 本次 token 是否仍是当前过渡；被新点击取代时返回 false。 */
+    fun end(token: Int): Boolean {
+        if (this.token != token) return false
+        target = -1
+        return true
+    }
+}
