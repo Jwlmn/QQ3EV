@@ -1105,20 +1105,28 @@ export default {
 			this.setMsg('手机未连接');
 			return;
 		}
-		this.sendCommand(action);
-	},
-
-	onAirPower() {
-		if (!this.ensureReady()) return;
-		if (this.airOn === true) {
+		if (action === 'air_on') {
+			this.sendCommand('air_on', this.airTemperature);
+		} else if (action === 'air_off') {
 			if (this.airTimer) {
 				clearTimeout(this.airTimer);
 				this.airTimer = null;
 			}
 			this.sendCommand('air_off');
 		} else {
-			this.sendCommand('air_on', this.airTemperature);
+			this.sendCommand(action);
 		}
+	},
+
+	onAirPower() {
+		if (!this.ensureReady()) return;
+		const turningOff = this.airOn === true;
+		this.pendingAction = turningOff ? 'air_off' : 'air_on';
+		this.confirmTitle = turningOff ? '关闭空调？' : '开启空调？';
+		this.confirmText = turningOff
+			? '确认后空调将关闭。'
+			: '确认后空调将以 ' + this.airTempText + ' 开启。';
+		this.confirmOn = true;
 	},
 
 	onTempDown() {
@@ -1738,7 +1746,7 @@ export default {
 .toast-layer {
 	position: absolute;
 	left: 0;
-	top: 74px;
+	top: 50px;
 	width: 100%;
 	flex-direction: row;
 	justify-content: center;
@@ -2085,7 +2093,7 @@ export default {
 }
 
 .toast-layer-circle {
-	top: 84px;
+	top: 60px;
 }
 
 .toast-circle {
@@ -2308,7 +2316,7 @@ export default {
 }
 
 .toast-layer-compact {
-	top: 60px;
+	top: 36px;
 }
 
 .toast-compact {
@@ -2565,7 +2573,7 @@ export default {
 }
 
 .toast-layer-pill {
-	top: 118px;
+	top: 94px;
 }
 
 .toast-pill {
