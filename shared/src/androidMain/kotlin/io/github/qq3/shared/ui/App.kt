@@ -76,11 +76,13 @@ import io.github.qq3.shared.WearRemoteSettings
 import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.TrackPoint
 import io.github.qq3.shared.WindowMode
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import io.github.qq3.shared.ui.components.ControlPasswordDialog
+import io.github.qq3.shared.ui.components.ControlConfirmDialog
 import io.github.qq3.shared.ui.components.HomeSkeleton
 import io.github.qq3.shared.ui.nav.NavState
 import io.github.qq3.shared.ui.nav.Route
@@ -98,9 +100,13 @@ import io.github.qq3.shared.AlertDetector
 import io.github.qq3.shared.Notifier
 import io.github.qq3.shared.ChargeSaveResult
 import androidx.activity.compose.BackHandler
-import io.github.qq3.shared.ui.pages.ControlPage
+import io.github.qq3.shared.ui.pages.ChargingPage
+import io.github.qq3.shared.ui.pages.ClimatePage
+import io.github.qq3.shared.ui.pages.HealthPage
 import io.github.qq3.shared.ui.pages.HomePage
+import io.github.qq3.shared.ui.pages.LocationPage
 import io.github.qq3.shared.ui.pages.ProfilePage
+import io.github.qq3.shared.ui.pages.SafetyPage
 import io.github.qq3.shared.AddressResolver
 import io.github.qq3.shared.TiandituKeySettings
 import io.github.qq3.shared.TripEntry
@@ -110,6 +116,10 @@ import io.github.qq3.shared.TripStoreStats
 import io.github.qq3.shared.ui.pages.TripDetailPage
 import io.github.qq3.shared.ui.pages.TripPage
 import io.github.qq3.shared.ui.pages.TripDisabledPage
+import io.github.qq3.shared.CommandHistoryStore
+import io.github.qq3.shared.CommandRecordOutcome
+import io.github.qq3.shared.RecentCommand
+import io.github.qq3.shared.withRecentCommand
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -188,25 +198,25 @@ private val TRIP_ORDER: Comparator<TripEntry> =
  *
  * - [POLL_AFTER_ACTION_MS] 5 秒：用户刚下发车控/空调/手动刷新，正盯着屏幕等回执。
  *   只在操作后 [POLL_FAST_WINDOW_MS] 窗口内生效，不是常态。
- * - [POLL_CONTROL_PAGE_MS] 10 秒：控制页就是车锁/车窗的操作台，用户拿物理钥匙
- *   解锁时界面要跟得上（这正是上一版统一 15 秒要解决的问题，这里给得更快）。
+ * - [POLL_CONTROL_PAGE_MS] 10 秒：空调页需要更快跟上车端温度/开关变化，
+ *   用户可能刚在车机上改过温度。
  * - [POLL_CHARGING_MS] 20 秒：充电中电量与功率都在变，但变化速率是
  *   慢充 ~0.2%/分、快充 ~2%/分，20 秒足够看出趋势，再密是纯浪费。
  * - [POLL_OFFLINE_MS] 45 秒：**只在概览页退避**。离线时快照基本不变，
  *   但「重新上线」本身就是要抓的事件，所以不能退太远（旧版 15 分钟是错的）。
- *   控制页不受此限——用户正盯着看，就该保持快节奏。
+ *   空调页不受此限——用户正盯着看，就该保持快节奏。
  * - [POLL_HOME_MS] 30 秒：爱车页是概览，方向对就行。
  * - 行程页 / 我的页 / 轨迹页：[pollIntervalMs] 返回 null，**完全不轮询**，
  *   这几页根本不显示车况。
  *
  * ## 代价
  *
- * 常驻最大 45s→30s 档，控制页 10s（= 360 次/小时），刚操作时 90 秒窗口内 5s。
+ * 常驻最大 45s→30s 档，空调页 10s（= 360 次/小时），刚操作时 90 秒窗口内 5s。
  * 服务端限流阈值**仍未实测**，若发现请求被拒，优先放大 [POLL_CONTROL_PAGE_MS]。
  */
 internal const val POLL_AFTER_ACTION_MS = 5_000L
 
-/** 控制页可见：车锁/车窗的操作台，钥匙一动就要跟上。 */
+/** 空调页可见：温度/开关需要更快跟上车端。 */
 internal const val POLL_CONTROL_PAGE_MS = 10_000L
 
 /** 充电中（或空调运行中）：电量与功率在变，但不需要秒级。 */
@@ -248,7 +258,7 @@ internal const val POLL_BACKOFF_MAX_MS = 300_000L
  * 当前页面不显示车况时，隔多久再看一眼「页面是否换成需要车况的页」。
  *
  * 为什么不直接用长间隔：切页不会重启 effect（见自动同步处的说明），
- * 若这里等 5 分钟才复查，用户从行程页切回控制页要等 5 分钟才开始快节奏。
+ * 若这里等 5 分钟才复查，用户从行程页切回空调页要等 5 分钟才开始快节奏。
  * 1 秒的代价只是一次状态读取，不发请求。
  */
 internal const val PAGE_IDLE_RECHECK_MS = 1_000L
@@ -284,7 +294,7 @@ internal fun isAuthFailure(e: Throwable): Boolean = when (e) {
  * 这是唯一一处「按功能决定要不要轮询」的地方。
  */
 internal fun Route.needsVehiclePolling(): Boolean = when (this) {
-    Route.Home, Route.Control -> true
+    Route.Home, Route.Climate, Route.Safety, Route.Charging, Route.Health, Route.Location -> true
     Route.Trip, Route.Profile, is Route.TripTrack -> false
 }
 
@@ -295,7 +305,7 @@ internal fun Route.needsVehiclePolling(): Boolean = when (this) {
  *
  * 1. 页面不需要车况 → null（行程/我的/轨迹）
  * 2. 用户刚操作过 → [POLL_AFTER_ACTION_MS]（正等回执，不计代价）
- * 3. 控制页 → [POLL_CONTROL_PAGE_MS]（车锁/车窗操作台）
+ * 3. 空调页 → [POLL_CONTROL_PAGE_MS]（温度/开关需要更快跟上车端）
  * 4. 充电中或空调运行中 → [POLL_CHARGING_MS]（数字在变）
  * 5. 车辆离线 → [POLL_OFFLINE_MS]（快照不变，但要抓重新上线）
  * 6. 其余 → [POLL_HOME_MS]（概览）
@@ -314,7 +324,7 @@ internal fun pollIntervalMs(
     if (!route.needsVehiclePolling()) return null
     val base = when {
         recentlyActed -> POLL_AFTER_ACTION_MS
-        route == Route.Control -> POLL_CONTROL_PAGE_MS
+        route == Route.Climate -> POLL_CONTROL_PAGE_MS
         charging || airOn -> POLL_CHARGING_MS
         offline -> POLL_OFFLINE_MS
         else -> POLL_HOME_MS
@@ -377,6 +387,14 @@ internal fun friendlyControlFailure(code: String, reason: String): String {    v
         reason.isNotBlank() -> reason
         else -> "执行失败（码 $code）"
     }
+}
+
+/** 车控结果 → 近期指令记录的结果（一一对应，不改变原有语义）。 */
+private fun CommandOutcome.recordOutcome(): CommandRecordOutcome = when (this) {
+    is CommandOutcome.Success -> CommandRecordOutcome.Success
+    is CommandOutcome.Pending -> CommandRecordOutcome.Pending
+    is CommandOutcome.Failed -> CommandRecordOutcome.Failed
+    is CommandOutcome.Uncertain -> CommandRecordOutcome.Uncertain
 }
 
 /**
@@ -535,12 +553,15 @@ private fun AppContent(
     val tripEnabled = tiandituWebKey.isNotBlank() && tiandituAndroidKey.isNotBlank()
 
     var snapshot by remember { mutableStateOf<VehicleSnapshot?>(null) }
+    /** 车辆位置的天地图完整地址；null 时由卡片回退显示坐标。 */
+    var vehicleAddress by remember { mutableStateOf<String?>(null) }
+    var vehicleAddressLoading by remember { mutableStateOf(false) }
     var vehicle by remember { mutableStateOf<Vehicle?>(null) }
     var chargeSchedule by remember { mutableStateOf<ChargeSchedule?>(null) }
     /**
      * 预约充电的编辑草稿。
      *
-     * 不能放在 ControlPage 内部：切 Tab 时 ControlPage 会离开组合树，
+     * 不能放在页面内部：切 Tab 时页面会离开组合树，
      * `rememberSaveable` 在那种场景下不保证存活（空调温度踩过同一个坑），
      * 用户改完时段切走再回来，草稿会跳回服务端旧值。
      *
@@ -588,6 +609,25 @@ private fun AppContent(
     val addressResolver = remember(tiandituAndroidKey) {
         AddressResolver(tiandituAndroidKey, placeStore = repo.tripStore)
     }
+
+    // 车辆位置地址：只在坐标或天地图 Android Key 变化时解析一次。
+    // 用 formatted_address（完整地址）而不是行程地名的 POI 名称；失败时
+    // vehicleAddress 保持 null，由 UI 回退显示坐标，不编造地址。
+    LaunchedEffect(snapshot?.latitude, snapshot?.longitude, tiandituAndroidKey) {
+        val lat = snapshot?.latitude
+        val lon = snapshot?.longitude
+        if (lat == null || lon == null || tiandituAndroidKey.isBlank()) {
+            vehicleAddress = null
+            vehicleAddressLoading = false
+            return@LaunchedEffect
+        }
+        vehicleAddress = null
+        vehicleAddressLoading = true
+        vehicleAddress = withContext(Dispatchers.IO) {
+            addressResolver.resolveFormattedAddress(TrackPoint(lon, lat))
+        }
+        vehicleAddressLoading = false
+    }
     var loading by remember { mutableStateOf(false) }
     /**
      * 车况下拉刷新进行中。
@@ -609,6 +649,33 @@ private fun AppContent(
      */
     val snapshotMutex = remember { Mutex() }
     var busy by remember { mutableStateOf(false) }
+
+    // ---- 近期指令（本地持久化）----
+    //
+    // 只记录动作名、结果与时间；不存 VIN、密码、坐标或服务端原始错误文本。
+    // 退出登录 / 会话失效时一并清空，避免下一个账号看到上一个账号的操作记录。
+    val commandHistoryStore = remember { CommandHistoryStore(context) }
+    var commandHistory by remember { mutableStateOf(commandHistoryStore.load()) }
+
+    fun recordCommand(label: String, outcome: CommandRecordOutcome) {
+        val updated = commandHistory.withRecentCommand(
+            RecentCommand(
+                timestampMillis = System.currentTimeMillis(),
+                label = label.take(40),
+                outcome = outcome,
+            )
+        )
+        commandHistory = updated
+        commandHistoryStore.save(updated)
+    }
+
+    /**
+     * 等待用户确认的车身动作（车锁/车窗）。
+     *
+     * 以前确认弹窗写在旧控制卡内部；现在爱车首页、安全页都可能发起
+     * 同一动作，所以收口到 App 层，避免每个页面各弹一份、语义走样。
+     */
+    var pendingConfirmAction by remember { mutableStateOf<ControlAction?>(null) }
 
     /**
      * 预约计划保存中。
@@ -834,8 +901,8 @@ private fun AppContent(
      */
     var consecutivePollFailures by remember { mutableIntStateOf(0) }
 
-    // 空调温度提到这里而不是留在 ControlPage 内：
-    // 切 Tab 时 ControlPage 会离开组合树，`rememberSaveable` 在该场景下
+    // 空调温度提到这里而不是留在页面内：
+    // 切 Tab 时页面会离开组合树，`rememberSaveable` 在该场景下
     // 不保证存活（实测切走再回来会跳回默认值）。放在 App 层可跨 Tab 保持。
     //
     // 语义是「最后已知的设定温度」：既存用户在这里点 ± 的输入，也存车端上报值
@@ -1016,6 +1083,8 @@ private fun AppContent(
         loggedIn = false
         vehicle = null
         snapshot = null
+        vehicleAddress = null
+        vehicleAddressLoading = false
         chargeSchedule = null
         chargeDraft = null
         tripSettings = null
@@ -1040,6 +1109,9 @@ private fun AppContent(
         imageAnswer = ""
         smsCode = ""
         nav = NavState()
+        pendingConfirmAction = null
+        commandHistory = emptyList()
+        commandHistoryStore.clear()
     }
 
     /**
@@ -1137,7 +1209,7 @@ private fun AppContent(
     /**
      * 手动刷新车况（下拉刷新）。
      *
-     * @param withChargeSchedule 控制页需要同时刷新预约充电计划。
+     * @param withChargeSchedule 充电管理页需要同时刷新预约充电计划。
      *   若用户正在编辑且草稿与车端计划不同，只更新车端计划，保留用户草稿。
      */
     fun refresh(withChargeSchedule: Boolean = false) {
@@ -1221,6 +1293,7 @@ private fun AppContent(
             busy = true
             try {
                 val outcome = withContext(Dispatchers.IO) { repo.submit(v.vin, action) }
+                recordCommand(action.label, outcome.recordOutcome())
                 onDone(
                     when (outcome) {
                         is CommandOutcome.Success -> "${action.label}：执行成功"
@@ -1283,9 +1356,36 @@ private fun AppContent(
                     }
                 }
             } catch (e: Exception) {
+                recordCommand(action.label, CommandRecordOutcome.Uncertain)
                 onDone("${action.label}：${friendlyError(e)}")
             } finally {
                 busy = false
+            }
+        }
+    }
+
+    /**
+     * 发起一个车控动作的统一入口：
+     * - 需要二次确认的（车锁/车窗）先弹全局确认框；
+     * - 其余动作直接走 [runAction]。
+     *
+     * 寻车需要控制密码，不走这里，由 [pendingCredentialAction] 接管。
+     */
+    fun requestAction(action: ControlAction) {
+        if (action.requiresConfirm) {
+            pendingConfirmAction = action
+        } else {
+            runAction(action)
+        }
+    }
+
+    /** 调起系统地图选择器导航到车；坐标缺失或没有地图应用时给一次提示。 */
+    fun openCarNavigation() {
+        val lon = snapshot?.longitude
+        val lat = snapshot?.latitude
+        if (lon != null && lat != null) {
+            if (!openMapChooser(context, lat, lon)) {
+                message = "无法打开地图应用"
             }
         }
     }
@@ -1494,6 +1594,15 @@ private fun AppContent(
                 val result = withContext(Dispatchers.IO) {
                     repo.saveChargeSchedule(v.vin, draft)
                 }
+                when (result) {
+                    is ChargeSaveResult.Success -> recordCommand("预约充电", CommandRecordOutcome.Success)
+                    is ChargeSaveResult.Pending -> recordCommand("预约充电", CommandRecordOutcome.Pending)
+                    is ChargeSaveResult.Failed -> recordCommand("预约充电", CommandRecordOutcome.Failed)
+                    is ChargeSaveResult.Uncertain -> recordCommand("预约充电", CommandRecordOutcome.Uncertain)
+                    is ChargeSaveResult.Mismatch -> recordCommand("预约充电", CommandRecordOutcome.Uncertain)
+                    // 本地校验未通过，没有发请求，不记入「近期指令」
+                    is ChargeSaveResult.Rejected -> Unit
+                }
                 message = when (result) {
                     is ChargeSaveResult.Success ->
                         "已保存：${draft.startTime} → ${draft.endTime}"
@@ -1515,6 +1624,7 @@ private fun AppContent(
                 // 否则会凭空清空他刚填好的时段。
                 chargeDraft = chargeSchedule?.normalizedForEditing() ?: chargeDraft
             } catch (e: Exception) {
+                recordCommand("预约充电", CommandRecordOutcome.Uncertain)
                 message = "保存失败：${friendlyError(e)}"
             } finally {
                 chargeSaving = false
@@ -1550,6 +1660,7 @@ private fun AppContent(
                 val outcome = withContext(Dispatchers.IO) {
                     repo.submit(v.vin, action, password)
                 }
+                recordCommand(action.label, outcome.recordOutcome())
                 message = when (outcome) {
                     is CommandOutcome.Success -> "${action.label}：执行成功"
                     is CommandOutcome.Pending -> "${action.label}：已受理，回执超时（结果未知，请勿重复操作）"
@@ -1558,6 +1669,7 @@ private fun AppContent(
                 }
                 if (outcome is CommandOutcome.Success) reloadSnapshotQuietly()
             } catch (e: Exception) {
+                recordCommand(action.label, CommandRecordOutcome.Uncertain)
                 message = "${action.label}：${friendlyError(e)}"
             } finally {
                 credentialBusy = false
@@ -1700,7 +1812,7 @@ private fun AppContent(
     //
     // ⚠️⚠️ 这是本文件最容易踩的坑：**key 里只放身份类量**（生命周期、登录态、VIN）。
     //
-    // 档位切换（控制页 → 快档、充电 → 中档）**不通过重启 effect 实现**，
+    // 档位切换（空调页 → 快档、充电 → 中档）**不通过重启 effect 实现**，
     // 而是每轮在循环体里重新算一次间隔。原因：
     // 把 nav.route / airOn / charging / online 放进 key，每次跳变都会取消并重启
     // effect，本轮 `delay` 整段作废、重新计时；而 airOn / online 恰恰是车端会
@@ -1750,8 +1862,8 @@ private fun AppContent(
      * 唤醒信号：让循环不必等满当前档位的 delay 就能重新判定。
      *
      * 为什么需要：档位切换不靠重启 effect（那会让 delay 饿死，见上文），
-     * 但用户从爱车页（30s 档）切到控制页（10s 档）时，如果正卡在一个
-     * 45 秒的离线档 delay 里，他要在控制页干等 45 秒才见到快节奏。
+     * 但用户从爱车页（30s 档）切到空调页（10s 档）时，如果正卡在一个
+     * 45 秒的离线档 delay 里，他要在空调页干等 45 秒才见到快节奏。
      *
      * 唤醒后**不立刻发请求**，只是重新算一次「按已过时间还差多久」——
      * 见循环里的 [lastPollAt]，这样快速切 Tab 不会变成刷接口。
@@ -1772,7 +1884,7 @@ private fun AppContent(
                     consecutiveFailures = consecutivePollFailures,
                 )
                 // 这一页不需要车况：等一小段再回来看。
-                // 用固定短周期而不是长周期，是为了让「切回控制页」尽快生效
+                // 用固定短周期而不是长周期，是为了让「切回空调页」尽快生效
                 // （切页不改 effect 的 key，只能靠复查）。
                 if (interval == null) {
                     withTimeoutOrNull(PAGE_IDLE_RECHECK_MS) { pollWakeUp.receive() }
@@ -1939,20 +2051,24 @@ private fun AppContent(
                 }
             }
 
-            // 进入/滑向行程、我的时按需加载。用 targetPage 而不是 settledPage，
-            // 让页面在滑入动画期间就开始取数，避免先闪一帧「暂无行程记录」。
-            LaunchedEffect(pagerTargetTab, tripEnabled) {
-                when (pagerTargetTab) {
-                    Tab.TRIP -> if (tripEnabled && tripSettings == null && !tripLoading) loadTripData()
-                    Tab.PROFILE -> {
-                        val v = vehicle
-                        if (v != null) {
-                            cacheStats = withContext(Dispatchers.IO) {
-                                repo.tripCacheStats(v.vin)
-                            }
+            // 进入行程二级页 / 我的 Tab 时按需加载。
+            // 行程已不再是底部 Tab，改为按 route 触发；仍在进入瞬间开始取数，
+            // 避免先闪一帧「暂无行程记录」。
+            LaunchedEffect(nav.route, pagerTargetTab, tripEnabled) {
+                if (tripEnabled &&
+                    (nav.route == Route.Trip || nav.route is Route.TripTrack) &&
+                    tripSettings == null &&
+                    !tripLoading
+                ) {
+                    loadTripData()
+                }
+                if (pagerTargetTab == Tab.PROFILE) {
+                    val v = vehicle
+                    if (v != null) {
+                        cacheStats = withContext(Dispatchers.IO) {
+                            repo.tripCacheStats(v.vin)
                         }
                     }
-                    else -> Unit
                 }
             }
 
@@ -1996,104 +2112,149 @@ private fun AppContent(
                             vehicle = vehicle!!,
                             snapshot = snapshot!!,
                             refreshing = snapshotRefreshing,
-                            tiandituWebKey = tiandituWebKey,
+                            busy = busy,
+                            address = vehicleAddress,
+                            addressLoading = vehicleAddressLoading,
+                            airTemperature = AirTemperature.display(
+                                pending = airPendingTemperature,
+                                lastKnown = airTemperature,
+                            ),
+                            airOn = snapshot!!.airOn,
+                            justCommandedAirOn = airCommandedOn,
+                            pendingDoorLocked = pendingDoorLocked,
+                            pendingWindowMode = pendingWindowMode,
                             onRefresh = { refresh() },
-                            onNavigateToCar = {
-                                val lon = snapshot?.longitude
-                                val lat = snapshot?.latitude
-                                if (lon != null && lat != null) {
-                                    if (!openMapChooser(context, lat, lon)) {
-                                        message = "无法打开地图应用"
-                                    }
-                                }
-                            },
-                            active = pagerState.currentPage == page,
+                            onRequestAction = { requestAction(it) },
+                            onFindCar = { pendingCredentialAction = ControlAction.FIND_CAR },
+                            onOpenClimate = { nav = nav.selectTab(Tab.CLIMATE) },
+                            onOpenCharging = { nav = nav.push(Route.Charging) },
+                            onOpenHealth = { nav = nav.push(Route.Health) },
+                            onOpenLocation = { nav = nav.push(Route.Location) },
+                            onOpenTrip = { nav = nav.push(Route.Trip) },
                         )
 
-                        Route.Control -> ControlPage(
+                        Route.Climate -> ClimatePage(
                             snapshot = snapshot!!,
+                            airOn = snapshot!!.airOn,
+                            temperature = airTemperature,
+                            temperatureRange = AirTemperature.LO..AirTemperature.HI,
                             busy = busy,
                             refreshing = snapshotRefreshing,
-                            onRefresh = { refresh(withChargeSchedule = true) },
-                            onAction = { runAction(it) },
-                            airTemperature = airTemperature,
-                            onAirTemperatureChange = {
+                            dataAgeMinutes = snapshot!!.minutesSinceUpdate(System.currentTimeMillis()),
+                            justCommandedOn = airCommandedOn,
+                            pendingTemperature = airPendingTemperature,
+                            onRefresh = { refresh() },
+                            onTemperatureChange = {
                                 // 记下本轮编辑的起点（只在还没有起点时写）：
                                 // 下发被拒时要退回这个值，而不是停在那个
                                 // 车端根本没接受的新温度上。
                                 if (airEditBaseline == null) airEditBaseline = airTemperature
                                 airTemperature = it
                                 // 只有空调开着才产生「待确认下发」：关机时改温度只是
-                                // 预调，不会立刻下发（见下方的防抖 Effect）。若这时也
-                                // 写 pending，它永远等不到车端确认来清除，会一直压住
-                                // 车端值——用户在车机上改了温度 App 就不再跟随。
+                                // 预调，不会立刻下发（见下方的防抖 Effect）。
                                 if (snapshot?.airOn == true) {
                                     airPendingTemperature = it
                                     airRequestSeq++
                                 }
                             },
+                            onToggle = {
+                                if (snapshot?.airOn == true) {
+                                    runAction(ControlAction.AIR_OFF)
+                                } else {
+                                    val temp = airTemperature
+                                    val v = vehicle ?: return@ClimatePage
+                                    // 立刻把「要下发的温度」压到显示层：车端执行完并回报
+                                    // 之前，快照里的 lAreaTemp 还是旧值。
+                                    airPendingTemperature = temp
+                                    scope.launch {
+                                        busy = true
+                                        try {
+                                            val outcome = withContext(Dispatchers.IO) {
+                                                repo.turnOnAir(v.vin, temp)
+                                            }
+                                            recordCommand("空调 $temp℃", outcome.recordOutcome())
+                                            message = when (outcome) {
+                                                is CommandOutcome.Success -> "空调已开启：$temp℃"
+                                                is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
+                                                is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
+                                                is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"
+                                            }
+                                            // 受理即标记：Pending 时结果未知，同样不该断言「已关闭」
+                                            if (outcome is CommandOutcome.Success || outcome is CommandOutcome.Pending) {
+                                                airCommandedOn = true
+                                            } else {
+                                                // 没被受理：撤掉刚压上去的意图值
+                                                airPendingTemperature = null
+                                            }
+                                            if (outcome is CommandOutcome.Success) {
+                                                reloadSnapshotQuietly()
+                                            }
+                                        } catch (e: Exception) {
+                                            recordCommand("空调 $temp℃", CommandRecordOutcome.Uncertain)
+                                            message = "开启失败：${friendlyError(e)}"
+                                            // 抛异常同样没被受理，撤掉意图值
+                                            airPendingTemperature = null
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
+                                }
+                            },
+                        )
+
+                        Route.Safety -> SafetyPage(
+                            snapshot = snapshot!!,
+                            refreshing = snapshotRefreshing,
+                            recentCommands = commandHistory,
+                            nowMillis = System.currentTimeMillis(),
+                            address = vehicleAddress,
+                            addressLoading = vehicleAddressLoading,
+                            onRefresh = { refresh() },
+                            onOpenLocation = { nav = nav.push(Route.Location) },
+                            onOpenHealth = { nav = nav.push(Route.Health) },
+                            onClearHistory = {
+                                commandHistory = emptyList()
+                                commandHistoryStore.clear()
+                                message = "近期指令已清除"
+                            },
+                        )
+
+                        Route.Charging -> ChargingPage(
+                            snapshot = snapshot!!,
+                            refreshing = snapshotRefreshing,
+                            onRefresh = { refresh(withChargeSchedule = true) },
+                            onBack = { nav = nav.back() },
                             chargeDraft = chargeDraft,
-                            // 「改过没」由草稿与车端计划比出来，不额外存一个 flag：
-                            // 多一个状态就要在每个改动点维护，容易忘记复位。
-                            //
-                            // 比较对象取**归一后的**服务端计划（normalizedForEditing）：
-                            // 老计划可能只选了部分星期，草稿会被归一成每天，
-                            // 若直接比原始值会让用户一进页面就看见「保存计划」，
-                            // 却完全不知道自己改了什么。
+                            // 「改过没」由草稿与车端计划比出来，不额外存 flag；
+                            // 比较对象取归一后的服务端计划，避免一进页面就出现「保存」。
                             chargeDraftDirty = chargeDraft != null &&
                                 !chargeDraft!!.sameEditableFieldsAs(
                                     chargeSchedule?.normalizedForEditing()
                                 ),
+                            chargeSaving = chargeSaving,
                             onChargeDraftChange = { chargeDraft = it },
                             onSaveChargeSchedule = { saveChargeSchedule() },
-                            chargeSaving = chargeSaving,
-                            dataAgeMinutes = snapshot!!.minutesSinceUpdate(System.currentTimeMillis()),
-                            justCommandedAirOn = airCommandedOn,
-                            airPendingTemperature = airPendingTemperature,
-                            pendingWindowMode = pendingWindowMode,
-                            pendingDoorLocked = pendingDoorLocked,
-                            // 寻车：先弹密码框，不直接下发
-                            onCredentialAction = { pendingCredentialAction = it },
-                            onTurnOnAir = { temp ->
-                                val v = vehicle ?: return@ControlPage
-                                // 立刻把「要下发的温度」压到显示层：车端执行完并回报
-                                // 之前，快照里的 lAreaTemp 还是旧值（例如车端 24、
-                                // 用户设 26 再开机），不压住就会先闪几秒 24 再跳到 26
-                                // ——2026-12-11 真机实测到的问题。
-                                airPendingTemperature = temp
-                                scope.launch {
-                                    busy = true
-                                    try {
-                                        val outcome = withContext(Dispatchers.IO) {
-                                            repo.turnOnAir(v.vin, temp)
-                                        }
-                                        message = when (outcome) {
-                                            is CommandOutcome.Success -> "空调已开启：$temp℃"
-                                            is CommandOutcome.Pending -> "已受理，回执超时（结果未知，请勿重复操作）"
-                                            is CommandOutcome.Failed -> "开启失败：${friendlyControlFailure(outcome.code, outcome.reason)}"
-                                            is CommandOutcome.Uncertain -> "结果不确定（${outcome.message}），请稍后刷新确认"
-                                        }
-                                        // 受理即标记：Pending 时结果未知，同样不该断言「已关闭」
-                                        if (outcome is CommandOutcome.Success || outcome is CommandOutcome.Pending) {
-                                            airCommandedOn = true
-                                        } else {
-                                            // 没被受理：撤掉刚压上去的意图值，避免它永远等不到
-                                            // 车端确认而长期盖住车端值。此时 lastKnown 仍是用户
-                                            // 设的那个温度，界面不会跳回旧值。
-                                            airPendingTemperature = null
-                                        }
-                                        if (outcome is CommandOutcome.Success) {
-                                            reloadSnapshotQuietly()
-                                        }
-                                    } catch (e: Exception) {
-                                        message = "开启失败：${friendlyError(e)}"
-                                        // 抛异常同样没被受理，撤掉意图值（理由同上）
-                                        airPendingTemperature = null
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            },
+                        )
+
+                        Route.Health -> HealthPage(
+                            snapshot = snapshot!!,
+                            refreshing = snapshotRefreshing,
+                            onRefresh = { refresh() },
+                            onBack = { nav = nav.back() },
+                        )
+
+                        Route.Location -> LocationPage(
+                            snapshot = snapshot!!,
+                            address = vehicleAddress,
+                            addressLoading = vehicleAddressLoading,
+                            tiandituWebKey = tiandituWebKey,
+                            refreshing = snapshotRefreshing,
+                            busy = busy,
+                            onRefresh = { refresh() },
+                            onBack = { nav = nav.back() },
+                            onNavigateToCar = { openCarNavigation() },
+                            onFindCar = { pendingCredentialAction = ControlAction.FIND_CAR },
+                            onOpenMapSettings = { nav = nav.selectTab(Tab.PROFILE) },
                         )
 
                         Route.Profile -> ProfilePage(
@@ -2368,21 +2529,16 @@ private fun AppContent(
                         // 手指拖动时也会在越过阈值后跟着目标页走。
                         current = pagerTargetTab,
                         onSelect = { target ->
-                            if (target == Tab.TRIP && !tripEnabled) {
-                                message = "请先在「我的 → 地图」正确配置并验证天地图 Key"
-                            } else {
-                                // 再点当前 Tab（例如在行程轨迹页点「行程」）：
-                                // 立即回到根页；其它 Tab 等 Pager 停稳后再由
-                                // settledPage 统一更新 nav，避免滑出中的二级页闪变。
-                                if (target == nav.tab) {
-                                    nav = nav.selectTab(target)
-                                }
-                                scope.launch {
-                                    pagerState.animateScrollToPage(target.ordinal)
-                                }
+                            // 再点当前 Tab（例如在行程/充电二级页点「爱车」）：
+                            // 立即回到根页；其它 Tab 等 Pager 停稳后再由
+                            // settledPage 统一更新 nav，避免滑出中的二级页闪变。
+                            if (target == nav.tab) {
+                                nav = nav.selectTab(target)
+                            }
+                            scope.launch {
+                                pagerState.animateScrollToPage(target.ordinal)
                             }
                         },
-                        disabledTabs = if (tripEnabled) emptySet() else setOf(Tab.TRIP),
                         hazeState = backdropState,
                     )
                 }
@@ -2425,9 +2581,20 @@ private fun AppContent(
                            }
                        },
                    )
-               }
-               // 控制密码框：寻车 / 充电启停被点击后弹出。模态，挂在内容层之上。
-               pendingCredentialAction?.let { action ->
+                }
+                // 车锁/车窗二次确认：爱车首页与安全页共用 App 层这一个弹窗。
+                pendingConfirmAction?.let { action ->
+                    ControlConfirmDialog(
+                        action = action,
+                        onConfirm = {
+                            pendingConfirmAction = null
+                            runAction(action)
+                        },
+                        onDismiss = { pendingConfirmAction = null },
+                    )
+                }
+                // 控制密码框：寻车 / 充电启停被点击后弹出。模态，挂在内容层之上。
+                pendingCredentialAction?.let { action ->
                    ControlPasswordDialog(
                        title = action.label,
                        warning = credentialWarning(action),

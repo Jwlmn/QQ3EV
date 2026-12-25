@@ -122,6 +122,32 @@ fun CarTyreView(
 }
 
 /**
+ * 只渲染四轮胎压告警行，不带车图。
+ *
+ * 首页 Hero 已经有一张车图，胎压卡再放一张车图会重复；安全页/健康页
+ * 也只关心四轮状态。QQ3 只有告警标志，没有胎压/胎温数值，因此这里
+ * 只显示「正常 / 告警 / 未知」三态。
+ */
+@Composable
+fun TyreAlarmRow(
+    tyreAlarms: List<Boolean?>,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+    ) {
+        WheelPos.entries.forEachIndexed { i, pos ->
+            TyreCell(
+                pos = pos,
+                state = tyreAlarms.getOrNull(i),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/**
  * 内置车图 `car_qq3_side.png` 的宽高比：1220 / 450。
  * 传给 [CarTyreView] 的 [imageAspectRatio] 时图框刚好贴合，不产生留白。
  */

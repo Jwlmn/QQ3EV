@@ -102,6 +102,34 @@ class AddressResolver(
         return name
     }
 
+    /**
+     * 只解析天地图逆地理编码的 `formatted_address`（完整地址），用于车辆当前位置卡片。
+     *
+     * 与 [resolve] 的区别：不跑周边搜索、不挑 POI 名称，只发 1 次逆地理请求，
+     * 返回类似「河北省沧州市黄骅市滕庄子镇……」的完整地址。缓存 key 加 `addr:`
+     * 前缀，避免与行程地名的缓存互相覆盖。失败返回 null，由 UI 回退显示坐标。
+     */
+    fun resolveFormattedAddress(point: TrackPoint?): String? {
+        if (point == null || !enabled) return null
+        val key = "addr:" + GeoKey.of(point.lon, point.lat)
+
+        synchronized(cache) { cache[key]?.let { return it } }
+        placeStore?.let { store ->
+            runCatching { store.findPlaceName(key) }.getOrNull()?.let { name ->
+                synchronized(cache) { cache[key] = name }
+                return name
+            }
+        }
+
+        val wgs = GeoCoord.gcj02ToWgs84(point.lon, point.lat)
+        val name = runCatching {
+            reverseGeocode(wgs)?.formattedAddress
+        }.getOrNull() ?: return null
+        synchronized(cache) { cache[key] = name }
+        runCatching { placeStore?.savePlaceName(key, name) }
+        return name
+    }
+
     private fun fetch(point: TrackPoint): String? {
         // 领域模型是 GCJ02；天地图使用 WGS84/CGCS2000，在调用边界转回。
         val wgs = GeoCoord.gcj02ToWgs84(point.lon, point.lat)

@@ -30,7 +30,7 @@ enum class IconKind {
     Snowflake, Wind, Hood, Plug, Tyre, Thermometer,
     Fire, Refresh, ChevronDown, ChevronUp, Car, Location,
     ChevronRight, Back, User, Settings, Gauge, Info,
-    Power, Horn, Navigate, Logout,
+    Power, Horn, Navigate, Logout, Shield, Bolt, Clock,
 }
 
 @Composable
@@ -70,6 +70,9 @@ fun QQ3Icon(
             IconKind.Horn -> drawHorn(this, tint, stroke)
             IconKind.Navigate -> drawNavigate(this, tint, stroke)
             IconKind.Logout -> drawLogout(this, tint, stroke)
+            IconKind.Shield -> drawShield(this, tint, stroke)
+            IconKind.Bolt -> drawBolt(this, tint, stroke)
+            IconKind.Clock -> drawClock(this, tint, stroke)
         }
     }
 }
@@ -562,5 +565,53 @@ private fun drawNavigate(d: DrawScope, c: Color, s: Stroke) {
             close()
         }
         drawPath(p, c, style = Stroke(width = s.width, cap = s.cap, join = StrokeJoin.Round))
+    }
+}
+
+/** 盾牌：安全页与车身状态使用。 */
+private fun drawShield(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val p = Path().apply {
+            moveTo(px(12f), px(2.5f))
+            lineTo(px(20f), px(6f))
+            lineTo(px(20f), px(12f))
+            cubicTo(px(20f), px(17f), px(16.5f), px(20f), px(12f), px(21.5f))
+            cubicTo(px(7.5f), px(20f), px(4f), px(17f), px(4f), px(12f))
+            lineTo(px(4f), px(6f))
+            close()
+        }
+        drawPath(p, c, style = Stroke(width = s.width, cap = s.cap, join = StrokeJoin.Round))
+        // 盾内对勾
+        val check = Path().apply {
+            moveTo(px(8.5f), px(12f))
+            lineTo(px(11f), px(14.5f))
+            lineTo(px(15.5f), px(9.5f))
+        }
+        drawPath(check, c, style = Stroke(width = s.width, cap = s.cap, join = StrokeJoin.Round))
+    }
+}
+
+/** 闪电：电量/充电相关入口使用。 */
+private fun drawBolt(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val p = Path().apply {
+            moveTo(px(13.5f), px(2f))
+            lineTo(px(5.5f), px(13.5f))
+            lineTo(px(11f), px(13.5f))
+            lineTo(px(10f), px(22f))
+            lineTo(px(18.5f), px(10f))
+            lineTo(px(13f), px(10f))
+            close()
+        }
+        drawPath(p, c, style = Stroke(width = s.width, cap = s.cap, join = StrokeJoin.Round))
+    }
+}
+
+/** 时钟：近期指令使用。 */
+private fun drawClock(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        drawCircle(c, radius = px(9f), center = Offset(px(12f), px(12f)), style = s)
+        drawLine(c, Offset(px(12f), px(7f)), Offset(px(12f), px(12f)), s.width, StrokeCap.Round)
+        drawLine(c, Offset(px(12f), px(12f)), Offset(px(15.5f), px(14f)), s.width, StrokeCap.Round)
     }
 }

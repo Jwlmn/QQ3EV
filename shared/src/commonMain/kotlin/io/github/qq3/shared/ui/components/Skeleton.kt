@@ -67,51 +67,45 @@ fun HomeSkeleton(modifier: Modifier = Modifier) {
     ) {
         Spacer(Modifier.height(QQ3Spacing.md))
 
-        // 顶栏
+        // 顶栏：车名 + 状态胶囊 + 刷新按钮
         SkeletonBox(Modifier.fillMaxWidth(0.4f), height = 22.dp)
         SkeletonBox(Modifier.fillMaxWidth(0.25f), height = 12.dp)
 
-        // Hero 车图（同比例）
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(QQ3Shapes.Card))
-                .background(Color.White)
-                .padding(QQ3Spacing.md),
+        // Hero 车图
+        SkeletonBox(Modifier.fillMaxWidth(), height = 196.dp, corner = QQ3Shapes.Hero)
+
+        // 续航三列
+        SkeletonBox(Modifier.fillMaxWidth(), height = 96.dp, corner = QQ3Shapes.Card)
+
+        // 充电摘要
+        SkeletonBox(Modifier.fillMaxWidth(), height = 168.dp, corner = QQ3Shapes.Card)
+
+        // 四宫格快捷操作
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
         ) {
-            Column {
-                SkeletonBox(Modifier.fillMaxWidth(), height = 140.dp, corner = 16.dp)
-                Spacer(Modifier.height(QQ3Spacing.md))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    repeat(4) {
-                        SkeletonBox(Modifier.fillMaxWidth(0.18f), height = 30.dp)
-                    }
-                }
+            repeat(4) {
+                SkeletonBox(
+                    Modifier.weight(1f),
+                    height = 96.dp,
+                    corner = QQ3Shapes.Tile,
+                )
             }
         }
 
-        // 控制区
-        SkeletonBox(Modifier.fillMaxWidth(0.2f), height = 13.dp)
-        repeat(2) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-            ) {
-                repeat(3) {
-                    SkeletonBox(
-                        Modifier.fillMaxWidth(0.3f),
-                        height = 72.dp,
-                        corner = QQ3Shapes.Button,
-                    )
-                }
+        // 座舱环境 ∥ 车辆健康
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
+        ) {
+            repeat(2) {
+                SkeletonBox(
+                    Modifier.weight(1f),
+                    height = 120.dp,
+                    corner = QQ3Shapes.Card,
+                )
             }
         }
-
-        // 电量管理入口行（原「场景区」已随快捷场景一起移除）
-        SkeletonBox(Modifier.fillMaxWidth(0.2f), height = 13.dp)
-        SkeletonBox(Modifier.fillMaxWidth(), height = 62.dp, corner = QQ3Shapes.Card)
     }
 }

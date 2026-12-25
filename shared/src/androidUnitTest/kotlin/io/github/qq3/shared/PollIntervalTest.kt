@@ -51,12 +51,17 @@ class PollIntervalTest {
         assertNull(interval(Route.TripTrack("123")), "轨迹页不显示车况，不该轮询")
         assertTrue(!Route.Trip.needsVehiclePolling())
         assertTrue(!Route.Profile.needsVehiclePolling())
+        assertTrue(!Route.TripTrack("123").needsVehiclePolling())
     }
 
     @Test
     fun homeAndControlPagesDoPoll() {
         assertTrue(Route.Home.needsVehiclePolling())
-        assertTrue(Route.Control.needsVehiclePolling())
+        assertTrue(Route.Climate.needsVehiclePolling())
+        assertTrue(Route.Safety.needsVehiclePolling())
+        assertTrue(Route.Charging.needsVehiclePolling())
+        assertTrue(Route.Health.needsVehiclePolling())
+        assertTrue(Route.Location.needsVehiclePolling())
     }
 
     // ---------------- 优先级：从上往下第一个命中 ----------------
@@ -68,7 +73,7 @@ class PollIntervalTest {
         assertEquals(POLL_AFTER_ACTION_MS, interval(Route.Home, recentlyActed = true))
         assertEquals(
             POLL_AFTER_ACTION_MS,
-            interval(Route.Control, recentlyActed = true, charging = true, airOn = true),
+            interval(Route.Climate, recentlyActed = true, charging = true, airOn = true),
         )
         assertEquals(
             POLL_AFTER_ACTION_MS,
@@ -86,7 +91,7 @@ class PollIntervalTest {
     fun controlPageIsFasterThanOverview() {
         // 控制页是车锁/车窗的操作台。上一版统一 15 秒就是为了解决
         // "拿物理钥匙解锁、界面不动"，这里给它比概览更快的档。
-        val control = interval(Route.Control)!!
+        val control = interval(Route.Climate)!!
         val home = interval(Route.Home)!!
         assertEquals(POLL_CONTROL_PAGE_MS, control)
         assertTrue(control < home, "控制页必须比爱车页快")
@@ -100,7 +105,7 @@ class PollIntervalTest {
         assertEquals(POLL_CHARGING_MS, chargingOnHome)
         assertTrue(chargingOnHome < interval(Route.Home)!!, "充电中应快于普通概览")
         assertTrue(
-            chargingOnHome > interval(Route.Control)!!,
+            chargingOnHome > interval(Route.Climate)!!,
             "充电档不该快过控制页——没有用户在看锁的状态",
         )
     }
@@ -130,7 +135,7 @@ class PollIntervalTest {
     fun offlineDoesNotSlowDownControlPage() {
         // 用户正在控制页盯着，车离线不代表他不想看首页数字。
         // 如果离线把控制页也拖慢，就退回到"统一 15 分钟"那个错误上了。
-        assertEquals(POLL_CONTROL_PAGE_MS, interval(Route.Control, offline = true))
+        assertEquals(POLL_CONTROL_PAGE_MS, interval(Route.Climate, offline = true))
     }
 
     @Test
@@ -161,7 +166,7 @@ class PollIntervalTest {
     fun failuresNeverShortenAGap() {
         // 退避用 max 语义：已经确定的档位不该因为"失败"反而变密，
         // 否则等于"出错了就更快地打接口"，越失败压力越大。
-        for (route in listOf(Route.Home, Route.Control)) {
+        for (route in listOf(Route.Home, Route.Climate)) {
             val base = interval(route)!!
             for (failures in 1..10) {
                 val backedOff = interval(route, failures = failures)!!

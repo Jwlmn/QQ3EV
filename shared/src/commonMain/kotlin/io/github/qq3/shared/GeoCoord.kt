@@ -3,6 +3,7 @@ package io.github.qq3.shared
 import kotlin.math.atan2
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -165,6 +166,22 @@ object GeoCoord {
         val kmTenths = (meters / 100.0).roundToInt()
         val km = kmTenths / 10.0
         return if (km >= 100.0) "${km.roundToInt()} km" else "${km} km"
+    }
+
+    /**
+     * 经纬度显示：保留 5 位小数（约 1 米精度），足够定位又不会在窄卡片上挤爆。
+     *
+     * 非有限值返回「—」；负数保留符号，小数部分补足 5 位。
+     */
+    fun formatCoord(value: Double): String {
+        if (!value.isFinite()) return "—"
+        val scaled = round(value * 100_000.0).toLong()
+        val negative = scaled < 0
+        val absScaled = abs(scaled)
+        val whole = absScaled / 100_000
+        val fraction = absScaled % 100_000
+        return (if (negative) "-" else "") +
+            "$whole.${fraction.toString().padStart(5, '0')}"
     }
 
     private fun outOfChina(lon: Double, lat: Double): Boolean =

@@ -32,20 +32,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.qq3.shared.TripStoreStats
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.ui.components.IconKind
-import io.github.qq3.shared.ui.components.PageTopBar
 import io.github.qq3.shared.ui.components.QQ3Icon
-import io.github.qq3.shared.ui.components.PageTitle
+import io.github.qq3.shared.ui.components.GlassIconButton
+import io.github.qq3.shared.ui.components.HeroGradient
 import io.github.qq3.shared.ui.components.SectionCard
 import io.github.qq3.shared.ui.components.ControlPasswordDialog
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -109,33 +105,43 @@ fun ProfilePage(
             .fillMaxSize()
             .background(QQ3Colors.Canvas)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = QQ3Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
     ) {
-        // 退出登录收进标题右侧：原来的「账号」卡片占一整张卡高度，
-        // 页面内容已超出一屏，压缩为标题右侧一个图标按钮。
-        // 用 Box 叠加而不是并排 Row：PageTitle 自带 16dp 上留白，
-        // 并排会让标题比控制页下移，两页切换时标题不齐。
-        Box(Modifier.fillMaxWidth()) {
-            // PageTitle 自带 16dp 上留白，这里不再另加 Spacer——
-            // 否则本页标题会比控制页低 16dp，两页并排切看会明显不齐。
-            PageTitle("我的")
-            Box(
+        HeroGradient {
+            Row(
                 Modifier
-                    .align(Alignment.TopEnd)
-                    // 48dp 触控区与 20sp 标题文字垂直居中（文字高约 24dp）
-                    .padding(top = QQ3Spacing.xs)
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(QQ3Shapes.Small))
-                    .clickable(role = Role.Button, onClickLabel = "退出登录") {
-                        confirmLogout = true
-                    }
-                    .semantics { contentDescription = "退出登录" },
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(horizontal = QQ3Spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                QQ3Icon(IconKind.Logout, QQ3Colors.Danger, size = 22.dp)
+                Column(Modifier.weight(1f)) {
+                    Spacer(Modifier.height(QQ3Spacing.sm))
+                    Text(
+                        "我的",
+                        fontSize = QQ3Type.PageTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = QQ3Colors.Ink,
+                    )
+                    Text(
+                        "账号、车辆与本机设置",
+                        fontSize = QQ3Type.Meta,
+                        color = QQ3Colors.InkSecondary,
+                    )
+                }
+                GlassIconButton(
+                    icon = IconKind.Logout,
+                    contentDescription = "退出登录",
+                    onClick = { confirmLogout = true },
+                    tint = QQ3Colors.Danger,
+                )
             }
         }
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = QQ3Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
+        ) {
 
         // 6 张独立卡合并为 4 张：每张卡都有标题、内边距与卡间距，拆得越碎越占高度。
         // 这里只合并分组与只读行，开关、弹窗和回调行为保持不变。
@@ -372,7 +378,8 @@ fun ProfilePage(
             }
         }
 
-        // 尾部不留白，理由同 ControlPage。
+        Spacer(Modifier.height(QQ3Spacing.lg))
+        }
     }
 
     if (confirmClearCache) {

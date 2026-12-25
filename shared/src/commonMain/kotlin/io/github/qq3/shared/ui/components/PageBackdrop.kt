@@ -37,15 +37,27 @@ fun PageBackdrop(
             .hazeSource(hazeState)
             .background(QQ3Colors.Canvas)
             .drawBehind {
-                // 左上偏蓝、右下偏中性，两团柔光斜向铺开
+                // 左上偏蓝、右上偏暖、右下偏中性，三团柔光斜向铺开。
+                // 顶部两团对应参考图的「车图/座舱照片」氛围，但保持极低 alpha，
+                // 只给玻璃卡片提供可折射的层次，不抢正文。
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            QQ3Colors.Accent.copy(alpha = 0.05f),
+                            QQ3Colors.Accent.copy(alpha = 0.07f),
                             Color.Transparent,
                         ),
                         center = Offset(size.width * 0.15f, size.height * 0.06f),
                         radius = size.minDimension * 0.85f,
+                    ),
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            QQ3Colors.HeroWarm.copy(alpha = 0.55f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.95f, size.height * 0.02f),
+                        radius = size.minDimension * 0.7f,
                     ),
                 )
                 drawRect(

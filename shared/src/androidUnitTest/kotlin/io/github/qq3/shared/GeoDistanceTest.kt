@@ -79,4 +79,14 @@ class GeoDistanceTest {
         assertEquals("—", GeoCoord.formatDistance(Double.POSITIVE_INFINITY))
         assertEquals("—", GeoCoord.formatDistance(-5.0))
     }
+
+    @Test
+    fun formatCoordKeepsFiveDecimals() {
+        assertEquals("38.36095", GeoCoord.formatCoord(38.36095104414662))
+        assertEquals("117.31584", GeoCoord.formatCoord(117.31584138225786))
+        assertEquals("-0.50000", GeoCoord.formatCoord(-0.5))
+        assertEquals("0.00000", GeoCoord.formatCoord(0.0))
+        assertEquals("—", GeoCoord.formatCoord(Double.NaN))
+        assertEquals("—", GeoCoord.formatCoord(Double.POSITIVE_INFINITY))
+    }
 }

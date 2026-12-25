@@ -10,3 +10,10 @@ package io.github.qq3.shared
  * commonMain 拿不到平台时区 API，因此声明为 expect，由各平台提供实际值。
  */
 internal expect fun localUtcOffsetSeconds(nowMillis: Long): Int
+
+/**
+ * 近期指令的时间显示：当天只显示 HH:mm，跨天显示 MM-dd HH:mm。
+ *
+ * commonMain 拿不到平台日期格式化 API，因此由平台提供；用本地时区。
+ */
+internal expect fun formatCommandTime(timestampMillis: Long, nowMillis: Long): String

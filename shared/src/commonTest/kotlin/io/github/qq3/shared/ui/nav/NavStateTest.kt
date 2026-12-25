@@ -9,8 +9,8 @@ class NavStateTest {
     @Test
     fun tabRootsAndOwnersAreConsistent() {
         assertEquals(Route.Home, Tab.HOME.rootRoute)
-        assertEquals(Route.Control, Tab.CONTROL.rootRoute)
-        assertEquals(Route.Trip, Tab.TRIP.rootRoute)
+        assertEquals(Route.Climate, Tab.CLIMATE.rootRoute)
+        assertEquals(Route.Safety, Tab.SAFETY.rootRoute)
         assertEquals(Route.Profile, Tab.PROFILE.rootRoute)
 
         Tab.entries.forEach { tab ->
@@ -19,12 +19,16 @@ class NavStateTest {
     }
 
     @Test
-    fun secondaryRouteBelongsToTripTab() {
+    fun secondaryRoutesBelongToTheirEntryTabs() {
         val detail = Route.TripTrack("trip-1")
-        assertEquals(Tab.TRIP, detail.ownerTab)
+        assertEquals(Tab.HOME, detail.ownerTab)
+        assertEquals(Tab.HOME, Route.Trip.ownerTab)
+        assertEquals(Tab.HOME, Route.Charging.ownerTab)
+        assertEquals(Tab.SAFETY, Route.Health.ownerTab)
+        assertEquals(Tab.SAFETY, Route.Location.ownerTab)
 
         val nav = NavState().push(detail)
-        assertEquals(Tab.TRIP, nav.tab)
+        assertEquals(Tab.HOME, nav.tab)
         assertEquals(detail, nav.route)
         assertTrue(nav.isSecondary)
         assertTrue(nav.showsBottomNav)
@@ -32,7 +36,7 @@ class NavStateTest {
 
     @Test
     fun selectTabResetsSecondaryPageToTargetRoot() {
-        val detail = NavState(tab = Tab.TRIP, route = Route.TripTrack("trip-1"))
+        val detail = NavState(tab = Tab.HOME, route = Route.TripTrack("trip-1"))
 
         // 在二级页左右滑动到相邻 Tab：进入目标 Tab 的根页。
         val swipedToProfile = detail.selectTab(Tab.PROFILE)
@@ -40,20 +44,36 @@ class NavStateTest {
         assertEquals(Route.Profile, swipedToProfile.route)
         assertFalse(swipedToProfile.isSecondary)
 
-        // 再滑回行程：回到行程根页，不恢复之前的二级页。
-        val swipedBackToTrip = swipedToProfile.selectTab(Tab.TRIP)
-        assertEquals(Tab.TRIP, swipedBackToTrip.tab)
-        assertEquals(Route.Trip, swipedBackToTrip.route)
-        assertFalse(swipedBackToTrip.isSecondary)
+        // 再滑回爱车：回到爱车根页，不恢复之前的二级页。
+        val swipedBackHome = swipedToProfile.selectTab(Tab.HOME)
+        assertEquals(Tab.HOME, swipedBackHome.tab)
+        assertEquals(Route.Home, swipedBackHome.route)
+        assertFalse(swipedBackHome.isSecondary)
     }
 
     @Test
     fun backFromTripTrackReturnsToTripList() {
-        val detail = NavState(tab = Tab.TRIP, route = Route.TripTrack("trip-1"))
+        val detail = NavState(tab = Tab.HOME, route = Route.TripTrack("trip-1"))
         val back = detail.back()
 
-        assertEquals(Tab.TRIP, back.tab)
+        assertEquals(Tab.HOME, back.tab)
         assertEquals(Route.Trip, back.route)
-        assertFalse(back.isSecondary)
+        // 行程列表本身现在是爱车 Tab 下的二级页，所以返回后仍是二级页。
+        assertTrue(back.isSecondary)
+    }
+
+    @Test
+    fun backFromOtherSecondaryPagesReturnsToOwnerRoot() {
+        val charging = NavState().push(Route.Charging)
+        assertEquals(Tab.HOME, charging.tab)
+        assertEquals(Route.Home, charging.back().route)
+
+        val health = NavState().push(Route.Health)
+        assertEquals(Tab.SAFETY, health.tab)
+        assertEquals(Route.Safety, health.back().route)
+
+        val location = NavState().push(Route.Location)
+        assertEquals(Tab.SAFETY, location.tab)
+        assertEquals(Route.Safety, location.back().route)
     }
 }

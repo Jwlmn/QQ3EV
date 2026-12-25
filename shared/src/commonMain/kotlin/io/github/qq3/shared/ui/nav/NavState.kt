@@ -5,23 +5,26 @@ import io.github.qq3.shared.ui.components.IconKind
 /**
  * 底部导航的 Tab。
  *
- * 「爱车」是概览与入口，「控制」是操作，「行程」是行程记录，「我的」是账号与设置。
+ * 2026-12-25 UI 重构后采用四 Tab：
+ * - 「爱车」是概览与快捷入口；
+ * - 「空调」专注空调开关与目标温度；
+ * - 「安全」是位置、寻车与车身状态；
+ * - 「我的」是账号与本机设置。
  *
- * 没有独立的「状态」Tab（2026-12-12 删除）：开关状态、驻车与累计里程已并入
- * 爱车页，单独一页只是重复同一份快照。
+ * 行程、充电管理、车辆健康、当前位置改为二级页，不再占用底部导航。
  */
 enum class Tab(
     val label: String,
     val icon: IconKind,
 ) {
-    /** 纯展示：车图 + 四轮胎压 + 三指标 + 当前位置 */
+    /** 概览：车图 Hero + 续航/充电 + 快捷操作 + 座舱/健康/位置/行程入口 */
     HOME("爱车", IconKind.Car),
 
-    /** 6 个控制动作 + 空调 + 电量与预约充电（全部内联） */
-    CONTROL("控制", IconKind.Lock),
+    /** 空调：开关 + 15–31℃ 温度设定（保留 App 层防抖与待确认语义） */
+    CLIMATE("空调", IconKind.Snowflake),
 
-    /** 行程记录：行程列表 + 单次轨迹（三级页） */
-    TRIP("行程", IconKind.Location),
+    /** 安全：车辆位置/寻车/车身状态/胎压/近期指令 */
+    SAFETY("安全", IconKind.Shield),
 
     PROFILE("我的", IconKind.User),
 }
@@ -33,19 +36,29 @@ enum class Tab(
  */
 sealed interface Route {
     data object Home : Route
-    data object Control : Route
+    data object Climate : Route
+    data object Safety : Route
     data object Profile : Route
 
-    /** 行程记录列表（Tab 根页面，见 [Tab.TRIP]） */
+    /** 行程记录列表（从爱车页进入的二级页） */
     data object Trip : Route
 
     /**
-     * 单次行程轨迹（三级页，从行程记录列表点击进入）。
+     * 单次行程轨迹（从行程记录列表点击进入）。
      *
      * [id] 是服务端行程 id；用它定位要展示的那一段。
      * 返回时回到 [Trip] 列表页（见 NavState.back 的两级回退）。
      */
     data class TripTrack(val id: String) : Route
+
+    /** 充电管理（电量明细 + 预约充电，从爱车页进入）。 */
+    data object Charging : Route
+
+    /** 车辆健康（胎压告警 + 电池读数 + 车身状态，从安全页/爱车页进入）。 */
+    data object Health : Route
+
+    /** 当前位置（真实地图 + 导航/寻车/刷新，从爱车页/安全页的紧凑卡进入）。 */
+    data object Location : Route
 }
 
 /**
@@ -57,8 +70,8 @@ sealed interface Route {
 val Tab.rootRoute: Route
     get() = when (this) {
         Tab.HOME -> Route.Home
-        Tab.CONTROL -> Route.Control
-        Tab.TRIP -> Route.Trip
+        Tab.CLIMATE -> Route.Climate
+        Tab.SAFETY -> Route.Safety
         Tab.PROFILE -> Route.Profile
     }
 
@@ -72,8 +85,10 @@ val Tab.rootRoute: Route
 val Route.ownerTab: Tab
     get() = when (this) {
         Route.Home -> Tab.HOME
-        Route.Control -> Tab.CONTROL
-        Route.Trip, is Route.TripTrack -> Tab.TRIP
+        Route.Climate -> Tab.CLIMATE
+        Route.Safety -> Tab.SAFETY
+        Route.Trip, is Route.TripTrack, Route.Charging -> Tab.HOME
+        Route.Health, Route.Location -> Tab.SAFETY
         Route.Profile -> Tab.PROFILE
     }
 
@@ -99,15 +114,11 @@ data class NavState(
     /**
      * 是否显示底部导航。
      *
-     * 与 [isSecondary] 分开，是因为两者在「行程轨迹」页上诉求相反：
-     * - 导航要显示（用户希望从轨迹页也能切 Tab）
-     * - 返回仍要回列表（不能把三级页当根页，否则系统返回会退出应用）
-     *
-     * 若直接把它加进 [TAB_ROOTS]，`isSecondary` 会连带变 false，
-     * 返回手势就失效了——这是拆成两个属性的唯一原因。
+     * 参考图的二级页仍保留底部导航，用户随时可以切到别的 Tab；
+     * 返回语义仍由 [isSecondary] 决定（二级页返回上级，而不是退出应用）。
      */
     val showsBottomNav: Boolean
-        get() = !isSecondary || route is Route.TripTrack
+        get() = true
 
     /** 点击底部 Tab：切 Tab 并回到该 Tab 的根页面 */
     fun selectTab(target: Tab): NavState = NavState(

@@ -59,6 +59,19 @@ object QQ3Colors {
     val BatteryHigh = Color(0xFF12B76A)
     val BatteryMid = Color(0xFFF79009)
     val BatteryLow = Color(0xFFF04438)
+
+    // ---- Hero 渐变 ----
+    /**
+     * 车图/空调页顶部的柔光渐变。
+     *
+     * 参考图用照片铺满顶部，本项目没有官方内饰/场景照片，因此改用
+     * 「淡蓝 → 雾白 → 暖光」的浅色渐变托住车图与玻璃卡片。所有颜色都
+     * 保持高亮度，确保叠在上面的 [Ink] 文字仍有足够对比度。
+     */
+    val HeroTop = Color(0xFFE7EEFF)
+    val HeroMid = Color(0xFFF4F7FF)
+    val HeroWarm = Color(0xFFFFEFE4)
+    val HeroBottom = Color(0xFFF7F8FA)
 }
 
 /**
@@ -72,6 +85,10 @@ object QQ3Shapes {
     val Button = 12.dp
     val Chip = 10.dp
     val Small = 8.dp
+    /** 顶部 Hero 与浮层大卡：比普通卡片更圆，参考图的大圆角语言。 */
+    val Hero = 24.dp
+    /** 快捷磁贴：介于卡片与按钮之间的圆角。 */
+    val Tile = 18.dp
 }
 
 /** 间距刻度 */
@@ -98,6 +115,14 @@ private val qq3ColorScheme = lightColorScheme(
     onSurface = QQ3Colors.Ink,
     surfaceVariant = QQ3Colors.SurfaceMuted,
     onSurfaceVariant = QQ3Colors.InkSecondary,
+    // Material3 的 AlertDialog 默认使用 surfaceContainerHigh，不覆盖会落到
+    // 默认紫色调，和本项目的浅灰白卡不搭。这里把容器层级全部收成白色。
+    surfaceContainerLowest = QQ3Colors.Surface,
+    surfaceContainerLow = QQ3Colors.Surface,
+    surfaceContainer = QQ3Colors.Surface,
+    surfaceContainerHigh = QQ3Colors.Surface,
+    surfaceContainerHighest = QQ3Colors.Surface,
+    surfaceTint = QQ3Colors.Accent,
     error = QQ3Colors.Danger,
     onError = Color.White,
     outline = QQ3Colors.Neutral,
@@ -123,6 +148,7 @@ private val qq3ColorScheme = lightColorScheme(
  *
  * | 档位 | 字号 | 用途 |
  * | --- | --- | --- |
+ * | [Hero] | 40 | 页面顶部大号读数（电量百分比、空调目标温度） |
  * | [Display] | 32 | 页面级大号读数（电量百分比、车图占位字） |
  * | [Metric] | 28 | 卡内中号读数（空调温度） |
  * | [PageTitle] | 20 | 页面大标题：Tab 根页、登录页、全屏错误页 |
@@ -143,6 +169,8 @@ private val qq3ColorScheme = lightColorScheme(
  *   统一到 14sp 后仍有余量，**不要回升**。
  */
 object QQ3Type {
+    /** 40 — 页面顶部 Hero 读数 */
+    val Hero = 40.sp
     /** 32 — 页面级大号读数 */
     val Display = 32.sp
     /** 28 — 卡内中号读数 */
