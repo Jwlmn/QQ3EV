@@ -105,12 +105,19 @@ fun ProfilePage(
     /** 正在检查 GitHub 更新 */
     updateChecking: Boolean = false,
     onCheckUpdate: () -> Unit = {},
+    /** 诊断日志摘要（大小 / 最近写入时间） */
+    logSummary: String = "暂无日志",
+    /** 导出诊断日志（通过系统分享） */
+    onExportLog: () -> Unit = {},
+    /** 清除本机诊断日志 */
+    onClearLog: () -> Unit = {},
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var showWearPasswordDialog by remember { mutableStateOf(false) }
     var showMapKeyDialog by remember { mutableStateOf(false) }
     var confirmClearMapKeys by remember { mutableStateOf(false) }
+    var confirmClearLog by remember { mutableStateOf(false) }
     val mapKeysConfigured = tiandituWebKey.isNotBlank() && tiandituAndroidKey.isNotBlank()
 
     LaunchedEffect(tiandituKeySaveVersion) {
@@ -393,6 +400,55 @@ fun ProfilePage(
             }
         }
 
+        SectionCard(title = "诊断日志") {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = QQ3Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    QQ3Icon(IconKind.Info, QQ3Colors.Accent, size = 20.dp)
+                    Spacer(Modifier.size(QQ3Spacing.sm))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "本机诊断日志",
+                            fontSize = QQ3Type.Value,
+                            fontWeight = FontWeight.Medium,
+                            color = QQ3Colors.Ink,
+                        )
+                        Text(
+                            logSummary,
+                            fontSize = QQ3Type.Meta,
+                            color = QQ3Colors.InkSecondary,
+                        )
+                    }
+                }
+
+                Text(
+                    "排查问题时：先清除日志 → 复现问题 → 导出日志。" +
+                        "日志仅保存在本机，不包含 token、VIN、密码等敏感信息。",
+                    fontSize = QQ3Type.Meta,
+                    color = QQ3Colors.InkSecondary,
+                )
+
+                ActionRow(
+                    icon = IconKind.Info,
+                    title = "导出日志",
+                    subtitle = "通过系统分享发送日志文件",
+                    onClick = onExportLog,
+                )
+
+                ActionRow(
+                    icon = IconKind.Refresh,
+                    title = "清除日志",
+                    subtitle = "删除本机保存的全部诊断日志",
+                    onClick = { confirmClearLog = true },
+                    danger = true,
+                )
+            }
+        }
+
         SectionCard(title = "关于") {
             Row(
                 Modifier
@@ -507,6 +563,23 @@ fun ProfilePage(
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearMapKeys = false }) { Text("取消") }
+            },
+        )
+    }
+
+    if (confirmClearLog) {
+        AlertDialog(
+            onDismissRequest = { confirmClearLog = false },
+            title = { Text("清除诊断日志？") },
+            text = { Text("将删除本机保存的全部诊断日志。建议先复现问题再导出，清除后无法找回。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearLog = false
+                    onClearLog()
+                }) { Text("清除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearLog = false }) { Text("取消") }
             },
         )
     }

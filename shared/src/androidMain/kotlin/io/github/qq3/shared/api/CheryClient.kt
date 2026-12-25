@@ -1,5 +1,6 @@
 package io.github.qq3.shared.api
 
+import io.github.qq3.shared.DiagLog
 import org.json.JSONObject
 import java.security.KeyFactory
 import java.security.interfaces.RSAPublicKey
@@ -127,7 +128,15 @@ internal class CheryClient(
         body: String?,
         timeout: Int = timeoutMillis,
     ): JSONObject {
-        val r = transport.request(method, url, headers, body, timeout)
+        val label = "$method ${endpoint(url)}"
+        val started = System.nanoTime()
+        val r = try {
+            transport.request(method, url, headers, body, timeout)
+        } catch (e: Exception) {
+            DiagLog.warn(TAG, "$label 失败 ${e.javaClass.simpleName} (${elapsedMs(started)}ms)")
+            throw e
+        }
+        DiagLog.info(TAG, "$label -> ${r.status} (${elapsedMs(started)}ms)")
         if (r.status == 401) throw CheryException("authentication")
         if (r.status !in 200..299) throw CheryException("http", r.status.toString())
         return try {
@@ -136,6 +145,17 @@ internal class CheryClient(
             throw CheryException("protocol")
         }
     }
+
+    /** 只保留 host + path，丢弃查询串（其中可能带加密参数/票据）。 */
+    private fun endpoint(url: String): String = try {
+        val u = URL(url)
+        u.host + u.path
+    } catch (_: Exception) {
+        "?"
+    }
+
+    private fun elapsedMs(startedNanos: Long): Long =
+        (System.nanoTime() - startedNanos) / 1_000_000
 
     /** QQ3 的 SDK 票据只能通过 BFF 换取；QQ token 无 refreshToken，过期需重新登录。 */
     private fun bff(path: String, body: JSONObject): Any? {
@@ -157,7 +177,10 @@ internal class CheryClient(
         )
         val value = http("POST", url, headers, ProtocolCrypto.appEncrypt(body.toString(), key))
         if (value.optString("status") == "401") throw CheryException("authentication")
-        if (value.optString("status") != "200") throw CheryException("business", value.optString("status"))
+        if (value.optString("status") != "200") {
+            DiagLog.warn(TAG, "BFF $path 业务码 ${value.optString("status")}")
+            throw CheryException("business", value.optString("status"))
+        }
         return value.opt("data").takeUnless { it == JSONObject.NULL }
     }
 
@@ -176,6 +199,7 @@ internal class CheryClient(
         )
         if (value.optString("code") != "0") {
             val message = value.opt("msg").let { if (it is String) it else "" }
+            DiagLog.warn(TAG, "QQ $path 业务码 ${value.optString("code")}")
             throw QQLoginException(value.optString("code", "missing"), message)
         }
         return value.opt("data").takeUnless { it == JSONObject.NULL }
@@ -275,7 +299,10 @@ internal class CheryClient(
         )
         if (controlCredential.isNotEmpty()) h["x-Rc-Pwd"] = controlCredential
         val v = http("POST", config.get("ntsp_base").trimEnd('/') + path, h, body.toString(), timeout)
-        if (v.optString("code") != accepted) throw CheryException("business", v.optString("code"))
+        if (v.optString("code") != accepted) {
+            DiagLog.warn(TAG, "NTSP $path 业务码 ${v.optString("code")}")
+            throw CheryException("business", v.optString("code"))
+        }
         val b = v.opt("body")
         return if (b is String) {
             if (b.isBlank()) null else try {
@@ -445,6 +472,7 @@ internal class CheryClient(
         val value = http("POST", config.get("ntsp_base").trimEnd('/') + path, headers, body.toString())
         val code = value.optString("code")
         if (code != "000000") {
+            DiagLog.warn(TAG, "NTSP $path 业务码 ${code.ifEmpty { "protocol" }}")
             val message = listOf("message", "msg", "description")
                 .firstNotNullOfOrNull { value.optString(it).takeIf { m -> m.isNotBlank() } } ?: ""
             throw CheryException("business", if (code.isEmpty()) "protocol" else code)
@@ -461,6 +489,10 @@ internal class CheryClient(
 
     private fun requireChannelCode(channelCode: String) {
         require(Regex("[A-Za-z0-9_-]{1,32}").matches(channelCode)) { "Invalid channel code" }
+    }
+
+    private companion object {
+        const val TAG = "Chery"
     }
 
     /** 解析服务端下发的 X509 公钥；位数限定 2048–4096。 */

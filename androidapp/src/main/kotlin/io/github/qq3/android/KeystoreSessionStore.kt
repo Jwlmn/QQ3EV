@@ -71,6 +71,8 @@ class QQ3App : Application() {
         // 手环桥接的安全闸门：进程由前台服务单独拉起时按「应用锁已锁定」处理；
         // App 解锁后由组合层放开。
         io.github.qq3.shared.WearBridgeGate.init(this)
+        // 本机诊断日志（「我的 → 诊断日志」清理 / 导出）
+        io.github.qq3.shared.DiagLog.init(this)
     }
 
     /** 行程本地库（SQLite）：历史行程与地名缓存落盘，避免厂商过期后丢失。 */

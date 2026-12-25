@@ -123,6 +123,7 @@ import io.github.qq3.shared.ui.pages.TripDisabledPage
 import io.github.qq3.shared.CommandHistoryStore
 import io.github.qq3.shared.CommandRecordOutcome
 import io.github.qq3.shared.CommandSource
+import io.github.qq3.shared.DiagLog
 import io.github.qq3.shared.RecentCommand
 import io.github.qq3.shared.recordOutcome
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -151,6 +152,9 @@ import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** 浮动提示显示时长：成功/信息 2.5 秒，足够读完一行短句 */
 private const val TOAST_DURATION_MS = 2500L
@@ -578,6 +582,7 @@ private fun AppContent(
     val context = LocalContext.current
     val appVersion = remember { appVersionName(context) }
     val isDebugBuild = remember { appIsDebugBuild(context) }
+    var diagLogSummary by remember { mutableStateOf(DiagLog.summary()) }
     var updateChecking by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf<UpdateDialogState?>(null) }
 
@@ -815,6 +820,16 @@ private fun AppContent(
     var loggedIn by remember { mutableStateOf(repo.restore()) }
     // 导航状态：当前 Tab + 当前二级页
     var nav by remember { mutableStateOf(NavState()) }
+    // 进入「我的」页时刷新诊断日志摘要（日志在其他页面也会写入）
+    LaunchedEffect(nav.route) {
+        if (nav.route == Route.Profile) diagLogSummary = DiagLog.summary()
+    }
+    LaunchedEffect(Unit) {
+        DiagLog.info(
+            "App",
+            "启动 version=${appVersion ?: "—"} ${if (isDebugBuild) "debug" else "正式版"}",
+        )
+    }
 
     // ---- 应用锁（生物识别 + 锁屏密码兜底）----
     //
@@ -1584,6 +1599,7 @@ private fun AppContent(
         airTemperatureSynced,
     ) {
         val request = voiceRequest ?: return@LaunchedEffect
+        DiagLog.info("App", "收到语音入口请求 action=${request.action}")
         if (System.currentTimeMillis() - request.requestedAt > VOICE_REQUEST_TTL_MS) {
             onVoiceRequestConsumed()
             message = "小爱语音控制：指令已过期，请重新说"
@@ -2664,7 +2680,43 @@ private fun AppContent(
                                     message = "本地缓存已清除"
                                 }
                             },
+                            logSummary = diagLogSummary,
+                            onExportLog = {
+                                scope.launch {
+                                    val file = withContext(Dispatchers.IO) {
+                                        DiagLog.exportFile(
+                                            listOf(
+                                                "QQ3 诊断日志",
+                                                "导出时间: ${
+                                                    SimpleDateFormat(
+                                                        "yyyy-MM-dd HH:mm:ss",
+                                                        Locale.US,
+                                                    ).format(Date())
+                                                }",
+                                                "应用版本: ${appVersion ?: "—"} " +
+                                                    "(${if (isDebugBuild) "debug" else "正式版"})",
+                                                "设备: ${Build.MANUFACTURER} ${Build.MODEL}" +
+                                                    " · Android ${Build.VERSION.RELEASE}",
+                                            ),
+                                        )
+                                    }
+                                    diagLogSummary = DiagLog.summary()
+                                    message = when {
+                                        file == null -> "暂无日志可导出"
+                                        shareLogFile(context, file) -> "请选择日志分享方式"
+                                        else -> "导出日志失败"
+                                    }
+                                }
+                            },
+                            onClearLog = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { DiagLog.clear() }
+                                    diagLogSummary = DiagLog.summary()
+                                    message = "诊断日志已清除"
+                                }
+                            },
                             onLogout = {
+                                DiagLog.info("App", "退出登录")
                                 repo.clearSession()
                                 disableWearRemoteOnLogout()
                                 clearLocalState()
@@ -3384,6 +3436,23 @@ private fun openExternalUrl(context: Context, url: String) {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
+}
+
+/** 把导出的诊断日志交给系统分享面板（微信 / 文件传输 / 邮件等）。 */
+private fun shareLogFile(context: Context, file: File): Boolean = try {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, "QQ3 诊断日志")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(
+        Intent.createChooser(intent, "导出日志").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+    true
+} catch (e: Exception) {
+    false
 }
 
 /**

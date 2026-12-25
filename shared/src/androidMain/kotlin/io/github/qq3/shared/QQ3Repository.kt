@@ -10,6 +10,8 @@ import io.github.qq3.shared.api.Session
 import org.json.JSONArray
 import org.json.JSONObject
 
+private const val TAG = "Repo"
+
 /**
  * 凭据存储抽象。
  *
@@ -88,15 +90,39 @@ class QQ3Repository(
      * 返回值是 **data URL**（`data:image/png;base64,...`），调用方需自行解码。
      * 注意每次调用都会生成新图，且绑定当前 client 的 WAF cookie。
      */
-    fun fetchImageChallenge(phone: String): String = client.qqImageChallenge(phone)
+    fun fetchImageChallenge(phone: String): String {
+        DiagLog.info(TAG, "登录：获取图片验证码")
+        return try {
+            client.qqImageChallenge(phone).also { DiagLog.info(TAG, "登录：图片验证码已获取") }
+        } catch (e: Exception) {
+            DiagLog.warn(TAG, "登录：获取图片验证码失败 ${e.javaClass.simpleName}")
+            throw e
+        }
+    }
 
     /** 第二步：提交图片答案并发送短信（只发一次，不重试）。 */
-    fun sendSms(phone: String, imageAnswer: String) = client.sendQQSMS(phone, imageAnswer)
+    fun sendSms(phone: String, imageAnswer: String) {
+        DiagLog.info(TAG, "登录：提交图片验证码并发送短信")
+        try {
+            client.sendQQSMS(phone, imageAnswer)
+            DiagLog.info(TAG, "登录：短信已发送")
+        } catch (e: Exception) {
+            DiagLog.warn(TAG, "登录：发送短信失败 ${e.javaClass.simpleName}")
+            throw e
+        }
+    }
 
     /** 第三步：短信验证码登录。成功后立即持久化会话。 */
     fun loginWithSms(phone: String, code: String) {
-        client.loginQQSMS(phone, code)
-        saveSession()
+        DiagLog.info(TAG, "登录：提交短信验证码")
+        try {
+            client.loginQQSMS(phone, code)
+            saveSession()
+            DiagLog.info(TAG, "登录：成功")
+        } catch (e: Exception) {
+            DiagLog.warn(TAG, "登录：失败 ${e.javaClass.simpleName}")
+            throw e
+        }
     }
 
     // ---------------- 车辆 ----------------
@@ -107,6 +133,7 @@ class QQ3Repository(
      */
     fun discoverVehicles(): List<Vehicle> {
         val rows = client.qqVehicles()
+        DiagLog.info(TAG, "车辆发现：${rows.size} 辆")
         return rows.mapNotNull { row ->
             val vin = row.optString("vinCode").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             Vehicle(
@@ -121,11 +148,16 @@ class QQ3Repository(
 
     /** 读取车况（只读，不发命令）。 */
     fun readSnapshot(vin: String): VehicleSnapshot {
-        // queryNtspVehicle 返回 Any?；车况接口实测是 JSONObject
-        val raw = client.queryNtspVehicle(vin, "/asd/v1/rt/data", JSONObject()) as? JSONObject
-            ?: error("车况响应格式异常")
-        val map = raw.keys().asSequence().associateWith { k -> raw.opt(k) }
-        return VehicleSnapshot.fromRaw(map)
+        return try {
+            // queryNtspVehicle 返回 Any?；车况接口实测是 JSONObject
+            val raw = client.queryNtspVehicle(vin, "/asd/v1/rt/data", JSONObject()) as? JSONObject
+                ?: error("车况响应格式异常")
+            val map = raw.keys().asSequence().associateWith { k -> raw.opt(k) }
+            VehicleSnapshot.fromRaw(map)
+        } catch (e: Exception) {
+            DiagLog.warn(TAG, "读取车况失败 ${e.javaClass.simpleName}")
+            throw e
+        }
     }
 
     /** 预约充电原始响应（只读）。 */
@@ -187,6 +219,10 @@ class QQ3Repository(
         if (schedule.weekdays.isEmpty()) {
             return ChargeSaveResult.Rejected("至少选择一个重复日")
         }
+        DiagLog.info(
+            TAG,
+            "预约充电保存：${schedule.startTime}-${schedule.endTime} 重复日=${schedule.weekdays.sorted()}",
+        )
 
         val ticket = try {
             client.setQQChargeSchedule(
@@ -224,6 +260,20 @@ class QQ3Repository(
         } catch (e: Exception) {
             return ChargeSaveResult.Uncertain(e.message ?: "未知错误")
         }
+
+        DiagLog.info(
+            TAG,
+            "预约充电回执 -> ${
+                when (outcome) {
+                    is ChargeSaveResult.Success -> "成功"
+                    is ChargeSaveResult.Pending -> "已受理待回执"
+                    is ChargeSaveResult.Failed -> "失败 code=${outcome.code}"
+                    is ChargeSaveResult.Uncertain -> "不确定"
+                    is ChargeSaveResult.Rejected -> "本地拒绝"
+                    is ChargeSaveResult.Mismatch -> "读回不一致"
+                }
+            }",
+        )
 
         // 成功后读回验证，确认服务端真的存了。
         // 只比对开始时间与时长：服务端写入后可能不返回 chargeEndTime，
@@ -499,6 +549,7 @@ class QQ3Repository(
         if (action.requiresCredential) {
             return CommandOutcome.Failed("", "credential-required", "该操作需要控制密码")
         }
+        DiagLog.info(TAG, "车控提交 ${action.wire}")
         val ticket: CommandTicket = try {
             when (action) {
                 // 后备箱 / 前备箱不在 qqControl 的 7 个白名单动作里，走通用 NTSP 路径。
@@ -528,14 +579,16 @@ class QQ3Repository(
             }
         } catch (e: CheryException) {
             val seq = e.ticket?.seq ?: ""
-            return when (e.kind) {
+            val outcome = when (e.kind) {
                 "business", "authentication", "http" ->
                     CommandOutcome.Failed(seq, e.code, e.message ?: e.kind)
                 else ->
                     CommandOutcome.Uncertain(seq, e.message ?: "网络结果不确定")
             }
+            logOutcome(action.wire, outcome)
+            return outcome
         }
-        return resolve(ticket, waitMillis)
+        return resolve(ticket, waitMillis).also { logOutcome(action.wire, it) }
     }
 
     /**
@@ -584,10 +637,12 @@ class QQ3Repository(
     ): CommandOutcome {
         require(action.requiresCredential) { "${action.label} 不需要控制密码" }
         if (password.isBlank()) return CommandOutcome.Failed("", "invalid-input", "请输入控制密码")
+        DiagLog.info(TAG, "车控提交 ${action.wire}（控制密码）")
 
         val token: String = try {
             client.verifyNtspControlPassword(password, qqChannelCode).token
         } catch (e: CheryException) {
+            DiagLog.warn(TAG, "控制密码校验失败 kind=${e.kind}")
             return credentialFailure(e)
         } catch (e: IllegalArgumentException) {
             return CommandOutcome.Failed("", "invalid-input", "控制密码格式不正确")
@@ -674,6 +729,7 @@ class QQ3Repository(
         if (minutes != null) {
             params.put("times", AirDuration.clamp(minutes).toString())
         }
+        DiagLog.info(TAG, "空调开启 temp=$t minutes=${minutes?.let { AirDuration.clamp(it) } ?: "常开"}")
         return submitRaw(
             vin = vin,
             path = "/asc/v1/vc/airControl",
@@ -696,17 +752,20 @@ class QQ3Repository(
         action: String,
         waitMillis: Long,
     ): CommandOutcome {
+        DiagLog.info(TAG, "车控提交 $action ($path)")
         val ticket: CommandTicket = try {
             client.qqControlRaw(vin, action, path, params)
         } catch (e: CheryException) {
             val seq = e.ticket?.seq ?: ""
-            return when (e.kind) {
+            val outcome = when (e.kind) {
                 "business", "authentication", "http" ->
                     CommandOutcome.Failed(seq, e.code, e.message ?: e.kind)
                 else -> CommandOutcome.Uncertain(seq, e.message ?: "网络结果不确定")
             }
+            logOutcome(action, outcome)
+            return outcome
         }
-        return resolve(ticket, waitMillis)
+        return resolve(ticket, waitMillis).also { logOutcome(action, it) }
     }
 
     /**
@@ -819,7 +878,24 @@ class QQ3Repository(
         waitMillis: Long = 30_000,
     ): CommandOutcome {
         if (seq.isBlank()) return CommandOutcome.Failed("", "invalid-input", "缺少指令序号")
-        return resolve(CommandTicket(vin, seq, action), waitMillis)
+        return resolve(CommandTicket(vin, seq, action), waitMillis).also { logOutcome(action, it) }
+    }
+
+    /** 只记录动作、结果与 seq 尾号；不写 VIN、不写服务端原始响应。 */
+    private fun logOutcome(action: String, outcome: CommandOutcome) {
+        val detail = when (outcome) {
+            is CommandOutcome.Success -> "成功"
+            is CommandOutcome.Pending -> "已受理待回执"
+            is CommandOutcome.Failed -> "失败 code=${outcome.code.ifBlank { "—" }} ${outcome.reason.take(80)}"
+            is CommandOutcome.Uncertain -> "不确定 ${outcome.message.take(80)}"
+        }
+        val seq = when (outcome) {
+            is CommandOutcome.Success -> outcome.seq
+            is CommandOutcome.Pending -> outcome.seq
+            is CommandOutcome.Failed -> outcome.seq
+            is CommandOutcome.Uncertain -> outcome.seq
+        }
+        DiagLog.info(TAG, "车控 $action -> $detail (seq尾号=${seq.takeLast(8)})")
     }
 }
 

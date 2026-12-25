@@ -16,6 +16,7 @@ import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.CommandRecordOutcome
 import io.github.qq3.shared.CommandSource
 import io.github.qq3.shared.ControlAction
+import io.github.qq3.shared.DiagLog
 import io.github.qq3.shared.QQ3Repository
 import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.WearBridgeGate
@@ -87,7 +88,7 @@ class WearBridge(
     private val serviceListener = object : OnServiceConnectionListener {
         override fun onServiceConnected() {
             serviceConnected = true
-            Log.d(TAG, "wear service connected")
+            logI("wear service connected")
             refreshNode()
         }
 
@@ -97,24 +98,24 @@ class WearBridge(
                 listenerNodeId = null
                 registeredNodeId = null
             }
-            Log.d(TAG, "wear service disconnected")
+            logI("wear service disconnected")
         }
     }
 
     private val messageListener = OnMessageReceivedListener { _, message ->
         try {
             val text = String(message, Charsets.UTF_8)
-            Log.d(TAG, "recv ${text.length} chars")
+            logI("recv ${text.length} chars")
             onRawMessage(text)
         } catch (e: Exception) {
-            Log.w(TAG, "message parse failed", e)
+            logW("message parse failed", e)
         }
     }
 
     fun start() {
         runCatching {
             serviceApi.registerServiceConnectionListener(serviceListener)
-        }.onFailure { Log.w(TAG, "register service listener failed", it) }
+        }.onFailure { logW("register service listener failed", it) }
 
         scope.launch {
             while (isActive) {
@@ -159,7 +160,7 @@ class WearBridge(
                 ensurePermission(id)
                 ensureMessageListener(id)
             }
-            .addOnFailureListener { Log.w(TAG, "getConnectedNodes failed", it) }
+            .addOnFailureListener { logW("getConnectedNodes failed", it) }
     }
 
     /**
@@ -183,7 +184,7 @@ class WearBridge(
                 synchronized(listenerLock) {
                     if (nodeId == id && listenerNodeId == id) {
                         registeredNodeId = id
-                        Log.d(TAG, "message listener registered for $id")
+                        logI("message listener registered for $id")
                     }
                 }
             }
@@ -191,7 +192,7 @@ class WearBridge(
                 synchronized(listenerLock) {
                     if (listenerNodeId == id) listenerNodeId = null
                 }
-                Log.w(TAG, "addListener failed", it)
+                logW("addListener failed", it)
             }
     }
 
@@ -209,15 +210,15 @@ class WearBridge(
                             Permission.NOTIFY,
                         )
                             .addOnSuccessListener {
-                                Log.d(TAG, "wear permission requested")
+                                logI("wear permission requested")
                             }
                             .addOnFailureListener {
-                                Log.w(TAG, "wear permission request failed", it)
+                                logW("wear permission request failed", it)
                             }
                     }
                 }
             }
-            .addOnFailureListener { Log.w(TAG, "checkPermissions failed", it) }
+            .addOnFailureListener { logW("checkPermissions failed", it) }
     }
 
     private fun onRawMessage(text: String) {
@@ -243,9 +244,10 @@ class WearBridge(
         val id = obj.optString("id")
         val type = obj.optString("t")
         if (isDuplicateRequest(obj)) {
-            Log.d(TAG, "ignore duplicate $type id=$id")
+            logI("ignore duplicate $type id=${id.take(16)}")
             return
         }
+        logI("处理请求 type=$type id=${id.take(16)}")
         scope.launch {
             try {
                 when (type) {
@@ -259,10 +261,13 @@ class WearBridge(
                     )
                     "snapshot" -> handleSnapshot(id)
                     "cmd" -> handleCommand(id, obj)
-                    else -> sendError(id, type, "未知请求")
+                    else -> {
+                        logW("未知请求 type=$type")
+                        sendError(id, type, "未知请求")
+                    }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "handle $type failed", e)
+                logE("handle $type failed", e)
                 sendError(id, type, "手机端处理失败")
             }
         }
@@ -328,6 +333,7 @@ class WearBridge(
         val action = obj.optString("action")
         val temp = if (obj.has("temp") && !obj.isNull("temp")) obj.optInt("temp") else null
         val label = labelFor(action, temp)
+        logI("穿戴指令 action=$action temp=${temp ?: "-"} label=$label")
 
         scope.launch {
             var recorded = false
@@ -407,6 +413,7 @@ class WearBridge(
                 }
                 val recordId = recordHistory(label, outcome)
                 recorded = true
+                logI("穿戴指令结果 action=$action -> ${outcomeSummary(outcome)}")
                 val acceptedSent = sendResult(id, action, outcome)
                 // 受理即回执：后台继续等车端最终结果，拿到成功/明确失败后再补发一条。
                 if (outcome is CommandOutcome.Pending && outcome.seq.isNotBlank() && vin.isNotBlank()) {
@@ -422,7 +429,7 @@ class WearBridge(
                         )
                     }
                 }
-                Log.e(TAG, "command $action failed", e)
+                logE("command $action failed", e)
                 sendError(id, "cmd", "手机端处理失败")
             }
         }
@@ -479,6 +486,7 @@ class WearBridge(
                 // 保证「已下发」先于后续最终结果送达穿戴端。
                 acceptedSent?.join()
                 val outcome = repo.waitReceipt(vin, seq, action, FINAL_RECEIPT_WAIT_MS)
+                logI("最终回执 action=$action -> ${outcomeSummary(outcome)}")
                 when (outcome) {
                     is CommandOutcome.Success,
                     is CommandOutcome.Uncertain -> {
@@ -496,9 +504,16 @@ class WearBridge(
                     is CommandOutcome.Pending -> Unit
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "await receipt for $action ($label) failed", e)
+                logW("await receipt for $action ($label) failed", e)
             }
         }
+    }
+
+    private fun outcomeSummary(outcome: CommandOutcome): String = when (outcome) {
+        is CommandOutcome.Success -> "成功"
+        is CommandOutcome.Pending -> "已受理待回执 seq尾号=${outcome.seq.takeLast(8)}"
+        is CommandOutcome.Failed -> "失败 code=${outcome.code.ifBlank { "—" }} ${outcome.reason.take(80)}"
+        is CommandOutcome.Uncertain -> "不确定 ${outcome.message.take(80)}"
     }
 
     private fun readyError(): String? = when {
@@ -626,11 +641,27 @@ class WearBridge(
     private fun sendRaw(node: String, text: String) {
         try {
             messageApi.sendMessage(node, text.toByteArray(Charsets.UTF_8))
-                .addOnSuccessListener { Log.d(TAG, "sent ${text.length} chars") }
-                .addOnFailureListener { Log.w(TAG, "sendMessage failed", it) }
+                .addOnSuccessListener { logI("sent ${text.length} chars") }
+                .addOnFailureListener { logW("sendMessage failed", it) }
         } catch (e: Exception) {
-            Log.w(TAG, "sendMessage threw", e)
+            logW("sendMessage threw", e)
         }
+    }
+
+    /** logcat 与诊断日志双写；诊断日志导出后可在「我的」页清理。 */
+    private fun logI(message: String) {
+        Log.d(TAG, message)
+        DiagLog.info(TAG, message)
+    }
+
+    private fun logW(message: String, t: Throwable? = null) {
+        Log.w(TAG, message, t)
+        DiagLog.warn(TAG, message + (t?.let { " (${it.javaClass.simpleName})" } ?: ""))
+    }
+
+    private fun logE(message: String, t: Throwable? = null) {
+        Log.e(TAG, message, t)
+        DiagLog.error(TAG, message + (t?.let { " (${it.javaClass.simpleName})" } ?: ""))
     }
 
     private class ChunkBuffer(private val total: Int) {
