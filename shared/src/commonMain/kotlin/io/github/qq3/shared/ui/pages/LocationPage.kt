@@ -43,7 +43,7 @@ import io.github.qq3.shared.ui.theme.QQ3Type
  * 页面不做整页滚动，地图用 weight(1f) 吃掉剩余高度：地图直接挂在
  * 非滚动 Column 下，WebView 的拖动/双指缩放不会被父级滚动吞掉。
  *
- * 首页和安全页只放紧凑卡（不加载真实地图），点击后进入本页。
+ * 爱车首页只放紧凑卡（不加载真实地图），点击后进入本页。
  */
 @Composable
 fun LocationPage(

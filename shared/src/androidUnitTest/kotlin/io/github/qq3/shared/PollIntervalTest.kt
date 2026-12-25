@@ -43,22 +43,27 @@ class PollIntervalTest {
     // ---------------- 页面是否需要轮询 ----------------
 
     @Test
-    fun tripAndProfilePagesDoNotPoll() {
-        // 这几页根本不显示车况，在上面打接口是纯浪费。
+    fun tripAndTrackPagesDoNotPoll() {
+        // 这两页根本不显示车况，在上面打接口是纯浪费。
         // 这是唯一一处「按功能决定要不要轮询」。
         assertNull(interval(Route.Trip), "行程页不显示车况，不该轮询")
-        assertNull(interval(Route.Profile), "我的页不显示车况，不该轮询")
         assertNull(interval(Route.TripTrack("123")), "轨迹页不显示车况，不该轮询")
         assertTrue(!Route.Trip.needsVehiclePolling())
-        assertTrue(!Route.Profile.needsVehiclePolling())
         assertTrue(!Route.TripTrack("123").needsVehiclePolling())
+    }
+
+    @Test
+    fun profilePollsBecauseItShowsBodyStatus() {
+        // 「我的」页现在展示车身状态，需要跟其他概览页一样按 30 秒刷新。
+        assertTrue(Route.Profile.needsVehiclePolling())
+        assertEquals(POLL_HOME_MS, interval(Route.Profile))
     }
 
     @Test
     fun homeAndControlPagesDoPoll() {
         assertTrue(Route.Home.needsVehiclePolling())
         assertTrue(Route.Climate.needsVehiclePolling())
-        assertTrue(Route.Safety.needsVehiclePolling())
+        assertTrue(Route.Profile.needsVehiclePolling())
         assertTrue(Route.Charging.needsVehiclePolling())
         assertTrue(Route.Health.needsVehiclePolling())
         assertTrue(Route.Location.needsVehiclePolling())

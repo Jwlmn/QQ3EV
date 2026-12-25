@@ -568,7 +568,7 @@ private fun drawNavigate(d: DrawScope, c: Color, s: Stroke) {
     }
 }
 
-/** 盾牌：安全页与车身状态使用。 */
+/** 盾牌：车身状态等状态展示使用。 */
 private fun drawShield(d: DrawScope, c: Color, s: Stroke) {
     with(d) {
         val p = Path().apply {

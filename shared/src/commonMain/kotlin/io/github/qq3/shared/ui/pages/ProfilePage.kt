@@ -35,13 +35,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.qq3.shared.RecentCommand
 import io.github.qq3.shared.TripStoreStats
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.ui.components.BodyStatusRows
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.QQ3Icon
 import io.github.qq3.shared.ui.components.GlassIconButton
 import io.github.qq3.shared.ui.components.HeroGradient
+import io.github.qq3.shared.ui.components.QQ3PullRefresh
+import io.github.qq3.shared.ui.components.RecentCommandsCard
 import io.github.qq3.shared.ui.components.SectionCard
 import io.github.qq3.shared.ui.components.ControlPasswordDialog
 import io.github.qq3.shared.ui.theme.QQ3Colors
@@ -49,11 +53,18 @@ import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
-/** 我的：账号与车辆信息、本地缓存管理、标题栏退出按钮。 */
+/** 我的：账号与车辆信息、车身状态、近期指令、本机设置与本地缓存管理。 */
 @Composable
 fun ProfilePage(
     vehicle: Vehicle?,
     snapshot: VehicleSnapshot?,
+    /** 下拉刷新车况进行中 */
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    /** 近期指令记录（本地持久化） */
+    recentCommands: List<RecentCommand>,
+    nowMillis: Long,
+    onClearHistory: () -> Unit,
     /** 行程本地缓存统计；null 表示未启用本地库 */
     cacheStats: TripStoreStats?,
     onClearCache: () -> Unit,
@@ -100,51 +111,56 @@ fun ProfilePage(
         if (tiandituKeySaveVersion > 0) showMapKeyDialog = false
     }
 
-    Column(
-        Modifier
+    QQ3PullRefresh(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier
             .fillMaxSize()
-            .background(QQ3Colors.Canvas)
-            .verticalScroll(rememberScrollState())
+            .background(QQ3Colors.Canvas),
     ) {
-        HeroGradient {
-            Row(
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+        ) {
+            HeroGradient {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = QQ3Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Spacer(Modifier.height(QQ3Spacing.sm))
+                        Text(
+                            "我的",
+                            fontSize = QQ3Type.PageTitle,
+                            fontWeight = FontWeight.Bold,
+                            color = QQ3Colors.Ink,
+                        )
+                        Text(
+                            "账号、车辆与本机设置",
+                            fontSize = QQ3Type.Meta,
+                            color = QQ3Colors.InkSecondary,
+                        )
+                    }
+                    GlassIconButton(
+                        icon = IconKind.Logout,
+                        contentDescription = "退出登录",
+                        onClick = { confirmLogout = true },
+                        tint = QQ3Colors.Danger,
+                    )
+                }
+            }
+
+            Column(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = QQ3Spacing.md),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Spacer(Modifier.height(QQ3Spacing.sm))
-                    Text(
-                        "我的",
-                        fontSize = QQ3Type.PageTitle,
-                        fontWeight = FontWeight.Bold,
-                        color = QQ3Colors.Ink,
-                    )
-                    Text(
-                        "账号、车辆与本机设置",
-                        fontSize = QQ3Type.Meta,
-                        color = QQ3Colors.InkSecondary,
-                    )
-                }
-                GlassIconButton(
-                    icon = IconKind.Logout,
-                    contentDescription = "退出登录",
-                    onClick = { confirmLogout = true },
-                    tint = QQ3Colors.Danger,
-                )
-            }
-        }
 
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = QQ3Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
-        ) {
-
-        // 6 张独立卡合并为 4 张：每张卡都有标题、内边距与卡间距，拆得越碎越占高度。
-        // 这里只合并分组与只读行，开关、弹窗和回调行为保持不变。
+        // 原「安全」页的车身状态与近期指令已迁入本页；其余设置分组保持不变。
         SectionCard(title = "当前车辆") {
             Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
                 // 名称 + 车型合并为两行主/副文字，在线状态放在同一行右侧。
@@ -177,10 +193,27 @@ fun ProfilePage(
                 }
                 InfoRow("VIN", vehicle?.maskedVin)
                 // 累计里程来自车况快照（2026-12-12 从首页顶栏移到这里）。
-                // 本页不主动拉车况，这里是最后一次读到的值，可能不是最新的。
                 InfoRow("累计里程", snapshot?.odometerKm?.let { "${it.toInt()} km" })
             }
         }
+
+        SectionCard(title = "车身状态") {
+            if (snapshot == null) {
+                Text(
+                    "暂未读取到车况",
+                    fontSize = QQ3Type.Meta,
+                    color = QQ3Colors.InkSecondary,
+                )
+            } else {
+                BodyStatusRows(snapshot)
+            }
+        }
+
+        RecentCommandsCard(
+            commands = recentCommands,
+            nowMillis = nowMillis,
+            onClear = onClearHistory,
+        )
 
         SectionCard(title = "安全与互联") {
             Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
@@ -379,6 +412,7 @@ fun ProfilePage(
         }
 
         Spacer(Modifier.height(QQ3Spacing.lg))
+        }
         }
     }
 

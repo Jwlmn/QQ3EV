@@ -106,7 +106,6 @@ import io.github.qq3.shared.ui.pages.HealthPage
 import io.github.qq3.shared.ui.pages.HomePage
 import io.github.qq3.shared.ui.pages.LocationPage
 import io.github.qq3.shared.ui.pages.ProfilePage
-import io.github.qq3.shared.ui.pages.SafetyPage
 import io.github.qq3.shared.AddressResolver
 import io.github.qq3.shared.TiandituKeySettings
 import io.github.qq3.shared.TripEntry
@@ -206,8 +205,8 @@ private val TRIP_ORDER: Comparator<TripEntry> =
  *   但「重新上线」本身就是要抓的事件，所以不能退太远（旧版 15 分钟是错的）。
  *   空调页不受此限——用户正盯着看，就该保持快节奏。
  * - [POLL_HOME_MS] 30 秒：爱车页是概览，方向对就行。
- * - 行程页 / 我的页 / 轨迹页：[pollIntervalMs] 返回 null，**完全不轮询**，
- *   这几页根本不显示车况。
+ * - 行程页 / 轨迹页：[pollIntervalMs] 返回 null，**完全不轮询**，
+ *   这两页根本不显示车况。
  *
  * ## 代价
  *
@@ -290,12 +289,14 @@ internal fun isAuthFailure(e: Throwable): Boolean = when (e) {
 /**
  * 这个页面是否需要车况轮询。
  *
- * 行程页、我的页、轨迹页根本不显示车况，在那上面打接口是纯浪费。
+ * 行程页、轨迹页根本不显示车况，在那上面打接口是纯浪费。
+ * 「我的」页现在展示车身状态，因此也需要轮询。
  * 这是唯一一处「按功能决定要不要轮询」的地方。
  */
 internal fun Route.needsVehiclePolling(): Boolean = when (this) {
-    Route.Home, Route.Climate, Route.Safety, Route.Charging, Route.Health, Route.Location -> true
-    Route.Trip, Route.Profile, is Route.TripTrack -> false
+    Route.Home, Route.Climate, Route.Profile,
+    Route.Charging, Route.Health, Route.Location -> true
+    Route.Trip, is Route.TripTrack -> false
 }
 
 /**
@@ -303,7 +304,7 @@ internal fun Route.needsVehiclePolling(): Boolean = when (this) {
  *
  * 判定顺序即优先级，**从上往下第一个命中的决定结果**：
  *
- * 1. 页面不需要车况 → null（行程/我的/轨迹）
+ * 1. 页面不需要车况 → null（行程/轨迹）
  * 2. 用户刚操作过 → [POLL_AFTER_ACTION_MS]（正等回执，不计代价）
  * 3. 空调页 → [POLL_CONTROL_PAGE_MS]（温度/开关需要更快跟上车端）
  * 4. 充电中或空调运行中 → [POLL_CHARGING_MS]（数字在变）
@@ -672,7 +673,7 @@ private fun AppContent(
     /**
      * 等待用户确认的车身动作（车锁/车窗）。
      *
-     * 以前确认弹窗写在旧控制卡内部；现在爱车首页、安全页都可能发起
+     * 以前确认弹窗写在旧控制卡内部；现在爱车首页也可能发起
      * 同一动作，所以收口到 App 层，避免每个页面各弹一份、语义走样。
      */
     var pendingConfirmAction by remember { mutableStateOf<ControlAction?>(null) }
@@ -2022,7 +2023,7 @@ private fun AppContent(
             val backdropState = rememberHazeState()
             val contentState = rememberHazeState()
 
-            // 四个 Tab 用同一个横向 Pager 承载。nav 仍是导航语义的唯一来源：
+            // 三个 Tab 用同一个横向 Pager 承载。nav 仍是导航语义的唯一来源：
             // - 手指滑动：停稳后才把 nav 切到目标 Tab 的根页（见下方 settledPage）；
             // - 底部导航：点击时只驱动 Pager 动画，同样等停稳后再更新 nav，
             //   这样滑出中的二级页不会在半路突然变成根页。
@@ -2202,23 +2203,6 @@ private fun AppContent(
                             },
                         )
 
-                        Route.Safety -> SafetyPage(
-                            snapshot = snapshot!!,
-                            refreshing = snapshotRefreshing,
-                            recentCommands = commandHistory,
-                            nowMillis = System.currentTimeMillis(),
-                            address = vehicleAddress,
-                            addressLoading = vehicleAddressLoading,
-                            onRefresh = { refresh() },
-                            onOpenLocation = { nav = nav.push(Route.Location) },
-                            onOpenHealth = { nav = nav.push(Route.Health) },
-                            onClearHistory = {
-                                commandHistory = emptyList()
-                                commandHistoryStore.clear()
-                                message = "近期指令已清除"
-                            },
-                        )
-
                         Route.Charging -> ChargingPage(
                             snapshot = snapshot!!,
                             refreshing = snapshotRefreshing,
@@ -2260,6 +2244,15 @@ private fun AppContent(
                         Route.Profile -> ProfilePage(
                             vehicle = vehicle,
                             snapshot = snapshot,
+                            refreshing = snapshotRefreshing,
+                            onRefresh = { refresh() },
+                            recentCommands = commandHistory,
+                            nowMillis = System.currentTimeMillis(),
+                            onClearHistory = {
+                                commandHistory = emptyList()
+                                commandHistoryStore.clear()
+                                message = "近期指令已清除"
+                            },
                             cacheStats = cacheStats,
                             appVersion = appVersion,
                             updateChecking = updateChecking,
@@ -2582,7 +2575,7 @@ private fun AppContent(
                        },
                    )
                 }
-                // 车锁/车窗二次确认：爱车首页与安全页共用 App 层这一个弹窗。
+                // 车锁/车窗二次确认：爱车首页等入口共用 App 层这一个弹窗。
                 pendingConfirmAction?.let { action ->
                     ControlConfirmDialog(
                         action = action,

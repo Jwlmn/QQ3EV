@@ -29,12 +29,14 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
- * 车辆健康二级页：四轮胎压告警、动力电池读数、车身状态。
+ * 车辆健康二级页：四轮胎压告警与动力电池读数。
  *
  * 只展示 QQ3 实车验证过的字段：
  * - 胎压只有四轮告警标志，没有压力/温度数值；
  * - 电池电压/电流/功率是电池端读数，高压休眠时为「—」；
  * - `fastChargingState` 等未验证或不可靠字段不在界面使用。
+ *
+ * 车身状态已迁至「我的」页，这里不再重复展示。
  */
 @Composable
 fun HealthPage(
@@ -142,18 +144,6 @@ fun HealthPage(
                 )
             }
 
-            // ---- 车身状态 ----
-            SectionCard(title = "车身状态") {
-                BodyStatusRows(snapshot)
-                KeyValueRow(
-                    "累计里程",
-                    snapshot.odometerKm?.let { "${it.toInt()} km" },
-                )
-                KeyValueRow(
-                    "数据时间",
-                    snapshot.lastSeenAbsolute(),
-                )
-            }
         }
     }
 }

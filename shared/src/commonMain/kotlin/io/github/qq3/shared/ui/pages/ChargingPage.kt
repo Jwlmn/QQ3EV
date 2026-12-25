@@ -27,7 +27,7 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
- * 充电管理二级页：电量明细 + 预约充电。
+ * 充电与续航二级页：电量明细 + 预约充电。
  *
  * 立即充电/停止充电在 QQ3 上被服务端以 `A08980` 拒绝（见 README 已知限制），
  * 因此这里不提供启停按钮，只保留实车验证过的预约充电。
@@ -60,8 +60,8 @@ fun ChargingPage(
             verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
         ) {
             PageTopBar(
-                title = "充电管理",
-                subtitle = "电量明细与预约充电",
+                title = "充电与续航",
+                subtitle = "电量、续航与预约充电",
                 onBack = onBack,
                 showBack = false,
                 trailing = {

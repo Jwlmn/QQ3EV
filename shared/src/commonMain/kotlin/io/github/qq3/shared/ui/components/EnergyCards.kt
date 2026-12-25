@@ -1,9 +1,7 @@
 package io.github.qq3.shared.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,68 +22,16 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
- * 首页续航摘要：电量 / 续航 / CLTC 三列。
- *
- * 参考图是「综合续航 / 纯电续航 / 燃油续航」，QQ3 是纯电车型，
- * 没有燃油续航，因此改成三列纯电口径。
- */
-@Composable
-fun EnergySummaryCard(
-    snapshot: VehicleSnapshot,
-    modifier: Modifier = Modifier,
-) {
-    val battery = snapshot.batteryPercent
-    val batteryTint = batteryColor(battery)
-    SurfaceCard(modifier = modifier) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MetricValue(
-                value = battery?.toString() ?: "—",
-                unit = if (battery == null) "" else "%",
-                label = "电量",
-                valueColor = batteryTint,
-                emphasize = true,
-                modifier = Modifier.weight(1f),
-            )
-            MetricDivider()
-            MetricValue(
-                value = snapshot.rangeKm?.toString() ?: "—",
-                unit = if (snapshot.rangeKm == null) "" else "km",
-                label = "续航",
-                modifier = Modifier.weight(1f),
-            )
-            MetricDivider()
-            MetricValue(
-                value = snapshot.rangeCltcKm?.toString() ?: "—",
-                unit = if (snapshot.rangeCltcKm == null) "" else "km",
-                label = "CLTC",
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun MetricDivider() {
-    Box(
-        Modifier
-            .width(1.dp)
-            .height(36.dp)
-            .background(QQ3Colors.SurfaceMuted),
-    )
-}
-
-/**
- * 首页充电摘要卡：状态胶囊 + 大号电量 + 电量条 + 电压/电流/功率。
+ * 首页「充电与续航」摘要卡：状态胶囊 + 大号电量 + 电量条 + 续航/CLTC +
+ * 电压/电流/功率。
  *
  * 只使用 QQ3 实车验证过的字段：
  * - 充电中/未充电/未知来自 `chargingFlag`；
  * - 电池电压/电流/功率来自电池端读数，未上电时为 null，显示「—」；
  * - 剩余充满只在充电中展示，未充电不显示残留值。
  *
- * 没有「已充入电量」字段，因此不画这一项；点整卡进入充电管理二级页。
+ * 原首页上方独立的「电量/续航/CLTC」卡已并入本卡，避免电量读数重复；
+ * 点整卡进入「充电与续航」二级页。
  */
 @Composable
 fun ChargingSummaryCard(
@@ -114,14 +60,14 @@ fun ChargingSummaryCard(
     }
 
     SurfaceCard(
-        modifier = modifier.clickable(onClickLabel = "打开充电管理", onClick = onClick),
+        modifier = modifier.clickable(onClickLabel = "打开充电与续航", onClick = onClick),
     ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "充电",
+                "充电与续航",
                 fontSize = QQ3Type.Label,
                 fontWeight = FontWeight.SemiBold,
                 color = QQ3Colors.Ink,
@@ -187,6 +133,23 @@ fun ChargingSummaryCard(
         )
 
         Spacer(Modifier.height(QQ3Spacing.md))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
+        ) {
+            SmallMetric(
+                label = "续航",
+                value = snapshot.rangeKm?.let { "$it km" },
+                modifier = Modifier.weight(1f),
+            )
+            SmallMetric(
+                label = "CLTC",
+                value = snapshot.rangeCltcKm?.let { "$it km" },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(QQ3Spacing.sm))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),

@@ -10,7 +10,6 @@ class NavStateTest {
     fun tabRootsAndOwnersAreConsistent() {
         assertEquals(Route.Home, Tab.HOME.rootRoute)
         assertEquals(Route.Climate, Tab.CLIMATE.rootRoute)
-        assertEquals(Route.Safety, Tab.SAFETY.rootRoute)
         assertEquals(Route.Profile, Tab.PROFILE.rootRoute)
 
         Tab.entries.forEach { tab ->
@@ -24,8 +23,8 @@ class NavStateTest {
         assertEquals(Tab.HOME, detail.ownerTab)
         assertEquals(Tab.HOME, Route.Trip.ownerTab)
         assertEquals(Tab.HOME, Route.Charging.ownerTab)
-        assertEquals(Tab.SAFETY, Route.Health.ownerTab)
-        assertEquals(Tab.SAFETY, Route.Location.ownerTab)
+        assertEquals(Tab.HOME, Route.Health.ownerTab)
+        assertEquals(Tab.HOME, Route.Location.ownerTab)
 
         val nav = NavState().push(detail)
         assertEquals(Tab.HOME, nav.tab)
@@ -69,11 +68,11 @@ class NavStateTest {
         assertEquals(Route.Home, charging.back().route)
 
         val health = NavState().push(Route.Health)
-        assertEquals(Tab.SAFETY, health.tab)
-        assertEquals(Route.Safety, health.back().route)
+        assertEquals(Tab.HOME, health.tab)
+        assertEquals(Route.Home, health.back().route)
 
         val location = NavState().push(Route.Location)
-        assertEquals(Tab.SAFETY, location.tab)
-        assertEquals(Route.Safety, location.back().route)
+        assertEquals(Tab.HOME, location.tab)
+        assertEquals(Route.Home, location.back().route)
     }
 }

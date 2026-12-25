@@ -109,3 +109,52 @@ private fun triState(
     false -> Triple(falseText, QQ3Colors.Warning, QQ3Colors.Warning)
     null -> Triple("未知", QQ3Colors.Neutral, QQ3Colors.InkSecondary)
 }
+
+/**
+ * 车身状态只读行：未知值显示「—」，不猜。
+ *
+ * 原位于安全页；安全页移除后迁到这里，供「我的」页的车身状态卡使用。
+ */
+@Composable
+fun BodyStatusRows(snapshot: VehicleSnapshot) {
+    fun boolText(value: Boolean?, trueText: String, falseText: String): String? = when (value) {
+        true -> trueText
+        false -> falseText
+        null -> null
+    }
+    val windowText = when (snapshot.windowMode) {
+        WindowMode.Closed -> "已关闭"
+        WindowMode.Vent -> "留缝"
+        WindowMode.Open -> "已开启"
+        WindowMode.Transition -> "切换中"
+        WindowMode.Unknown -> null
+    }
+    KeyValueRow(
+        "车锁",
+        when (snapshot.doorLocked) {
+            true -> "已上锁"
+            false -> "未上锁"
+            null -> null
+        },
+        valueColor = when (snapshot.doorLocked) {
+            true -> QQ3Colors.Success
+            false -> QQ3Colors.Warning
+            null -> QQ3Colors.InkSecondary
+        },
+    )
+    KeyValueRow("车门", boolText(snapshot.doorsClosed, "已关闭", "未关闭"))
+    KeyValueRow("车窗", windowText)
+    KeyValueRow("前备箱", boolText(snapshot.hoodClosed, "已关闭", "已开启"))
+    KeyValueRow("空调", boolText(snapshot.airOn, "已开启", "已关闭"))
+    KeyValueRow("充电枪", boolText(snapshot.chargeGunPlugged, "已插入", "未插入"))
+    KeyValueRow("驻车", boolText(snapshot.parking, "驻车中", "行驶中"))
+    KeyValueRow(
+        "在线",
+        boolText(snapshot.online, "在线", "离线"),
+        valueColor = when (snapshot.online) {
+            true -> QQ3Colors.Success
+            false -> QQ3Colors.InkSecondary
+            null -> QQ3Colors.InkSecondary
+        },
+    )
+}

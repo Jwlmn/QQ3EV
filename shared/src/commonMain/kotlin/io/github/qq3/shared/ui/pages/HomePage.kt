@@ -40,7 +40,6 @@ import io.github.qq3.shared.VehicleSnapshot
 import io.github.qq3.shared.WindowMode
 import io.github.qq3.shared.ui.components.ChargingSummaryCard
 import io.github.qq3.shared.ui.components.DEFAULT_CAR_IMAGE_ASPECT
-import io.github.qq3.shared.ui.components.EnergySummaryCard
 import io.github.qq3.shared.ui.components.GlassIconButton
 import io.github.qq3.shared.ui.components.HeroGradient
 import io.github.qq3.shared.ui.components.IconKind
@@ -67,7 +66,7 @@ import org.jetbrains.compose.resources.imageResource
  * 操作 + 可滚动页面。页面允许超过一屏，不再沿用旧的「首页一屏」约束。
  *
  * 只展示 QQ3 实车验证过的能力：
- * - 电量 / 续航 / CLTC / 充电状态 / 电压 / 电流 / 功率；
+ * - 充电与续航（电量 / 续航 / CLTC / 充电状态 / 电压 / 电流 / 功率）；
  * - 车锁、车窗三档、寻车、预约充电；
  * - 空调开关 + 设定温度（模式/风量/时长车端没有，不显示）；
  * - 四轮胎压告警（只有告警标志，没有数值/胎温）；
@@ -181,10 +180,7 @@ fun HomePage(
                     .padding(horizontal = QQ3Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(QQ3Spacing.md),
             ) {
-                // ---- 续航摘要 ----
-                EnergySummaryCard(snapshot)
-
-                // ---- 充电摘要 ----
+                // ---- 充电与续航摘要（电量、续航、CLTC 与充电读数合并）----
                 ChargingSummaryCard(snapshot = snapshot, onClick = onOpenCharging)
 
                 // ---- 四宫格快捷操作 ----

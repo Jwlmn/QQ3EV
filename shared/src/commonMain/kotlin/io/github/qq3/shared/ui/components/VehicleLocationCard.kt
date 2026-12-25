@@ -37,7 +37,7 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
- * 首页/安全页的紧凑「当前位置」卡。
+ * 爱车首页的紧凑「当前位置」卡。
  *
  * 不加载真实地图：只画一层很淡的装饰性路网与绿色定位点，避免在卡片里
  * 再放一个 WebView（手势冲突、性能、首屏加载都不可控）。真实地图在

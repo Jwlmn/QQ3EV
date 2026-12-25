@@ -5,13 +5,13 @@ import io.github.qq3.shared.ui.components.IconKind
 /**
  * 底部导航的 Tab。
  *
- * 2026-12-25 UI 重构后采用四 Tab：
+ * 2026-12-25 UI 重构后采用三 Tab：
  * - 「爱车」是概览与快捷入口；
  * - 「空调」专注空调开关与目标温度；
- * - 「安全」是位置、寻车与车身状态；
  * - 「我的」是账号与本机设置。
  *
- * 行程、充电管理、车辆健康、当前位置改为二级页，不再占用底部导航。
+ * 安全页已移除；行程、充电与续航、车辆健康、当前位置改为二级页，
+ * 不再占用底部导航。
  */
 enum class Tab(
     val label: String,
@@ -22,9 +22,6 @@ enum class Tab(
 
     /** 空调：开关 + 15–31℃ 温度设定（保留 App 层防抖与待确认语义） */
     CLIMATE("空调", IconKind.Snowflake),
-
-    /** 安全：车辆位置/寻车/车身状态/胎压/近期指令 */
-    SAFETY("安全", IconKind.Shield),
 
     PROFILE("我的", IconKind.User),
 }
@@ -37,7 +34,6 @@ enum class Tab(
 sealed interface Route {
     data object Home : Route
     data object Climate : Route
-    data object Safety : Route
     data object Profile : Route
 
     /** 行程记录列表（从爱车页进入的二级页） */
@@ -54,10 +50,10 @@ sealed interface Route {
     /** 充电管理（电量明细 + 预约充电，从爱车页进入）。 */
     data object Charging : Route
 
-    /** 车辆健康（胎压告警 + 电池读数 + 车身状态，从安全页/爱车页进入）。 */
+    /** 车辆健康（胎压告警 + 电池读数，从爱车页进入）。 */
     data object Health : Route
 
-    /** 当前位置（真实地图 + 导航/寻车/刷新，从爱车页/安全页的紧凑卡进入）。 */
+    /** 当前位置（真实地图 + 导航/寻车/刷新，从爱车页的紧凑卡进入）。 */
     data object Location : Route
 }
 
@@ -71,7 +67,6 @@ val Tab.rootRoute: Route
     get() = when (this) {
         Tab.HOME -> Route.Home
         Tab.CLIMATE -> Route.Climate
-        Tab.SAFETY -> Route.Safety
         Tab.PROFILE -> Route.Profile
     }
 
@@ -86,9 +81,8 @@ val Route.ownerTab: Tab
     get() = when (this) {
         Route.Home -> Tab.HOME
         Route.Climate -> Tab.CLIMATE
-        Route.Safety -> Tab.SAFETY
-        Route.Trip, is Route.TripTrack, Route.Charging -> Tab.HOME
-        Route.Health, Route.Location -> Tab.SAFETY
+        Route.Trip, is Route.TripTrack, Route.Charging,
+        Route.Health, Route.Location -> Tab.HOME
         Route.Profile -> Tab.PROFILE
     }
 
