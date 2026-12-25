@@ -2,22 +2,15 @@ package io.github.qq3.shared.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
@@ -25,13 +18,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,10 +40,6 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /**
  * 电量卡：大号电量 + 电量条 + 2×2 明细网格。**只负责「现在」**。
@@ -447,11 +433,6 @@ private fun TimeField(
     }
 }
 
-/** 滚轮单项高度与可视高度（5 项）：上下各留 2 项的内边距，让中间项居中。 */
-private val PICKER_ITEM_HEIGHT = 40.dp
-private val PICKER_VISIBLE_HEIGHT = 200.dp
-private val PICKER_VERTICAL_PADDING = (PICKER_VISIBLE_HEIGHT - PICKER_ITEM_HEIGHT) / 2
-
 /** 小时 / 分钟选项列表提到顶层，避免每次重组生成新 List 重启自动选择 Effect。 */
 private val HOUR_ITEMS = (0..23).toList()
 private val MINUTE_ITEMS = (0..59).toList()
@@ -489,14 +470,15 @@ private fun TimePickerDialog(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .height(PICKER_VISIBLE_HEIGHT),
+                        .height(WHEEL_VISIBLE_HEIGHT),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PickerColumn(
+                    WheelColumn(
                         items = HOUR_ITEMS,
-                        selected = hour,
-                        onSelect = { hour = it },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        selectedIndex = hour,
+                        onSelectIndex = { hour = it },
+                        label = { it.toString().padStart(2, '0') },
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         ":",
@@ -504,11 +486,12 @@ private fun TimePickerDialog(
                         fontWeight = FontWeight.Bold,
                         color = QQ3Colors.InkSecondary,
                     )
-                    PickerColumn(
+                    WheelColumn(
                         items = MINUTE_ITEMS,
-                        selected = minute,
-                        onSelect = { minute = it },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        selectedIndex = minute,
+                        onSelectIndex = { minute = it },
+                        label = { it.toString().padStart(2, '0') },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -524,90 +507,6 @@ private fun TimePickerDialog(
     )
 }
 
-/**
- * 计算离视口中心最近的可见项下标。
- *
- * 抽成纯函数便于单测：滚轮的核心就是「中间项即选中项」，
- * 这里把像素换算的差一风险从 Composable 里隔离出来。
- *
- * @param itemCenters 每项 `(下标, 中心像素偏移)`，偏移以内容区起点为 0
- * @param viewportCenter 内容区中心的像素偏移
- */
-internal fun nearestCenteredIndex(
-    itemCenters: List<Pair<Int, Int>>,
-    viewportCenter: Int,
-): Int? = itemCenters.minByOrNull { (_, center) -> abs(center - viewportCenter) }?.first
-
-@Composable
-private fun PickerColumn(
-    items: List<Int>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val state = rememberLazyListState(
-        initialFirstVisibleItemIndex = selected.coerceIn(0, items.lastIndex),
-    )
-    val flingBehavior = rememberSnapFlingBehavior(lazyListState = state)
-    val scope = rememberCoroutineScope()
-
-    // 滚动（含松手吸附）过程中，把离视口中心最近的项回写成选择。
-    // 用 snapshotFlow 而不是手势回调：无论是拖动、惯性还是点击滚动，
-    // 只要中间项变了都会同步，不会漏掉吸附后的最终位置。
-    LaunchedEffect(state, items) {
-        snapshotFlow {
-            val info = state.layoutInfo
-            val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
-            nearestCenteredIndex(
-                itemCenters = info.visibleItemsInfo.map { it.index to (it.offset + it.size / 2) },
-                viewportCenter = center,
-            )
-        }
-            .filterNotNull()
-            .distinctUntilChanged()
-            .collect { index -> items.getOrNull(index)?.let(onSelect) }
-    }
-
-    Box(modifier) {
-        // 固定在中间的选中高亮条：滚动时高亮不动，文字从它下面经过。
-        Box(
-            Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .height(PICKER_ITEM_HEIGHT)
-                .clip(RoundedCornerShape(QQ3Shapes.Small))
-                .background(QQ3Colors.AccentSoft),
-        )
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = state,
-            flingBehavior = flingBehavior,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(vertical = PICKER_VERTICAL_PADDING),
-        ) {
-            itemsIndexed(items, key = { _, value -> value }) { index, value ->
-                val active = value == selected
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(PICKER_ITEM_HEIGHT)
-                        .clickable {
-                            onSelect(value)
-                            scope.launch { state.animateScrollToItem(index) }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        value.toString().padStart(2, '0'),
-                        fontSize = if (active) QQ3Type.BarTitle else QQ3Type.Value,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                        color = if (active) QQ3Colors.Accent else QQ3Colors.InkSecondary,
-                    )
-                }
-            }
-        }
-    }
-}
 
 /**
  * 功率显示：符号与上报相反（上报正=放电），即**耗电为负、充电为正**，与电流一致。

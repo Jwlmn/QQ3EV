@@ -190,13 +190,6 @@ fun ClimatePage(
                     )
 
                     Spacer(Modifier.height(QQ3Spacing.lg))
-                    Text(
-                        "运行时长",
-                        fontSize = QQ3Type.Label,
-                        fontWeight = FontWeight.SemiBold,
-                        color = QQ3Colors.Ink,
-                    )
-                    Spacer(Modifier.height(QQ3Spacing.sm))
                     AirDurationPicker(
                         selected = durationMinutes,
                         onSelect = onDurationChange,
