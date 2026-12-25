@@ -144,6 +144,21 @@ data class NavState(
         },
     )
 
+    /**
+     * 系统返回键/返回手势的统一处理。
+     *
+     * - 二级页：回所属 Tab 根页（行程轨迹先回行程列表）；
+     * - 非「爱车」Tab 根页：切回「爱车」；
+     * - 「爱车」根页：返回 null，由调用方退出应用。
+     *
+     * 这样从「座舱环境」卡片进入空调页后返回会回到爱车，而不是直接退出。
+     */
+    fun systemBack(): NavState? = when {
+        isSecondary -> back()
+        tab != Tab.HOME -> selectTab(Tab.HOME)
+        else -> null
+    }
+
     private companion object {
         /** 各 Tab 的根页面。判断「是否二级页」与「返回去哪」都以它为准。 */
         val TAB_ROOTS: Set<Route> = Tab.entries.mapTo(mutableSetOf()) { it.rootRoute }

@@ -3,6 +3,7 @@ package io.github.qq3.shared.ui.nav
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NavStateTest {
@@ -74,5 +75,32 @@ class NavStateTest {
         val location = NavState().push(Route.Location)
         assertEquals(Tab.HOME, location.tab)
         assertEquals(Route.Home, location.back().route)
+    }
+
+    @Test
+    fun systemBackFromRootTabsReturnsHomeAndHomeExits() {
+        // 爱车根页：返回 null，由调用方退出应用。
+        assertNull(NavState(tab = Tab.HOME, route = Route.Home).systemBack())
+
+        // 座舱环境/空调与我的 Tab：返回爱车，而不是退出应用。
+        assertEquals(
+            NavState(tab = Tab.HOME, route = Route.Home),
+            NavState(tab = Tab.CLIMATE, route = Route.Climate).systemBack(),
+        )
+        assertEquals(
+            NavState(tab = Tab.HOME, route = Route.Home),
+            NavState(tab = Tab.PROFILE, route = Route.Profile).systemBack(),
+        )
+    }
+
+    @Test
+    fun systemBackFromSecondaryPagesReturnsToOwnerRoot() {
+        val charging = NavState().push(Route.Charging).systemBack()
+        assertEquals(Tab.HOME, charging?.tab)
+        assertEquals(Route.Home, charging?.route)
+
+        val track = NavState().push(Route.TripTrack("trip-1")).systemBack()
+        assertEquals(Tab.HOME, track?.tab)
+        assertEquals(Route.Trip, track?.route)
     }
 }

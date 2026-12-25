@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.app.Activity
 import android.Manifest
@@ -272,6 +273,13 @@ internal const val NETWORK_RETRY_MS = 15_000L
 
 /** 登录步骤：QQ 登录是"取图 → 发短信 → 输码"三步，必须同一实例。 */
 private enum class LoginStep { PHONE, IMAGE, SMS_CODE }
+
+/** 从 Compose 的 LocalContext 逐层解包出宿主 Activity；找不到时返回 null。 */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 /**
  * 「凭据已确定不可用」——只有这一类才允许清本地会话。
@@ -2001,8 +2009,21 @@ private fun AppContent(
         }
     }
 
-    // 系统返回：二级页拦截边缘内滑回 Tab 根页；非二级页交给系统退出应用。
-    BackHandler(enabled = nav.isSecondary) { nav = nav.back() }
+    // 系统返回：二级页回上级；非「爱车」Tab 回爱车；爱车根页才退出应用。
+    //
+    // 回调常驻注册（enabled 恒为 true）：Android 16+ 默认启用预测性返回，
+    // 系统在返回手势开始时就要知道应用是否处理返回。若按 isSecondary 动态
+    // 启用/禁用回调，刚进入二级页立刻返回时可能还没完成注册，系统会直接
+    // 把这次返回当成未处理并退出应用。
+    val hostActivity = remember(context) { context.findActivity() }
+    BackHandler(enabled = true) {
+        val next = nav.systemBack()
+        if (next != null) {
+            nav = next
+        } else {
+            hostActivity?.finish()
+        }
+    }
 
     // 边到边（edge-to-edge）模式：不用 Scaffold。
     //
