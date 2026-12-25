@@ -20,7 +20,7 @@
 				</div>
 
 				<div class="{{cls.content}}">
-					<div class="{{cls.card}} {{cls.batteryCard}}" @click="openPanel('battery')">
+					<div class="{{cls.card}} {{cls.batteryCard}}">
 						<div class="{{cls.cardHead}}">
 							<text class="{{cls.cardTitle}}">充电与续航</text>
 							<div class="{{cls.pill}} {{chargingPillClass}}">
@@ -28,7 +28,6 @@
 								<text class="{{cls.pillText}} {{chargingPillTextClass}}">{{chargingText}}</text>
 							</div>
 							<div class="{{cls.cardSpacer}}"></div>
-							<text class="{{cls.cardLink}}">详情 ›</text>
 						</div>
 						<div class="{{cls.batteryMain}}">
 							<div class="{{cls.batteryValueRow}}">
@@ -65,41 +64,51 @@
 								<div class="{{cls.actionIcon}}">
 									<text class="{{cls.actionIconText}}">锁</text>
 								</div>
-								<div class="{{cls.actionBody}}">
-									<text class="{{cls.actionLabel}}">{{lockActionText}}</text>
-									<text class="{{cls.actionState}}">{{lockText}}</text>
-								</div>
+								<text class="{{cls.actionLabel}}">{{lockActionText}}</text>
+								<text class="{{cls.actionState}}">{{lockText}}</text>
 							</div>
 							<div class="{{cls.actionTile}}" @click="openWindowPicker">
 								<div class="{{cls.actionIcon}}">
 									<text class="{{cls.actionIconText}}">窗</text>
 								</div>
-								<div class="{{cls.actionBody}}">
-									<text class="{{cls.actionLabel}}">车窗</text>
-									<text class="{{cls.actionState}}">{{windowText}}</text>
-								</div>
+								<text class="{{cls.actionLabel}}">车窗</text>
+								<text class="{{cls.actionState}}">{{windowText}}</text>
 							</div>
-						</div>
-						<div class="{{cls.actionRow}}">
 							<div class="{{cls.actionTile}}" @click="onFindClick">
 								<div class="{{cls.actionIcon}}">
 									<text class="{{cls.actionIconText}}">寻</text>
 								</div>
-								<div class="{{cls.actionBody}}">
-									<text class="{{cls.actionLabel}}">寻车</text>
-									<text class="{{cls.actionState}}">鸣笛闪灯</text>
-								</div>
-							</div>
-							<div class="{{cls.actionTile}}" @click="openPanel('air')">
-								<div class="{{cls.actionIcon}}">
-									<text class="{{cls.actionIconText}}">风</text>
-								</div>
-								<div class="{{cls.actionBody}}">
-									<text class="{{cls.actionLabel}}">空调</text>
-									<text class="{{cls.actionState}}">{{airText}} · {{airTempText}}</text>
-								</div>
+								<text class="{{cls.actionLabel}}">寻车</text>
+								<text class="{{cls.actionState}}">鸣笛闪灯</text>
 							</div>
 						</div>
+					</div>
+
+					<div class="{{cls.card}} {{cls.airCard}}">
+						<div class="{{cls.cardHead}}">
+							<text class="{{cls.cardTitle}}">空调</text>
+							<div class="{{cls.pill}} {{airPillClass}}">
+								<div class="{{cls.pillDot}} {{airDotClass}}"></div>
+								<text class="{{cls.pillText}} {{airPillTextClass}}">{{airText}}</text>
+							</div>
+							<div class="{{cls.cardSpacer}}"></div>
+						</div>
+						<div class="{{cls.tempRow}}">
+							<div class="{{cls.tempBigBtn}}" @click="onTempDown">
+								<text class="{{cls.tempBigText}}">-</text>
+							</div>
+							<div class="{{cls.airTempCenter}}">
+								<text class="{{cls.airTempLabel}}">目标温度</text>
+								<text class="{{cls.tempBigValue}} {{airTempClass}}">{{airTempText}}</text>
+							</div>
+							<div class="{{cls.tempBigBtn}}" @click="onTempUp">
+								<text class="{{cls.tempBigText}}">+</text>
+							</div>
+						</div>
+						<div class="{{cls.bigBtn}} {{airPowerClass}}" @click="onAirPower">
+							<text class="{{cls.bigBtnText}}">{{airPowerLongText}}</text>
+						</div>
+						<text class="{{cls.airHint}}">可先调好温度再开启；两端显示 LO / HI</text>
 					</div>
 
 					<div class="{{cls.footer}}">
@@ -112,91 +121,6 @@
 				</div>
 			</div>
 		</scroll>
-
-		<div class="{{cls.panelMask}}" if="{{panelOpen}}">
-			<div class="{{cls.panelTop}}">
-				<div class="{{cls.panelBack}}" @click="closePanel">
-					<text class="{{cls.panelBackText}}">‹ 返回</text>
-				</div>
-				<text class="{{cls.panelTitle}}">{{panelTitle}}</text>
-				<div class="{{cls.panelRefresh}}" if="{{panelBattery}}" @click="onRefresh">
-					<text class="{{cls.panelRefreshText}}">{{busy ? '…' : '刷新'}}</text>
-				</div>
-				<div class="{{cls.panelSpacer}}" if="{{!panelBattery}}"></div>
-			</div>
-
-			<div class="{{cls.panelBody}}">
-				<div class="{{cls.panelContent}}" if="{{panelBattery}}">
-					<text class="{{cls.bigValue}} {{batteryToneClass}}">{{batteryText}}</text>
-					<text class="{{cls.bigLabel}}">综合续航 {{rangeText}}</text>
-					<div class="{{cls.infoCard}}">
-						<div class="{{cls.infoRow}}">
-							<text class="{{cls.infoK}}">充电状态</text>
-							<text class="{{cls.infoV}}">{{chargingText}}</text>
-						</div>
-						<div class="{{cls.infoRow}}">
-							<text class="{{cls.infoK}}">电压</text>
-							<text class="{{cls.infoV}}">{{voltageText}}</text>
-						</div>
-						<div class="{{cls.infoRow}}">
-							<text class="{{cls.infoK}}">电流</text>
-							<text class="{{cls.infoV}}">{{currentText}}</text>
-						</div>
-						<div class="{{cls.infoRow}}">
-							<text class="{{cls.infoK}}">功率</text>
-							<text class="{{cls.infoV}}">{{powerText}}</text>
-						</div>
-					</div>
-				</div>
-
-				<div class="{{cls.panelContent}}" if="{{panelLock}}">
-					<text class="{{cls.panelState}}">{{lockText}}</text>
-					<text class="{{cls.panelHint}}">点击按钮后需要二次确认</text>
-					<div class="{{cls.bigBtn}}" @click="onLockClick">
-						<text class="{{cls.bigBtnText}}">{{lockActionText}}</text>
-					</div>
-				</div>
-
-				<div class="{{cls.panelContent}}" if="{{panelWindow}}">
-					<text class="{{cls.panelState}}">{{windowText}}</text>
-					<text class="{{cls.panelHint}}">选择车窗档位</text>
-					<div class="{{cls.optionBtn}}" @click="onWindowClick('closed')">
-						<text class="{{cls.optionBtnText}}">关窗</text>
-					</div>
-					<div class="{{cls.optionBtn}}" @click="onWindowClick('vent')">
-						<text class="{{cls.optionBtnText}}">留缝</text>
-					</div>
-					<div class="{{cls.optionBtn}}" @click="onWindowClick('open')">
-						<text class="{{cls.optionBtnText}}">开窗</text>
-					</div>
-				</div>
-
-				<div class="{{cls.panelContent}}" if="{{panelFind}}">
-					<text class="{{cls.panelState}}">寻车</text>
-					<text class="{{cls.panelHint}}">车辆将鸣笛闪灯，需要手机端已保存控制密码</text>
-					<div class="{{cls.findBtn}}" @click="onFindClick">
-						<text class="{{cls.bigBtnText}}">寻车</text>
-					</div>
-				</div>
-
-				<div class="{{cls.panelContent}}" if="{{panelAir}}">
-					<text class="{{cls.panelState}}">{{airText}} · {{airTempText}}</text>
-					<div class="{{cls.tempRow}}">
-						<div class="{{cls.tempBigBtn}}" @click="onTempDown">
-							<text class="{{cls.tempBigText}}">-</text>
-						</div>
-						<text class="{{cls.tempBigValue}} {{airTempClass}}">{{airTempText}}</text>
-						<div class="{{cls.tempBigBtn}}" @click="onTempUp">
-							<text class="{{cls.tempBigText}}">+</text>
-						</div>
-					</div>
-					<div class="{{cls.bigBtn}} {{airPowerClass}}" @click="onAirPower">
-						<text class="{{cls.bigBtnText}}">{{airPowerLongText}}</text>
-					</div>
-					<text class="{{cls.panelHint}}">可先调好温度再开启；两端显示 LO / HI</text>
-				</div>
-			</div>
-		</div>
 
 		<div class="mask" if="{{windowPickerOn}}">
 			<div class="{{cls.pickerSheet}}">
@@ -302,7 +226,6 @@ function layoutClasses(mode) {
 		pillDot: 'pill-dot',
 		pillText: suffix('pill-text'),
 		cardSpacer: 'card-spacer',
-		cardLink: suffix('card-link'),
 		batteryMain: suffix('battery-main'),
 		batteryValueRow: 'battery-value-row',
 		batteryValue: suffix('battery-value'),
@@ -321,9 +244,12 @@ function layoutClasses(mode) {
 		actionTile: suffix('action-tile'),
 		actionIcon: suffix('action-icon'),
 		actionIconText: suffix('action-icon-text'),
-		actionBody: 'action-body',
 		actionLabel: suffix('action-label'),
 		actionState: suffix('action-state'),
+		airCard: suffix('air-card'),
+		airTempCenter: 'air-temp-center',
+		airTempLabel: suffix('air-temp-label'),
+		airHint: suffix('air-hint'),
 		footer: suffix('footer'),
 		footerLeft: 'footer-left',
 		footerDot: 'footer-dot',
@@ -331,29 +257,8 @@ function layoutClasses(mode) {
 		footerVersion: suffix('footer-version'),
 		toast: suffix('toast'),
 		toastText: suffix('toast-text'),
-		panelMask: suffix('panel-mask'),
-		panelTop: suffix('panel-top'),
-		panelBack: suffix('panel-back'),
-		panelBackText: suffix('panel-back-text'),
-		panelTitle: suffix('panel-title'),
-		panelSpacer: suffix('panel-spacer'),
-		panelRefresh: suffix('panel-refresh'),
-		panelRefreshText: suffix('panel-refresh-text'),
-		panelBody: suffix('panel-body'),
-		panelContent: suffix('panel-content'),
-		bigValue: suffix('big-value'),
-		bigLabel: suffix('big-label'),
-		infoCard: suffix('info-card'),
-		infoRow: suffix('info-row'),
-		infoK: suffix('info-k'),
-		infoV: suffix('info-v'),
-		panelState: suffix('panel-state'),
-		panelHint: suffix('panel-hint'),
 		bigBtn: suffix('big-btn'),
 		bigBtnText: suffix('big-btn-text'),
-		optionBtn: suffix('option-btn'),
-		optionBtnText: suffix('option-btn-text'),
-		findBtn: 'big-btn find-btn find-btn-' + mode,
 		tempRow: suffix('temp-row'),
 		tempBigBtn: suffix('temp-big-btn'),
 		tempBigText: suffix('temp-big-text'),
@@ -386,7 +291,7 @@ export default {
 		debugState: 'state ?',
 		debugStep: 'boot',
 		debugText: 'state ? boot',
-		version: '0.3.0',
+		version: '0.3.1',
 		busy: false,
 		busyType: '',
 		msg: '',
@@ -432,16 +337,11 @@ export default {
 		airTempText: '24°',
 		airTempClass: '',
 		airPowerClass: 'big-btn-accent',
+		airPillClass: 'pill-muted',
+		airPillTextClass: 'pill-text-muted',
+		airDotClass: 'dot-muted',
 		parkingClass: '',
 		parkingDotClass: '',
-
-		panelOpen: false,
-		panelTitle: '',
-		panelBattery: false,
-		panelLock: false,
-		panelWindow: false,
-		panelFind: false,
-		panelAir: false,
 
 		confirmOn: false,
 		confirmTitle: '',
@@ -578,33 +478,6 @@ export default {
 		this.connected = !!value;
 		this.connText = this.connected ? '手机已连接' : '手机未连接';
 		this.idleText = this.connected ? '准备就绪' : '手机未连接';
-	},
-
-	openPanel(name) {
-		this.panelOpen = true;
-		this.panelBattery = name === 'battery';
-		this.panelLock = name === 'lock';
-		this.panelWindow = name === 'window';
-		this.panelFind = name === 'find';
-		this.panelAir = name === 'air';
-		if (name === 'battery') this.panelTitle = '电量 / 续航';
-		else if (name === 'lock') this.panelTitle = '车锁';
-		else if (name === 'window') this.panelTitle = '车窗';
-		else if (name === 'find') this.panelTitle = '寻车';
-		else this.panelTitle = '空调';
-		this.confirmOn = false;
-		this.pendingAction = '';
-	},
-
-	closePanel() {
-		this.panelOpen = false;
-		this.panelBattery = false;
-		this.panelLock = false;
-		this.panelWindow = false;
-		this.panelFind = false;
-		this.panelAir = false;
-		this.confirmOn = false;
-		this.pendingAction = '';
 	},
 
 	openWindowPicker() {
@@ -922,6 +795,15 @@ export default {
 		this.airPowerLongText = this.airOn === true ? '关闭空调' : '开启空调';
 		this.airPowerClass = this.airOn === true ? 'big-btn-ink' : 'big-btn-accent';
 		this.airTempClass = this.airOn === true ? 'tone-accent' : '';
+		if (this.airOn === true) {
+			this.airPillClass = 'pill-success';
+			this.airPillTextClass = 'pill-text-success';
+			this.airDotClass = 'dot-success';
+		} else {
+			this.airPillClass = 'pill-muted';
+			this.airPillTextClass = 'pill-text-muted';
+			this.airDotClass = 'dot-muted';
+		}
 		if (this.airTemperature === AIR_MIN) {
 			this.airTempText = 'LO';
 		} else if (this.airTemperature === AIR_MAX) {
@@ -1314,6 +1196,7 @@ export default {
 	flex-direction: column;
 	align-items: center;
 	padding-bottom: 24px;
+	flex-shrink: 0;
 }
 
 /* ================= 顶部 Hero：淡蓝 -> 雾白 -> 暖光 ================= */
@@ -1323,6 +1206,7 @@ export default {
 	align-items: center;
 	padding: 38px 16px 14px 16px;
 	background: linear-gradient(180deg, #E7EEFF 0%, #F4F7FF 45%, #FFEFE4 82%, #F7F8FA 100%);
+	flex-shrink: 0;
 }
 
 .top {
@@ -1417,11 +1301,13 @@ export default {
 	flex-direction: column;
 	align-items: center;
 	padding: 0 16px 0 16px;
+	flex-shrink: 0;
 }
 
 .card {
 	width: 100%;
 	flex-direction: column;
+	flex-shrink: 0;
 	border-radius: 18px;
 	background-color: #FFFFFF;
 	border-width: 1px;
@@ -1432,10 +1318,16 @@ export default {
 	padding: 14px;
 }
 
+.air-card {
+	padding: 14px;
+	margin-top: 12px;
+}
+
 .card-head {
 	width: 100%;
 	flex-direction: row;
 	align-items: center;
+	flex-shrink: 0;
 }
 
 .card-title {
@@ -1451,6 +1343,7 @@ export default {
 	border-radius: 10px;
 	flex-direction: row;
 	align-items: center;
+	flex-shrink: 0;
 }
 
 .pill-success {
@@ -1498,22 +1391,19 @@ export default {
 	flex: 1;
 }
 
-.card-link {
-	font-size: 11px;
-	color: #2563EB;
-}
-
 .battery-main {
 	width: 100%;
 	margin-top: 8px;
 	flex-direction: row;
 	align-items: flex-end;
 	justify-content: space-between;
+	flex-shrink: 0;
 }
 
 .battery-value-row {
 	flex-direction: row;
 	align-items: flex-end;
+	flex-shrink: 0;
 }
 
 .battery-value {
@@ -1534,6 +1424,7 @@ export default {
 .battery-range-block {
 	flex-direction: column;
 	align-items: flex-end;
+	flex-shrink: 0;
 }
 
 .battery-range-label {
@@ -1554,6 +1445,7 @@ export default {
 	margin-top: 8px;
 	border-radius: 4px;
 	background-color: #F2F4F7;
+	flex-shrink: 0;
 }
 
 .bar-fill {
@@ -1584,6 +1476,7 @@ export default {
 	flex-direction: row;
 	align-items: flex-start;
 	justify-content: space-between;
+	flex-shrink: 0;
 }
 
 .metric {
@@ -1604,38 +1497,41 @@ export default {
 	margin-top: 2px;
 }
 
-/* ================= 快捷操作 2×2 ================= */
+/* ================= 快捷操作 3 张卡 ================= */
 .action-grid {
 	width: 100%;
-	margin-top: 2px;
+	margin-top: 12px;
 	flex-direction: column;
 	align-items: center;
+	flex-shrink: 0;
 }
 
 .action-row {
 	width: 100%;
-	margin-top: 10px;
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
+	flex-shrink: 0;
 }
 
 .action-tile {
-	width: 147px;
-	height: 78px;
-	padding: 0 10px;
+	width: 96px;
+	height: 92px;
+	padding: 8px 4px;
 	border-radius: 16px;
 	background-color: #FFFFFF;
 	border-width: 1px;
 	border-color: #E4E7EC;
-	flex-direction: row;
+	flex-direction: column;
 	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
 }
 
 .action-icon {
-	width: 36px;
-	height: 36px;
-	border-radius: 18px;
+	width: 34px;
+	height: 34px;
+	border-radius: 17px;
 	background-color: #EFF4FF;
 	align-items: center;
 	justify-content: center;
@@ -1648,23 +1544,105 @@ export default {
 	color: #2563EB;
 }
 
-.action-body {
-	flex-direction: column;
-	align-items: flex-start;
-	margin-left: 8px;
-	flex: 1;
-}
-
 .action-label {
-	font-size: 13px;
+	font-size: 12px;
 	font-weight: bold;
 	color: #111318;
+	margin-top: 5px;
 }
 
 .action-state {
 	font-size: 10px;
 	color: #667085;
-	margin-top: 2px;
+	margin-top: 1px;
+}
+
+/* ================= 空调控制卡 ================= */
+.air-temp-center {
+	flex-direction: column;
+	align-items: center;
+	flex-shrink: 0;
+}
+
+.air-temp-label {
+	font-size: 10px;
+	color: #667085;
+}
+
+.temp-row {
+	width: 100%;
+	height: 80px;
+	margin-top: 8px;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	flex-shrink: 0;
+}
+
+.temp-big-btn {
+	width: 56px;
+	height: 56px;
+	border-radius: 28px;
+	background-color: #EFF4FF;
+	border-width: 0;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+	flex-shrink: 0;
+}
+
+.temp-big-text {
+	font-size: 28px;
+	font-weight: bold;
+	color: #1D4ED8;
+}
+
+.temp-big-value {
+	width: 120px;
+	font-size: 38px;
+	font-weight: bold;
+	color: #111318;
+	text-align: center;
+}
+
+.tone-accent {
+	color: #1D4ED8;
+}
+
+.big-btn {
+	width: 100%;
+	height: 54px;
+	margin-top: 10px;
+	border-radius: 16px;
+	background-color: #111318;
+	justify-content: center;
+	align-items: center;
+	flex-direction: row;
+	flex-shrink: 0;
+}
+
+.big-btn-ink {
+	background-color: #111318;
+}
+
+.big-btn-accent {
+	background-color: #2563EB;
+}
+
+.big-btn-text {
+	font-size: 20px;
+	font-weight: bold;
+	color: #FFFFFF;
+}
+
+.air-hint {
+	width: 100%;
+	margin-top: 6px;
+	font-size: 10px;
+	line-height: 14px;
+	color: #667085;
+	text-align: center;
+	flex-shrink: 0;
 }
 
 /* ================= 底部连接状态 ================= */
@@ -1675,6 +1653,7 @@ export default {
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
+	flex-shrink: 0;
 }
 
 .footer-left {
@@ -1731,251 +1710,13 @@ export default {
 	text-align: center;
 }
 
-/* ================= 功能面板 ================= */
-.panel-mask {
-	position: absolute;
-	left: 0;
-	top: 0;
-	right: 0;
-	bottom: 0;
-	background: linear-gradient(180deg, #E7EEFF 0%, #F4F7FF 30%, #F7F8FA 58%);
-	flex-direction: column;
-	align-items: center;
-}
-
-.panel-top {
-	width: 100%;
-	height: 96px;
-	padding: 38px 16px 0 16px;
-	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
-	flex-shrink: 0;
-}
-
-.panel-back {
-	width: 68px;
-	height: 32px;
-	border-radius: 16px;
-	background-color: #FFFFFF;
-	border-width: 1px;
-	border-color: #E4E7EC;
-	justify-content: center;
-	align-items: center;
-	flex-direction: row;
-}
-
-.panel-back-text {
-	font-size: 13px;
-	font-weight: bold;
-	color: #111318;
-}
-
-.panel-title {
-	width: 150px;
-	font-size: 18px;
-	font-weight: bold;
-	color: #111318;
-	text-align: center;
-}
-
-.panel-spacer {
-	width: 68px;
-	height: 32px;
-}
-
-.panel-refresh {
-	width: 68px;
-	height: 32px;
-	border-radius: 16px;
-	background-color: #FFFFFF;
-	border-width: 1px;
-	border-color: #E4E7EC;
-	justify-content: center;
-	align-items: center;
-	flex-direction: row;
-}
-
-.panel-refresh-text {
-	font-size: 13px;
-	font-weight: bold;
-	color: #2563EB;
-}
-
-.panel-body {
-	width: 100%;
-	flex: 1;
-	flex-direction: column;
-	align-items: center;
-}
-
-.panel-content {
-	width: 100%;
-	flex: 1;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	padding: 0 16px 12px 16px;
-}
-
-.big-value {
-	margin-top: 4px;
-	font-size: 64px;
-	font-weight: bold;
-	line-height: 68px;
-	color: #111318;
-	text-align: center;
-}
-
-.big-label {
-	margin-top: 2px;
-	font-size: 16px;
-	color: #667085;
-	text-align: center;
-}
-
-.info-card {
-	width: 280px;
-	margin-top: 12px;
-	padding: 8px 14px;
-	border-radius: 16px;
-	background-color: #FFFFFF;
-	border-width: 1px;
-	border-color: #E4E7EC;
-	flex-direction: column;
-	justify-content: center;
-}
-
-.info-row {
-	width: 100%;
-	height: 34px;
-	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
-}
-
-.info-k {
-	font-size: 13px;
-	color: #667085;
-}
-
-.info-v {
-	font-size: 14px;
-	font-weight: bold;
-	color: #111318;
-}
-
-.panel-state {
-	margin-top: 4px;
-	font-size: 36px;
-	font-weight: bold;
-	color: #111318;
-	text-align: center;
-}
-
-.panel-hint {
-	width: 280px;
-	margin-top: 8px;
-	font-size: 13px;
-	line-height: 18px;
-	color: #667085;
-	text-align: center;
-}
-
-.big-btn {
-	width: 260px;
-	height: 64px;
-	margin-top: 12px;
-	border-radius: 18px;
-	background-color: #111318;
-	justify-content: center;
-	align-items: center;
-	flex-direction: row;
-}
-
-.big-btn-ink {
-	background-color: #111318;
-}
-
-.big-btn-accent {
-	background-color: #2563EB;
-}
-
-.big-btn-text {
-	font-size: 22px;
-	font-weight: bold;
-	color: #FFFFFF;
-}
-
-.find-btn {
-	height: 72px;
-	margin-top: 18px;
-}
-
-.option-btn {
-	width: 260px;
-	height: 52px;
-	margin-top: 8px;
-	border-radius: 16px;
-	background-color: #FFFFFF;
-	border-width: 1px;
-	border-color: #E4E7EC;
-	justify-content: center;
-	align-items: center;
-	flex-direction: row;
-}
-
-.option-btn-text {
-	font-size: 18px;
-	font-weight: bold;
-	color: #111318;
-}
-
-.temp-row {
-	width: 260px;
-	height: 80px;
-	margin-top: 10px;
-	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
-}
-
-.temp-big-btn {
-	width: 56px;
-	height: 56px;
-	border-radius: 28px;
-	background-color: #EFF4FF;
-	border-width: 0;
-	justify-content: center;
-	align-items: center;
-	flex-direction: row;
-}
-
-.temp-big-text {
-	font-size: 28px;
-	font-weight: bold;
-	color: #1D4ED8;
-}
-
-.temp-big-value {
-	width: 120px;
-	font-size: 38px;
-	font-weight: bold;
-	color: #111318;
-	text-align: center;
-}
-
-.tone-accent {
-	color: #1D4ED8;
-}
-
 /* ================= 遮罩 / 滚轮 / 确认弹窗 ================= */
 .mask {
 	position: absolute;
 	left: 0;
 	top: 0;
-	right: 0;
-	bottom: 0;
+	width: 100%;
+	height: 100%;
 	background-color: rgba(17, 19, 24, 0.45);
 	justify-content: center;
 	align-items: center;
@@ -2148,16 +1889,18 @@ export default {
 	border-radius: 16px;
 }
 
+.air-card-circle {
+	padding: 10px;
+	margin-top: 8px;
+	border-radius: 16px;
+}
+
 .card-title-circle {
 	font-size: 11px;
 }
 
 .pill-text-circle {
 	font-size: 9px;
-}
-
-.card-link-circle {
-	font-size: 10px;
 }
 
 .battery-main-circle {
@@ -2206,17 +1949,13 @@ export default {
 }
 
 .action-grid-circle {
-	margin-top: 0;
-}
-
-.action-row-circle {
 	margin-top: 8px;
 }
 
 .action-tile-circle {
-	width: 137px;
-	height: 68px;
-	padding: 0 8px;
+	width: 89px;
+	height: 84px;
+	padding: 6px 2px;
 	border-radius: 14px;
 }
 
@@ -2231,12 +1970,53 @@ export default {
 }
 
 .action-label-circle {
-	font-size: 12px;
+	font-size: 11px;
+	margin-top: 4px;
 }
 
 .action-state-circle {
 	font-size: 9px;
 	margin-top: 1px;
+}
+
+.air-temp-label-circle {
+	font-size: 9px;
+}
+
+.temp-row-circle {
+	height: 48px;
+	margin-top: 4px;
+}
+
+.temp-big-btn-circle {
+	width: 36px;
+	height: 36px;
+	border-radius: 18px;
+}
+
+.temp-big-text-circle {
+	font-size: 20px;
+}
+
+.temp-big-value-circle {
+	width: 80px;
+	font-size: 24px;
+}
+
+.big-btn-circle {
+	height: 40px;
+	margin-top: 8px;
+	border-radius: 14px;
+}
+
+.big-btn-text-circle {
+	font-size: 16px;
+}
+
+.air-hint-circle {
+	margin-top: 4px;
+	font-size: 9px;
+	line-height: 12px;
 }
 
 .footer-circle {
@@ -2262,135 +2042,6 @@ export default {
 
 .toast-text-circle {
 	font-size: 11px;
-}
-
-.panel-top-circle {
-	height: 84px;
-	padding: 56px 44px 0 44px;
-}
-
-.panel-back-circle {
-	width: 50px;
-	height: 26px;
-	border-radius: 13px;
-}
-
-.panel-back-text-circle {
-	font-size: 11px;
-}
-
-.panel-title-circle {
-	width: 120px;
-	font-size: 15px;
-}
-
-.panel-spacer-circle {
-	width: 50px;
-	height: 26px;
-}
-
-.panel-refresh-circle {
-	width: 50px;
-	height: 26px;
-	border-radius: 13px;
-}
-
-.panel-refresh-text-circle {
-	font-size: 11px;
-}
-
-.panel-content-circle {
-	padding: 0 30px 24px 30px;
-}
-
-.big-value-circle {
-	margin-top: 0;
-	font-size: 44px;
-	line-height: 46px;
-}
-
-.big-label-circle {
-	margin-top: 0;
-	font-size: 13px;
-}
-
-.info-card-circle {
-	width: 220px;
-	margin-top: 6px;
-	padding: 4px 12px;
-	border-radius: 12px;
-}
-
-.info-row-circle {
-	height: 24px;
-}
-
-.info-k-circle {
-	font-size: 11px;
-}
-
-.info-v-circle {
-	font-size: 12px;
-}
-
-.panel-state-circle {
-	margin-top: 0;
-	font-size: 24px;
-}
-
-.panel-hint-circle {
-	width: 220px;
-	margin-top: 4px;
-	font-size: 10px;
-	line-height: 14px;
-}
-
-.big-btn-circle {
-	width: 200px;
-	height: 40px;
-	margin-top: 8px;
-	border-radius: 14px;
-}
-
-.big-btn-text-circle {
-	font-size: 16px;
-}
-
-.find-btn-circle {
-	height: 48px;
-	margin-top: 10px;
-}
-
-.option-btn-circle {
-	width: 200px;
-	height: 34px;
-	margin-top: 5px;
-	border-radius: 12px;
-}
-
-.option-btn-text-circle {
-	font-size: 14px;
-}
-
-.temp-row-circle {
-	width: 200px;
-	height: 48px;
-	margin-top: 4px;
-}
-
-.temp-big-btn-circle {
-	width: 36px;
-	height: 36px;
-	border-radius: 18px;
-}
-
-.temp-big-text-circle {
-	font-size: 20px;
-}
-
-.temp-big-value-circle {
-	width: 80px;
-	font-size: 24px;
 }
 
 .picker-sheet-circle {
@@ -2501,6 +2152,11 @@ export default {
 	padding: 12px;
 }
 
+.air-card-compact {
+	padding: 12px;
+	margin-top: 10px;
+}
+
 .battery-value-compact {
 	font-size: 36px;
 	line-height: 38px;
@@ -2523,20 +2179,20 @@ export default {
 	font-size: 11px;
 }
 
-.action-row-compact {
-	margin-top: 8px;
+.action-grid-compact {
+	margin-top: 10px;
 }
 
 .action-tile-compact {
-	width: 149px;
-	height: 72px;
-	padding: 0 9px;
+	width: 97px;
+	height: 88px;
+	padding: 7px 2px;
 }
 
 .action-icon-compact {
-	width: 34px;
-	height: 34px;
-	border-radius: 17px;
+	width: 32px;
+	height: 32px;
+	border-radius: 16px;
 }
 
 .action-icon-text-compact {
@@ -2545,127 +2201,18 @@ export default {
 
 .action-label-compact {
 	font-size: 12px;
+	margin-top: 4px;
 }
 
 .action-state-compact {
 	font-size: 10px;
 }
 
-.footer-compact {
-	margin-top: 12px;
-}
-
-.toast-compact {
-	left: 44px;
-	bottom: 16px;
-	width: 248px;
-}
-
-.panel-top-compact {
-	height: 84px;
-	padding: 28px 16px 0 16px;
-}
-
-.panel-back-compact {
-	width: 60px;
-	height: 28px;
-	border-radius: 14px;
-}
-
-.panel-back-text-compact {
-	font-size: 12px;
-}
-
-.panel-title-compact {
-	width: 150px;
-	font-size: 17px;
-}
-
-.panel-spacer-compact {
-	width: 60px;
-	height: 28px;
-}
-
-.panel-refresh-compact {
-	width: 60px;
-	height: 28px;
-	border-radius: 14px;
-}
-
-.panel-refresh-text-compact {
-	font-size: 12px;
-}
-
-.panel-content-compact {
-	padding: 0 16px 10px 16px;
-}
-
-.big-value-compact {
-	font-size: 56px;
-	line-height: 60px;
-}
-
-.big-label-compact {
-	font-size: 15px;
-}
-
-.info-card-compact {
-	width: 270px;
-	margin-top: 10px;
-	padding: 6px 14px;
-}
-
-.info-row-compact {
-	height: 30px;
-}
-
-.info-k-compact {
-	font-size: 12px;
-}
-
-.info-v-compact {
-	font-size: 13px;
-}
-
-.panel-state-compact {
-	font-size: 30px;
-}
-
-.panel-hint-compact {
-	width: 260px;
-	font-size: 12px;
-	line-height: 16px;
-}
-
-.big-btn-compact {
-	width: 240px;
-	height: 50px;
-	margin-top: 8px;
-	border-radius: 16px;
-}
-
-.big-btn-text-compact {
-	font-size: 18px;
-}
-
-.find-btn-compact {
-	height: 58px;
-	margin-top: 12px;
-}
-
-.option-btn-compact {
-	width: 240px;
-	height: 42px;
-	margin-top: 6px;
-	border-radius: 14px;
-}
-
-.option-btn-text-compact {
-	font-size: 15px;
+.air-temp-label-compact {
+	font-size: 10px;
 }
 
 .temp-row-compact {
-	width: 240px;
 	height: 58px;
 	margin-top: 6px;
 }
@@ -2683,6 +2230,32 @@ export default {
 .temp-big-value-compact {
 	width: 100px;
 	font-size: 30px;
+}
+
+.big-btn-compact {
+	height: 50px;
+	margin-top: 8px;
+	border-radius: 16px;
+}
+
+.big-btn-text-compact {
+	font-size: 18px;
+}
+
+.air-hint-compact {
+	margin-top: 5px;
+	font-size: 10px;
+	line-height: 13px;
+}
+
+.footer-compact {
+	margin-top: 12px;
+}
+
+.toast-compact {
+	left: 44px;
+	bottom: 16px;
+	width: 248px;
 }
 
 .picker-sheet-compact {
@@ -2794,16 +2367,17 @@ export default {
 	padding: 16px;
 }
 
+.air-card-pill {
+	padding: 16px;
+	margin-top: 14px;
+}
+
 .card-title-pill {
 	font-size: 14px;
 }
 
 .pill-text-pill {
 	font-size: 12px;
-}
-
-.card-link-pill {
-	font-size: 13px;
 }
 
 .battery-main-pill {
@@ -2852,24 +2426,20 @@ export default {
 }
 
 .action-grid-pill {
-	margin-top: 4px;
-}
-
-.action-row-pill {
-	margin-top: 12px;
+	margin-top: 14px;
 }
 
 .action-tile-pill {
-	width: 145px;
-	height: 84px;
-	padding: 0 10px;
+	width: 94px;
+	height: 104px;
+	padding: 8px 2px;
 	border-radius: 18px;
 }
 
 .action-icon-pill {
-	width: 40px;
-	height: 40px;
-	border-radius: 20px;
+	width: 38px;
+	height: 38px;
+	border-radius: 19px;
 }
 
 .action-icon-text-pill {
@@ -2877,11 +2447,52 @@ export default {
 }
 
 .action-label-pill {
-	font-size: 15px;
+	font-size: 14px;
+	margin-top: 6px;
 }
 
 .action-state-pill {
 	font-size: 12px;
+}
+
+.air-temp-label-pill {
+	font-size: 12px;
+}
+
+.temp-row-pill {
+	height: 88px;
+	margin-top: 10px;
+}
+
+.temp-big-btn-pill {
+	width: 64px;
+	height: 64px;
+	border-radius: 32px;
+}
+
+.temp-big-text-pill {
+	font-size: 32px;
+}
+
+.temp-big-value-pill {
+	width: 130px;
+	font-size: 44px;
+}
+
+.big-btn-pill {
+	height: 72px;
+	margin-top: 14px;
+	border-radius: 20px;
+}
+
+.big-btn-text-pill {
+	font-size: 24px;
+}
+
+.air-hint-pill {
+	margin-top: 8px;
+	font-size: 13px;
+	line-height: 18px;
 }
 
 .footer-pill {
@@ -2907,130 +2518,6 @@ export default {
 
 .toast-text-pill {
 	font-size: 14px;
-}
-
-.panel-top-pill {
-	height: 140px;
-	padding: 80px 30px 0 30px;
-}
-
-.panel-back-pill {
-	width: 76px;
-	height: 36px;
-	border-radius: 18px;
-}
-
-.panel-back-text-pill {
-	font-size: 15px;
-}
-
-.panel-title-pill {
-	width: 150px;
-	font-size: 22px;
-}
-
-.panel-spacer-pill {
-	width: 76px;
-	height: 36px;
-}
-
-.panel-refresh-pill {
-	width: 76px;
-	height: 36px;
-	border-radius: 18px;
-}
-
-.panel-refresh-text-pill {
-	font-size: 15px;
-}
-
-.panel-content-pill {
-	padding: 0 18px 16px 18px;
-}
-
-.big-value-pill {
-	font-size: 80px;
-	line-height: 84px;
-}
-
-.big-label-pill {
-	font-size: 22px;
-}
-
-.info-card-pill {
-	width: 300px;
-	margin-top: 16px;
-	padding: 10px 16px;
-}
-
-.info-row-pill {
-	height: 40px;
-}
-
-.info-k-pill {
-	font-size: 16px;
-}
-
-.info-v-pill {
-	font-size: 18px;
-}
-
-.panel-state-pill {
-	font-size: 40px;
-}
-
-.panel-hint-pill {
-	width: 280px;
-	font-size: 15px;
-	line-height: 22px;
-}
-
-.big-btn-pill {
-	width: 280px;
-	height: 72px;
-	margin-top: 14px;
-	border-radius: 20px;
-}
-
-.big-btn-text-pill {
-	font-size: 24px;
-}
-
-.find-btn-pill {
-	height: 84px;
-	margin-top: 20px;
-}
-
-.option-btn-pill {
-	width: 280px;
-	height: 60px;
-	margin-top: 10px;
-	border-radius: 18px;
-}
-
-.option-btn-text-pill {
-	font-size: 20px;
-}
-
-.temp-row-pill {
-	width: 280px;
-	height: 88px;
-	margin-top: 10px;
-}
-
-.temp-big-btn-pill {
-	width: 64px;
-	height: 64px;
-	border-radius: 32px;
-}
-
-.temp-big-text-pill {
-	font-size: 32px;
-}
-
-.temp-big-value-pill {
-	width: 130px;
-	font-size: 44px;
 }
 
 .picker-sheet-pill {
@@ -3096,7 +2583,7 @@ export default {
 	font-size: 16px;
 }
 
-/* 语义文字色放在最后，覆盖 big-value / battery-value 等基础色。 */
+/* 语义文字色放在最后，覆盖 battery-value 等基础色。 */
 .text-success {
 	color: #0B8A55;
 }
