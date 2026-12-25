@@ -240,6 +240,38 @@ fun MetricValue(
     }
 }
 
+/**
+ * 紧凑指标：标签在上、值在下，字号比 [MetricValue] / [SmallMetric] 更小。
+ *
+ * 用于把「续航 / CLTC」塞进电量百分比同一行：标签 11sp、值 14sp，
+ * 配合适中横向间距，真机一行可容纳。
+ */
+@Composable
+fun CompactMetric(
+    label: String,
+    value: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        Text(
+            label,
+            fontSize = QQ3Type.Meta,
+            color = QQ3Colors.InkSecondary,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            value ?: "—",
+            fontSize = QQ3Type.Value,
+            fontWeight = FontWeight.Medium,
+            color = if (value == null) QQ3Colors.InkSecondary else QQ3Colors.Ink,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 /** 键值行：左侧标签、右侧值；值为 null 时显示「—」。 */
 @Composable
 fun KeyValueRow(

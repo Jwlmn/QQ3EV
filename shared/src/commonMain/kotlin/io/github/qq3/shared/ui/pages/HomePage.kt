@@ -116,13 +116,14 @@ fun HomePage(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = QQ3Spacing.lg),
         ) {
-            // ---- Hero：渐变 + 顶栏 + 车图 + 锁状态胶囊 ----
+            // ---- Hero：渐变 + 顶栏（含锁状态）+ 车图 ----
             HeroGradient {
                 Column(Modifier.fillMaxWidth().padding(horizontal = QQ3Spacing.md)) {
                     Spacer(Modifier.height(QQ3Spacing.sm))
                     HomeTopBar(
                         vehicle = vehicle,
                         snapshot = snapshot,
+                        doorLocked = doorLocked,
                     )
                     Box(
                         Modifier
@@ -137,34 +138,6 @@ fun HomePage(
                                 .aspectRatio(DEFAULT_CAR_IMAGE_ASPECT)
                                 .align(Alignment.BottomCenter),
                             contentScale = ContentScale.Fit,
-                        )
-                        val locked = doorLocked
-                        val lockText = when (locked) {
-                            true -> "已上锁"
-                            false -> "未上锁"
-                            null -> "锁状态未知"
-                        }
-                        val lockColor = when (locked) {
-                            true -> QQ3Colors.Success
-                            false -> QQ3Colors.Warning
-                            null -> QQ3Colors.InkSecondary
-                        }
-                        StatusPill(
-                            text = lockText,
-                            color = lockColor,
-                            icon = if (locked == false) IconKind.Unlock else IconKind.Lock,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = QQ3Spacing.xs),
-                        )
-                        Text(
-                            "QQ3 EV",
-                            fontSize = QQ3Type.Meta,
-                            fontWeight = FontWeight.SemiBold,
-                            color = QQ3Colors.InkSecondary.copy(alpha = 0.8f),
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(top = QQ3Spacing.sm, start = 2.dp),
                         )
                     }
                 }
@@ -285,16 +258,16 @@ fun HomePage(
 }
 
 /**
- * 顶栏：车名 + 在线胶囊 + 最近更新时间。
+ * 顶栏：车名 + 在线胶囊 + 最近更新时间，右侧为车锁状态胶囊。
  *
- * 与旧版相比：车锁状态移到 Hero 右上角，驻车状态放进副标题，
- * 让标题行更接近参考图的「车名 + 状态」结构。
+ * 车锁状态按参考图放在标题区域右侧；车型名不再单独显示在车图上。
  * 刷新统一走整页下拉，不再在顶栏放刷新按钮。
  */
 @Composable
 private fun HomeTopBar(
     vehicle: Vehicle,
     snapshot: VehicleSnapshot,
+    doorLocked: Boolean?,
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -342,6 +315,22 @@ private fun HomeTopBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.width(QQ3Spacing.sm))
+        val lockText = when (doorLocked) {
+            true -> "已上锁"
+            false -> "未上锁"
+            null -> "锁状态未知"
+        }
+        val lockColor = when (doorLocked) {
+            true -> QQ3Colors.Success
+            false -> QQ3Colors.Warning
+            null -> QQ3Colors.InkSecondary
+        }
+        StatusPill(
+            text = lockText,
+            color = lockColor,
+            icon = if (doorLocked == false) IconKind.Unlock else IconKind.Lock,
+        )
     }
 }
 

@@ -22,15 +22,10 @@ import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 
 /**
- * 首页「充电与续航」摘要卡：状态胶囊 + 大号电量 + 电量条 + 续航/CLTC +
- * 电压/电流/功率。
+ * 首页「充电与续航」摘要卡：状态胶囊 + 大号电量 + 同行续航/CLTC +
+ * 电量条 + 电池温度/电压/电流/功率。
  *
- * 只使用 QQ3 实车验证过的字段：
- * - 充电中/未充电/未知来自 `chargingFlag`；
- * - 电池电压/电流/功率来自电池端读数，未上电时为 null，显示「—」；
- * - 剩余充满只在充电中展示，未充电不显示残留值。
- *
- * 原首页上方独立的「电量/续航/CLTC」卡已并入本卡，避免电量读数重复；
+ * 内容与二级页「电量」卡共用 [BatterySummaryContent]，保证两处布局一致。
  * 点整卡进入「充电与续航」二级页。
  */
 @Composable
@@ -39,26 +34,6 @@ fun ChargingSummaryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val battery = snapshot.batteryPercent
-    val batteryTint = batteryColor(battery)
-    val charging = snapshot.charging
-    val statusText = when (charging) {
-        true -> "充电中"
-        false -> "未在充电"
-        null -> "状态未知"
-    }
-    val statusColor = when (charging) {
-        true -> QQ3Colors.Success
-        false -> QQ3Colors.InkSecondary
-        null -> QQ3Colors.Neutral
-    }
-    val remain = snapshot.fastChargeRemainMinutes ?: snapshot.chargeRemainMinutes
-    val gunText = when (snapshot.chargeGunPlugged) {
-        true -> "充电枪已插入"
-        false -> "充电枪未插入"
-        null -> "充电枪状态未知"
-    }
-
     SurfaceCard(
         modifier = modifier.clickable(onClickLabel = "打开充电与续航", onClick = onClick),
     ) {
@@ -73,7 +48,7 @@ fun ChargingSummaryCard(
                 color = QQ3Colors.Ink,
             )
             Spacer(Modifier.width(QQ3Spacing.sm))
-            StatusPill(text = statusText, color = statusColor)
+            ChargingStatusPill(snapshot)
             Spacer(Modifier.weight(1f))
             Text(
                 "详情",
@@ -85,7 +60,45 @@ fun ChargingSummaryCard(
         }
 
         Spacer(Modifier.height(QQ3Spacing.sm))
+        BatterySummaryContent(snapshot)
+    }
+}
 
+/** 充电状态胶囊：首页与二级电量卡共用。 */
+@Composable
+internal fun ChargingStatusPill(snapshot: VehicleSnapshot) {
+    val statusText = when (snapshot.charging) {
+        true -> "充电中"
+        false -> "未在充电"
+        null -> "状态未知"
+    }
+    val statusColor = when (snapshot.charging) {
+        true -> QQ3Colors.Success
+        false -> QQ3Colors.InkSecondary
+        null -> QQ3Colors.Neutral
+    }
+    StatusPill(text = statusText, color = statusColor)
+}
+
+/**
+ * 电量摘要内容：首页与二级「电量」卡共用。
+ *
+ * 电量百分比与续航/CLTC 同行，右侧保留充电枪与剩余时间；
+ * 下方电量条后，电池温度/电压/电流/功率以「上标签、下数值」四列同行展示。
+ */
+@Composable
+internal fun BatterySummaryContent(snapshot: VehicleSnapshot) {
+    val battery = snapshot.batteryPercent
+    val batteryTint = batteryColor(battery)
+    val charging = snapshot.charging
+    val remain = snapshot.fastChargeRemainMinutes ?: snapshot.chargeRemainMinutes
+    val gunText = when (snapshot.chargeGunPlugged) {
+        true -> "充电枪已插入"
+        false -> "充电枪未插入"
+        null -> "充电枪状态未知"
+    }
+
+    Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom,
@@ -106,6 +119,16 @@ fun ChargingSummaryCard(
                     )
                 }
             }
+            Spacer(Modifier.width(12.dp))
+            CompactMetric(
+                label = "续航",
+                value = snapshot.rangeKm?.let { "$it km" },
+            )
+            Spacer(Modifier.width(12.dp))
+            CompactMetric(
+                label = "CLTC",
+                value = snapshot.rangeCltcKm?.let { "$it km" },
+            )
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
                 if (charging == true && remain != null) {
@@ -138,22 +161,10 @@ fun ChargingSummaryCard(
             horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
         ) {
             SmallMetric(
-                label = "续航",
-                value = snapshot.rangeKm?.let { "$it km" },
+                label = "电池温度",
+                value = snapshot.batteryTemperature?.let { "$it ℃" },
                 modifier = Modifier.weight(1f),
             )
-            SmallMetric(
-                label = "CLTC",
-                value = snapshot.rangeCltcKm?.let { "$it km" },
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(Modifier.height(QQ3Spacing.sm))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(QQ3Spacing.sm),
-        ) {
             SmallMetric(
                 label = "电池电压",
                 value = snapshot.batteryVoltage?.let { formatVoltage(it) },

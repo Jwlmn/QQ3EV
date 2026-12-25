@@ -95,6 +95,7 @@ import io.github.qq3.shared.ui.components.ToastKind
 import io.github.qq3.shared.ui.components.inferToastKind
 import io.github.qq3.shared.ui.components.BottomNav
 import io.github.qq3.shared.ChargeSchedule
+import io.github.qq3.shared.weekdaysLabel
 import io.github.qq3.shared.normalizedForEditing
 import io.github.qq3.shared.sameEditableFieldsAs
 import io.github.qq3.shared.AlertDetector
@@ -1613,7 +1614,7 @@ private fun AppContent(
                 }
                 message = when (result) {
                     is ChargeSaveResult.Success ->
-                        "已保存：${draft.startTime} → ${draft.endTime}"
+                        "已保存：${weekdaysLabel(draft.weekdays)} ${draft.startTime} → ${draft.endTime}"
                     is ChargeSaveResult.Pending ->
                         "已受理但回执超时，请稍后刷新确认"
                     is ChargeSaveResult.Failed ->
