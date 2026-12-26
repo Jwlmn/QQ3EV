@@ -13,10 +13,10 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * 手环 / 手表远控开关。
+ * 手环 / 手表远控的本机设置：开关与常驻通知文案。
  *
- * 只持久化「是否开启」一个布尔值；真正的连接由
- * [io.github.qq3.android.wear.WearBridgeService] 前台服务维护。
+ * 真正的连接由 [io.github.qq3.android.wear.WearBridgeService] 前台服务维护；
+ * 这里只负责持久化。通知文案留空即回退到 [WearNotificationCopy] 的默认值。
  */
 class WearRemoteSettings(context: Context) {
     private val prefs = context.applicationContext
@@ -27,6 +27,32 @@ class WearRemoteSettings(context: Context) {
         set(value) {
             prefs.edit().putBoolean("enabled", value).apply()
         }
+
+    /** 自定义通知标题；空字符串表示使用默认文案。 */
+    var notificationTitle: String
+        get() = prefs.getString("notification_title", "") ?: ""
+        set(value) {
+            prefs.edit()
+                .putString("notification_title", value.take(WearNotificationCopy.MAX_TITLE_LENGTH))
+                .apply()
+        }
+
+    /** 自定义通知正文；空字符串表示使用默认文案。 */
+    var notificationText: String
+        get() = prefs.getString("notification_text", "") ?: ""
+        set(value) {
+            prefs.edit()
+                .putString("notification_text", value.take(WearNotificationCopy.MAX_TEXT_LENGTH))
+                .apply()
+        }
+
+    /** 实际生效的标题：自定义为空时回退默认。 */
+    val effectiveNotificationTitle: String
+        get() = notificationTitle.ifBlank { WearNotificationCopy.DEFAULT_TITLE }
+
+    /** 实际生效的正文：自定义为空时回退默认。 */
+    val effectiveNotificationText: String
+        get() = notificationText.ifBlank { WearNotificationCopy.DEFAULT_TEXT }
 }
 
 /**
@@ -122,11 +148,26 @@ object WearRemoteService {
     const val CLASS_NAME = "io.github.qq3.android.wear.WearBridgeService"
     const val ACTION_START = "io.github.qq3.android.action.WEAR_BRIDGE_START"
     const val ACTION_STOP = "io.github.qq3.android.action.WEAR_BRIDGE_STOP"
+    const val ACTION_REFRESH = "io.github.qq3.android.action.WEAR_BRIDGE_REFRESH"
 
     fun start(context: Context) {
+        startWithAction(context, ACTION_START)
+    }
+
+    /**
+     * 只刷新常驻通知（例如文案修改后），不重连桥接层。
+     *
+     * 走的仍是 startForegroundService：服务若未运行会被拉起，因此只应在
+     * 远控已开启时调用；服务已运行时由 onStartCommand 原地更新通知。
+     */
+    fun refresh(context: Context) {
+        startWithAction(context, ACTION_REFRESH)
+    }
+
+    private fun startWithAction(context: Context, action: String) {
         val intent = Intent()
             .setClassName(context.packageName, CLASS_NAME)
-            .setAction(ACTION_START)
+            .setAction(action)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(intent)
         } else {

@@ -39,6 +39,7 @@ import io.github.qq3.shared.RecentCommand
 import io.github.qq3.shared.TripStoreStats
 import io.github.qq3.shared.Vehicle
 import io.github.qq3.shared.VehicleSnapshot
+import io.github.qq3.shared.WearNotificationCopy
 import io.github.qq3.shared.ui.components.BodyStatusRows
 import io.github.qq3.shared.ui.components.IconKind
 import io.github.qq3.shared.ui.components.QQ3Icon
@@ -85,6 +86,12 @@ fun ProfilePage(
     onWearRemoteChange: (Boolean) -> Unit = {},
     onWearPasswordSave: (String) -> Unit = {},
     onWearPasswordClear: () -> Unit = {},
+    /** 自定义保活通知标题；空表示使用默认文案 */
+    wearNotificationTitle: String = "",
+    /** 自定义保活通知正文；空表示使用默认文案 */
+    wearNotificationText: String = "",
+    /** 保存保活通知文案；两项都留空即恢复默认 */
+    onWearNotificationCopySave: (title: String, text: String) -> Unit = { _, _ -> },
     /** 天地图浏览器端 Key（WebView 地图）；空表示未配置 */
     tiandituWebKey: String = "",
     /** 天地图 Android 平台 Key（逆地理编码）；空表示未配置 */
@@ -115,6 +122,7 @@ fun ProfilePage(
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var showWearPasswordDialog by remember { mutableStateOf(false) }
+    var showWearNotificationDialog by remember { mutableStateOf(false) }
     var showMapKeyDialog by remember { mutableStateOf(false) }
     var confirmClearMapKeys by remember { mutableStateOf(false) }
     var confirmClearLog by remember { mutableStateOf(false) }
@@ -300,6 +308,13 @@ fun ProfilePage(
                         ),
                     )
                 }
+
+                ActionRow(
+                    icon = IconKind.Info,
+                    title = "通知文案",
+                    subtitle = "自定义常驻通知的标题和正文",
+                    onClick = { showWearNotificationDialog = true },
+                )
 
                 Hairline()
 
@@ -532,6 +547,18 @@ fun ProfilePage(
         )
     }
 
+    if (showWearNotificationDialog) {
+        WearNotificationDialog(
+            initialTitle = wearNotificationTitle,
+            initialText = wearNotificationText,
+            onSave = { title, text ->
+                showWearNotificationDialog = false
+                onWearNotificationCopySave(title, text)
+            },
+            onDismiss = { showWearNotificationDialog = false },
+        )
+    }
+
     if (showMapKeyDialog) {
         TiandituKeyDialog(
             initialWebKey = tiandituWebKey,
@@ -657,6 +684,85 @@ private fun TiandituKeyDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
+        },
+    )
+}
+
+/**
+ * 保活通知文案编辑弹窗：输入框直接填入当前生效的文案（未自定义时为默认文案），
+ * 清空后保存即恢复默认。与默认相同的内容由保存方归一为「未自定义」。
+ */
+@Composable
+private fun WearNotificationDialog(
+    initialTitle: String,
+    initialText: String,
+    onSave: (title: String, text: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var title by remember { mutableStateOf(initialTitle.ifBlank { WearNotificationCopy.DEFAULT_TITLE }) }
+    var text by remember { mutableStateOf(initialText.ifBlank { WearNotificationCopy.DEFAULT_TEXT }) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("自定义通知文案") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.sm)) {
+                Text(
+                    "显示在手环 / 手表远控的常驻通知里；清空后保存即恢复默认文案。",
+                    fontSize = QQ3Type.Label,
+                    color = QQ3Colors.InkSecondary,
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(WearNotificationCopy.MAX_TITLE_LENGTH) },
+                    label = {
+                        Text(
+                            "标题 · ${title.length}/${WearNotificationCopy.MAX_TITLE_LENGTH}",
+                            fontSize = QQ3Type.Label,
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(QQ3Shapes.Button),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = QQ3Colors.Accent,
+                        unfocusedBorderColor = QQ3Colors.Neutral.copy(alpha = 0.4f),
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        cursorColor = QQ3Colors.Accent,
+                        focusedLabelColor = QQ3Colors.Accent,
+                        unfocusedLabelColor = QQ3Colors.InkSecondary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(WearNotificationCopy.MAX_TEXT_LENGTH) },
+                    label = {
+                        Text(
+                            "正文 · ${text.length}/${WearNotificationCopy.MAX_TEXT_LENGTH}",
+                            fontSize = QQ3Type.Label,
+                        )
+                    },
+                    maxLines = 2,
+                    shape = RoundedCornerShape(QQ3Shapes.Button),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = QQ3Colors.Accent,
+                        unfocusedBorderColor = QQ3Colors.Neutral.copy(alpha = 0.4f),
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        cursorColor = QQ3Colors.Accent,
+                        focusedLabelColor = QQ3Colors.Accent,
+                        unfocusedLabelColor = QQ3Colors.InkSecondary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(title.trim(), text.trim()) }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
         },
     )
 }

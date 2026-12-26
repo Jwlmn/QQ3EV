@@ -73,6 +73,7 @@ import io.github.qq3.shared.AirDuration
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.AppLock
 import io.github.qq3.shared.WearBridgeGate
+import io.github.qq3.shared.WearNotificationCopy
 import io.github.qq3.shared.WearControlPasswordStore
 import io.github.qq3.shared.WearRemoteService
 import io.github.qq3.shared.WearRemoteSettings
@@ -836,6 +837,9 @@ private fun AppContent(
     val wearPasswordStore = remember { WearControlPasswordStore(context) }
     var wearRemoteEnabled by remember { mutableStateOf(wearSettings.enabled) }
     var wearPasswordSaved by remember { mutableStateOf(wearPasswordStore.hasPassword()) }
+    // 常驻通知文案：空字符串表示使用默认文案
+    var wearNotificationTitle by remember { mutableStateOf(wearSettings.notificationTitle) }
+    var wearNotificationText by remember { mutableStateOf(wearSettings.notificationText) }
 
     // 启动时读一次本地历史；此后手机端与穿戴端任一侧写入都会通知刷新。
     LaunchedEffect(Unit) {
@@ -937,6 +941,30 @@ private fun AppContent(
         wearPasswordStore.clear()
         wearPasswordSaved = false
         message = "已清除手环 / 手表控制密码"
+    }
+
+    /**
+     * 「我的」页保存保活通知文案。留空、或与默认文案完全相同，都按「未自定义」
+     * 保存（存空值），这样未自定义的用户仍会跟随默认文案的变化。
+     * 远控开启时立即刷新常驻通知。
+     */
+    fun saveWearNotificationCopy(title: String, text: String) {
+        fun normalize(value: String, default: String) =
+            value.trim().let { if (it == default) "" else it }
+        val savedTitle = normalize(title, WearNotificationCopy.DEFAULT_TITLE)
+        val savedText = normalize(text, WearNotificationCopy.DEFAULT_TEXT)
+        wearSettings.notificationTitle = savedTitle
+        wearSettings.notificationText = savedText
+        wearNotificationTitle = wearSettings.notificationTitle
+        wearNotificationText = wearSettings.notificationText
+        if (wearRemoteEnabled) {
+            runCatching { WearRemoteService.refresh(context) }
+        }
+        message = if (wearNotificationTitle.isBlank() && wearNotificationText.isBlank()) {
+            "通知文案已恢复默认"
+        } else {
+            "通知文案已保存"
+        }
     }
 
     /** 退出登录时一并关闭手环 / 手表远控并清掉加密缓存，避免旧会话被设备继续使用。 */
@@ -2572,6 +2600,11 @@ private fun AppContent(
                             onWearRemoteChange = { setWearRemoteEnabled(it) },
                             onWearPasswordSave = { saveWearPassword(it) },
                             onWearPasswordClear = { clearWearPassword() },
+                            wearNotificationTitle = wearNotificationTitle,
+                            wearNotificationText = wearNotificationText,
+                            onWearNotificationCopySave = { title, text ->
+                                saveWearNotificationCopy(title, text)
+                            },
                             onClearCache = {
                                 val v = vehicle
                                 scope.launch {

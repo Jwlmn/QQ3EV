@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import io.github.qq3.android.MainActivity
 import io.github.qq3.android.QQ3App
+import io.github.qq3.shared.WearRemoteSettings
 import io.github.qq3.shared.WearRemoteService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,8 @@ import kotlinx.coroutines.cancel
  *
  * 小米穿戴 SDK 的消息回调依附在手机进程上；进程被杀后设备发来的
  * interconnect 消息就没人处理。用户明确接受常驻通知，因此用前台服务
- * 把桥接层保活，并在通知里明确显示「穿戴设备远控已开启」。
+ * 把桥接层保活。通知文案默认为「穿戴设备远控已开启」，可在「我的 → 通知文案」
+ * 自定义，修改后通过 [WearRemoteService.ACTION_REFRESH] 原地更新。
  */
 class WearBridgeService : Service() {
 
@@ -45,6 +47,11 @@ class WearBridgeService : Service() {
         if (intent?.action == WearRemoteService.ACTION_STOP) {
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (intent?.action == WearRemoteService.ACTION_REFRESH) {
+            // 只换通知文案，不碰桥接层：重连小米穿戴 SDK 会造成短时断连
+            startForegroundCompat()
+            return START_STICKY
         }
         bridge.ensureStarted()
         return START_STICKY
@@ -85,6 +92,7 @@ class WearBridgeService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val settings = WearRemoteSettings(this)
         val intent = Intent(this, MainActivity::class.java)
         val pending = PendingIntent.getActivity(
             this,
@@ -93,8 +101,8 @@ class WearBridgeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("穿戴设备远控已开启")
-            .setContentText("喜羊羊，我一定会回来的！")
+            .setContentTitle(settings.effectiveNotificationTitle)
+            .setContentText(settings.effectiveNotificationText)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentIntent(pending)
             .setOngoing(true)
