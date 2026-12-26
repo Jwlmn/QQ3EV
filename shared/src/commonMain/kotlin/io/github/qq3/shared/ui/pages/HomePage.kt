@@ -57,7 +57,7 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
 import chery_qq3.shared.generated.resources.Res
-import chery_qq3.shared.generated.resources.car_qq3_side
+import chery_qq3.shared.generated.resources.car_qq3_front34
 import org.jetbrains.compose.resources.imageResource
 
 /**
@@ -101,7 +101,7 @@ fun HomePage(
     onOpenLocation: () -> Unit,
     onOpenTrip: () -> Unit,
 ) {
-    val carImage: ImageBitmap = imageResource(Res.drawable.car_qq3_side)
+    val carImage: ImageBitmap = imageResource(Res.drawable.car_qq3_front34)
 
     var showWindowPicker by remember { mutableStateOf(false) }
     var showTrunkPicker by remember { mutableStateOf(false) }
@@ -139,9 +139,9 @@ fun HomePage(
                             bitmap = carImage,
                             contentDescription = "车辆外观",
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .fillMaxWidth(0.95f)
                                 .aspectRatio(DEFAULT_CAR_IMAGE_ASPECT)
-                                .offset(y = (-4).dp)
+                                .offset(y = (-8).dp)
                                 .align(Alignment.BottomCenter),
                             contentScale = ContentScale.Fit,
                         )

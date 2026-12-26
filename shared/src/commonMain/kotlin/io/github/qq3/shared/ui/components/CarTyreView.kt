@@ -148,10 +148,10 @@ fun TyreAlarmRow(
 }
 
 /**
- * 内置车图 `car_qq3_side.png` 的宽高比：1220 / 450。
+ * 内置车图 `car_qq3_front34.webp` 的宽高比：1511 / 671。
  * 传给 [CarTyreView] 的 [imageAspectRatio] 时图框刚好贴合，不产生留白。
  */
-const val DEFAULT_CAR_IMAGE_ASPECT = 1220f / 450f
+const val DEFAULT_CAR_IMAGE_ASPECT = 1511f / 671f
 
 /**
  * 单个轮胎格：「● 位置」在上、状态在下，居中排布。
