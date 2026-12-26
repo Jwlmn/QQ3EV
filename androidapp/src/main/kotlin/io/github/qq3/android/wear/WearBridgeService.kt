@@ -22,7 +22,7 @@ import kotlinx.coroutines.cancel
  *
  * 小米穿戴 SDK 的消息回调依附在手机进程上；进程被杀后设备发来的
  * interconnect 消息就没人处理。用户明确接受常驻通知，因此用前台服务
- * 把桥接层保活，并在通知里明确显示「手环 / 手表远控已开启」。
+ * 把桥接层保活，并在通知里明确显示「穿戴设备远控已开启」。
  */
 class WearBridgeService : Service() {
 
@@ -93,8 +93,8 @@ class WearBridgeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("QQ3 手环 / 手表远控已开启")
-            .setContentText("保持连接以接收手环 / 手表发来的车况与车控请求")
+            .setContentTitle("穿戴设备远控已开启")
+            .setContentText("喜羊羊，我一定会回来的！")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentIntent(pending)
             .setOngoing(true)
