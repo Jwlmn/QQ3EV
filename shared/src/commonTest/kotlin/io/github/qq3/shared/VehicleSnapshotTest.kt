@@ -68,6 +68,25 @@ class VehicleSnapshotTest {
     }
 
     @Test
+    fun batteryTemperatureIsStaleWhileHighVoltageAsleep() {
+        // 2026-12-26 实测：休眠时（totalVoltage=0）温度停在上次唤醒的旧值
+        val asleep = VehicleSnapshot.fromRaw(realRaw() + mapOf("totalVoltage" to "0.0"))
+        assertEquals(17.0, asleep.batteryTemperature, "上报原值保留")
+        assertNull(asleep.currentBatteryTemperature, "高压休眠时温度是旧值，不应当作当前值")
+
+        // 开空调唤醒后：电压有读数，同一份快照里的温度才是当前的
+        val awake = VehicleSnapshot.fromRaw(realRaw() + mapOf("totalVoltage" to "298.6"))
+        assertEquals(17.0, awake.currentBatteryTemperature)
+
+        // 温度字段本身缺失或为哨兵值时同样没有当前温度
+        assertNull(
+            VehicleSnapshot.fromRaw(
+                realRaw() + mapOf("totalVoltage" to "298.6", "batteryTemperature" to "65535")
+            ).currentBatteryTemperature
+        )
+    }
+
+    @Test
     fun sentinelValuesAreNotReadings() {
         val raw = realRaw() + mapOf(
             "remainingCharge" to "65535",

@@ -130,6 +130,21 @@ data class VehicleSnapshot(
     /** 经度（**GCJ02**，同上） */
     val longitude: Double? = null,
 ) {
+    /**
+     * 当前可信的电池温度（℃）；高压休眠时为 null，界面显示「—」。
+     *
+     * **2026-12-26 实测**：车辆休眠期间 `/asd/v1/rt/data` 返回的是最后一次上报的
+     * 缓存，`batteryTemperature` 停在上次唤醒时的值——当时界面显示 15.0℃，
+     * 下发开空调把车唤醒后，同一接口立刻报 11.0℃。读接口本身不会唤醒车辆，
+     * 所以休眠时拿不到当前温度。
+     *
+     * 判断依据是电压：高压系统休眠时 `totalVoltage` 上报 0，[batteryVoltage]
+     * 即为 null；车辆醒来后（开空调、充电、行驶）电压有读数，同一份快照里的
+     * 温度才是当前的。[batteryTemperature] 保留上报原值不变，展示一律用本属性。
+     */
+    val currentBatteryTemperature: Double?
+        get() = batteryTemperature?.takeIf { batteryVoltage != null }
+
     companion object {
         /** 从原始 NTSP 车况 JSON 构建；缺失字段一律置 null。 */
         fun fromRaw(raw: Map<String, Any?>): VehicleSnapshot {

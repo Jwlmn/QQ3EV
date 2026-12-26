@@ -162,7 +162,8 @@ internal fun BatterySummaryContent(snapshot: VehicleSnapshot) {
         ) {
             SmallMetric(
                 label = "电池温度",
-                value = snapshot.batteryTemperature?.let { "$it ℃" },
+                // 休眠期间上报的是上次唤醒时的旧值，不当成当前温度显示
+                value = snapshot.currentBatteryTemperature?.let { "$it ℃" },
                 modifier = Modifier.weight(1f),
             )
             SmallMetric(
