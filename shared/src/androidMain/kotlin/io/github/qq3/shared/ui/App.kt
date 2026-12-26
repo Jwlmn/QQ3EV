@@ -57,6 +57,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.Html
 import android.util.Xml
@@ -163,6 +164,19 @@ import java.util.Locale
 
 /** 浮动提示显示时长：成功/信息 2.5 秒，足够读完一行短句 */
 private const val TOAST_DURATION_MS = 2500L
+
+/**
+ * 「再按一次返回退出」的判定窗口。
+ *
+ * 一级页面按返回不跳转页面，只弹提示；在这个窗口内再次返回才退出应用。
+ * 取 2 秒：足够看清提示并再按一次，又不至于隔了很久的误触被算成「第二次」。
+ * 提示条本身显示 2.5 秒（[TOAST_DURATION_MS]），略长于窗口，避免提示先消失、
+ * 用户照着按却已经不算数。
+ */
+private const val BACK_TO_EXIT_WINDOW_MS = 2000L
+
+/** 一级页面按返回时的提示文案 */
+private const val BACK_TO_EXIT_HINT = "再返回一次，就要和爱车说再见啦"
 
 /**
  * 空调参数下发防抖窗口。
@@ -2160,19 +2174,31 @@ private fun AppContent(
         }
     }
 
-    // 系统返回：二级页回上级；非「爱车」Tab 回爱车；爱车根页才退出应用。
+    // 系统返回：二级页回上级；任意一级页面（爱车 / 空调 / 我的）不跳转，
+    // 第一次返回弹提示，BACK_TO_EXIT_WINDOW_MS 内再次返回才退出应用。
     //
     // 回调常驻注册（enabled 恒为 true）：Android 16+ 默认启用预测性返回，
     // 系统在返回手势开始时就要知道应用是否处理返回。若按 isSecondary 动态
     // 启用/禁用回调，刚进入二级页立刻返回时可能还没完成注册，系统会直接
     // 把这次返回当成未处理并退出应用。
     val hostActivity = remember(context) { context.findActivity() }
+    // 上一次在一级页面按返回的时刻（elapsedRealtime：单调时钟，不受改系统时间影响）。
+    // 0 表示没有待确认的退出。
+    var lastBackAt by remember { mutableLongStateOf(0L) }
+    // 页面一变就作废「待确认」：在空调页按了返回，随即切到爱车页再按，
+    // 不应被算作「第二次」而直接退出。
+    LaunchedEffect(nav) { lastBackAt = 0L }
     BackHandler(enabled = true) {
         val next = nav.systemBack()
         if (next != null) {
             nav = next
-        } else {
+        } else if (lastBackAt != 0L &&
+            SystemClock.elapsedRealtime() - lastBackAt < BACK_TO_EXIT_WINDOW_MS
+        ) {
             hostActivity?.finish()
+        } else {
+            lastBackAt = SystemClock.elapsedRealtime()
+            message = BACK_TO_EXIT_HINT
         }
     }
 

@@ -78,19 +78,12 @@ class NavStateTest {
     }
 
     @Test
-    fun systemBackFromRootTabsReturnsHomeAndHomeExits() {
-        // 爱车根页：返回 null，由调用方退出应用。
+    fun systemBackFromRootTabsExitsInsteadOfSwitchingTab() {
+        // 三个 Tab 的根页一律返回 null，由调用方处理「再按一次退出」；
+        // 一级页面之间不互相返回（空调 / 我的 不再退回爱车）。
         assertNull(NavState(tab = Tab.HOME, route = Route.Home).systemBack())
-
-        // 座舱环境/空调与我的 Tab：返回爱车，而不是退出应用。
-        assertEquals(
-            NavState(tab = Tab.HOME, route = Route.Home),
-            NavState(tab = Tab.CLIMATE, route = Route.Climate).systemBack(),
-        )
-        assertEquals(
-            NavState(tab = Tab.HOME, route = Route.Home),
-            NavState(tab = Tab.PROFILE, route = Route.Profile).systemBack(),
-        )
+        assertNull(NavState(tab = Tab.CLIMATE, route = Route.Climate).systemBack())
+        assertNull(NavState(tab = Tab.PROFILE, route = Route.Profile).systemBack())
     }
 
     @Test
