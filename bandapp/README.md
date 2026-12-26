@@ -70,7 +70,7 @@ npm install
 npm run build
 ```
 
-产物在 `bandapp/dist/io.github.qq3.android.debug.0.3.1.rpk`。也可以在 AIoT-IDE 中打开 `bandapp`
+产物在 `bandapp/dist/io.github.qq3.android.debug.0.3.2.rpk`。也可以在 AIoT-IDE 中打开 `bandapp`
 选择 watch 模拟器调试 UI；模拟器与手机互联需要外接蓝牙适配器，联调建议真机。
 
 > `package.json` 里用 `overrides` 把 `stdout-update` 固定到 `4.0.1`：

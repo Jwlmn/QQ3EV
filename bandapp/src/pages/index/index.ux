@@ -304,7 +304,7 @@ export default {
 		debugState: 'state ?',
 		debugStep: 'boot',
 		debugText: 'state ? boot',
-		version: '0.3.1',
+		version: '0.3.2',
 		buildType: process.env.NODE_ENV === 'production' ? '正式版' : 'debug',
 		busy: false,
 		busyType: '',
