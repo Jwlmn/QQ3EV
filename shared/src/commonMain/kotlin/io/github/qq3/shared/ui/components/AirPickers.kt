@@ -62,12 +62,33 @@ fun TemperatureStepper(
      * 数字 28sp 在 1.3 倍系统字号下也不会被挤成两行。
      */
     compact: Boolean = false,
+    /**
+     * Hero 模式：数字用 [QQ3Type.Hero]、隐藏区间小字，空调页顶部使用。
+     *
+     * 空调页原来在 Hero 区画一个大号读数、又在卡片里画一遍步进器，
+     * 同一个温度出现两次。合并后步进器直接放进 Hero，读数与加减按钮
+     * 只剩这一处；[compact] 与本参数互斥（紧凑模式给卡片用）。
+     */
+    hero: Boolean = false,
+    /**
+     * Hero 模式下空调是否开启：开着时读数用点缀蓝，关着时用主文字色，
+     * 让颜色本身表达「正在运行」。
+     */
+    active: Boolean = true,
 ) {
-    val accent = if (enabled) QQ3Colors.Accent else QQ3Colors.InkSecondary
+    val accent = when {
+        !enabled -> QQ3Colors.InkSecondary
+        hero && !active -> QQ3Colors.Ink
+        else -> QQ3Colors.Accent
+    }
     // 字号只从主题阶梯里取（见 QQ3Type）：紧凑 28 / 常规 32 是同两档读数，
-    // 单位统一用 [QQ3Type.Value]——与电量卡的「%」同档，避免出现 13sp、18sp
+    // Hero 40；单位统一用 [QQ3Type.Value]——与电量卡的「%」同档，避免出现 13sp、18sp
     // 这类阶梯外的值。
-    val numberSize = if (compact) QQ3Type.Metric else QQ3Type.Display
+    val numberSize = when {
+        hero -> QQ3Type.Hero
+        compact -> QQ3Type.Metric
+        else -> QQ3Type.Display
+    }
     val unitSize = QQ3Type.Value
     val buttonSize = if (compact) 36.dp else 44.dp
     val extreme = value == AirTemperature.LO || value == AirTemperature.HI
@@ -105,9 +126,10 @@ fun TemperatureStepper(
                     )
                 }
             }
-            // 区间小字在紧凑模式下去掉：一行已经有三处信息（模式/数字/按钮），
-            // 15–31℃ 属于「第一次用需要、之后不看」的说明，省掉这 14dp。
-            if (!compact) {
+            // 区间小字在紧凑/Hero 模式下去掉：紧凑模式一行已经有三处信息
+            // （模式/数字/按钮），Hero 模式下方紧跟状态行；15–31℃ 属于
+            // 「第一次用需要、之后不看」的说明，省掉这 14dp。
+            if (!compact && !hero) {
                 Text(
                     "${range.first} – ${range.last}℃",
                     fontSize = QQ3Type.Micro,

@@ -1,5 +1,6 @@
 package io.github.qq3.shared.ui.pages
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,8 +16,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import chery_qq3.shared.generated.resources.Res
+import chery_qq3.shared.generated.resources.car_qq3_cabin
 import io.github.qq3.shared.AirDuration
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.VehicleSnapshot
@@ -30,6 +41,7 @@ import io.github.qq3.shared.ui.components.TemperatureStepper
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
+import org.jetbrains.compose.resources.imageResource
 
 /**
  * 空调页：专注「开关 + 目标温度 + 开启时长」。
@@ -44,6 +56,9 @@ import io.github.qq3.shared.ui.theme.QQ3Type
  * - 运行中改时长同样防抖后带当前温度重新下发（会重置倒计时）；
  * - 待确认意图值压住车端旧值，失败时回滚；
  * - 关闭空调走 AIR_OFF 白名单动作。
+ *
+ * 顶部 Hero：座舱俯视图 + 唯一一处「− 目标温度 +」。读数与加减按钮合并后
+ * 不再在下方卡片里重复（2026-12-26 之前 Hero 大号读数与卡内步进器各画一遍）。
  */
 @Composable
 fun ClimatePage(
@@ -64,6 +79,7 @@ fun ClimatePage(
 ) {
     val on = airOn == true
     val pendingConfirm = justCommandedOn && !on
+    val cabinImage = imageResource(Res.drawable.car_qq3_cabin)
     val shownTemperature = AirTemperature.display(
         pending = pendingTemperature,
         lastKnown = temperature,
@@ -120,11 +136,15 @@ fun ClimatePage(
                         StatusPill(text = statusText, color = statusColor)
                     }
 
-                    // ---- 大号目标温度 ----
+                    // ---- 座舱俯视图（仅前排），底部淡出到页面画布 ----
+                    Spacer(Modifier.height(QQ3Spacing.xs))
+                    CabinHeroImage(bitmap = cabinImage)
+
+                    // ---- 唯一一处目标温度：读数与加减按钮合一 ----
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(top = QQ3Spacing.lg, bottom = QQ3Spacing.lg),
+                            .padding(top = QQ3Spacing.xs, bottom = QQ3Spacing.lg),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -133,24 +153,15 @@ fun ClimatePage(
                             color = QQ3Colors.InkSecondary,
                         )
                         Spacer(Modifier.height(QQ3Spacing.xs))
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            val extreme = shownTemperature == AirTemperature.LO ||
-                                shownTemperature == AirTemperature.HI
-                            Text(
-                                AirTemperature.label(shownTemperature),
-                                fontSize = QQ3Type.Hero,
-                                fontWeight = FontWeight.Bold,
-                                color = if (on) QQ3Colors.Accent else QQ3Colors.Ink,
-                            )
-                            if (!extreme) {
-                                Text(
-                                    "℃",
-                                    fontSize = QQ3Type.Value,
-                                    color = if (on) QQ3Colors.Accent else QQ3Colors.Ink,
-                                    modifier = Modifier.padding(bottom = 6.dp, start = 2.dp),
-                                )
-                            }
-                        }
+                        TemperatureStepper(
+                            value = shownTemperature,
+                            range = temperatureRange,
+                            onValueChange = onTemperatureChange,
+                            enabled = !busy,
+                            hero = true,
+                            active = on,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Spacer(Modifier.height(QQ3Spacing.xs))
                         Text(
                             when {
@@ -177,16 +188,6 @@ fun ClimatePage(
                         fontSize = QQ3Type.Label,
                         fontWeight = FontWeight.SemiBold,
                         color = QQ3Colors.Ink,
-                    )
-
-                    Spacer(Modifier.height(QQ3Spacing.lg))
-                    TemperatureStepper(
-                        value = shownTemperature,
-                        range = temperatureRange,
-                        onValueChange = onTemperatureChange,
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth(),
-                        compact = false,
                     )
 
                     Spacer(Modifier.height(QQ3Spacing.lg))
@@ -268,4 +269,40 @@ fun ClimatePage(
             }
         }
     }
+}
+
+/** 座舱俯视图在 Hero 中的高度：再高会把温度控制挤出首屏。 */
+private val CABIN_IMAGE_HEIGHT = 224.dp
+
+/**
+ * 座舱俯视图：全宽铺开，仅保留前排（方向盘 + 中控 + 前排座椅）。
+ *
+ * 原图上下边缘都是被裁断的（顶部是仪表台、底部是座椅坐垫），直接贴上去
+ * 会有两条硬边。这里用 [BlendMode.DstIn] 在图片自身上叠一层上下渐变遮罩，
+ * 让座椅淡出到 [HeroGradient] 的底色里，看起来是「融进去」而不是「切断」。
+ */
+@Composable
+private fun CabinHeroImage(bitmap: ImageBitmap) {
+    Image(
+        bitmap = bitmap,
+        contentDescription = "QQ3 座舱俯视图",
+        contentScale = ContentScale.FillWidth,
+        alignment = Alignment.TopCenter,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(CABIN_IMAGE_HEIGHT)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.12f to Color.Black,
+                        0.68f to Color.Black,
+                        1f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
+    )
 }
