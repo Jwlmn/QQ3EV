@@ -19,8 +19,9 @@ import dev.chrisbanes.haze.glass.GlassStyle
  * 使用前提：被玻璃覆盖的内容必须挂了 `Modifier.hazeSource(hazeState)`，
  * 否则玻璃采样不到任何背景，会退化成一块几乎看不见的透明方块。
  *
- * 性能：玻璃每帧都要重绘采样区，只用于**浮层**（导航栏 / Toast / 弹窗）。
- * 不要给长列表里的每一项都加，否则滚动会明显掉帧。
+ * 性能：玻璃每帧都要重绘采样区。导航栏与 Toast 是常驻/浮层，默认使用；
+ * 内容卡片（[cardStyle]）每张都要一次离屏合成，首页一屏约 8 张，
+ * 因此默认不启用，由用户在「我的 → 毛玻璃特效」里主动开启。
  */
 // Haze 2.x 的玻璃材质仍标记为实验性 API。
 // 集中在这一处 OptIn，避免每个用到玻璃的组件都各写一遍注解。
@@ -63,19 +64,23 @@ object QQ3Glass {
     }
 
     /**
-     * 卡片材质：几乎不透（0.86）。
+     * 卡片材质：云母（Mica）风格——半透白底（0.58）+ 放大透出的背景色 + 压低镜面高光。
      *
-     * 内容卡片的主要职责是「承载信息」，不是表现玻璃。这里只保留
-     * 边缘的一点点折射与高光来体现材质感，主体仍是接近纯白的底，
-     * 确保卡片内所有文字与数字的对比度不受背景影响。
+     * 云母的特征是「底色漫开」而不是「边缘折射」：环境底的冷蓝与暖光透过卡片
+     * 柔和地铺开，表面基本是平的。因此这里把镜面高光压到 0.12、色度放大到 1.6，
+     * 让颜色透出来；再把白底降到 0.58，否则颜色被白色盖住，看起来与纯白卡片无异。
+     *
+     * 只在「我的 → 毛玻璃特效」开启时才会用到（见 [LocalCardHazeState]）；
+     * 0.58 是文字可读性的下限，再低卡片内的灰色说明文字会发虚。
      */
     @Composable
     fun cardStyle(shape: RoundedCornerShape = RoundedCornerShape(QQ3Shapes.Card)): GlassStyle =
         remember(shape) {
             GlassStyle {
-                tint(Color.White.copy(alpha = 0.86f))
-                specularIntensity(0.22f)
-                ambientResponse(0.45f)
+                tint(Color.White.copy(alpha = 0.58f))
+                chromaMultiplier(1.6f)
+                specularIntensity(0.12f)
+                ambientResponse(0.35f)
                 edgeSoftness(10.dp)
                 this.shape(shape)
                 surfaceProfile(dev.chrisbanes.haze.glass.SurfaceProfile.Squircle)

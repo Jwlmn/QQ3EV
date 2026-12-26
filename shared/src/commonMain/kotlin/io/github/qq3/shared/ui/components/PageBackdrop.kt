@@ -23,6 +23,10 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
  * 强度刻意压到 0.03~0.05 alpha：目标是"隐约有层次"，
  * 不是"渐变海报"。若后续觉得多余，删掉这个 Composable 并让卡片改用纯白即可。
  *
+ * [vivid]：毛玻璃特效开启时加浓几团柔光。玻璃是「折射身后的东西」，这层底
+ * 太淡的话云母卡片透出来的仍是同一块灰白，效果等于没开；加浓后卡片才会
+ * 透出左上的冷蓝与右上的暖光。
+ *
  * [hazeState] 由这里独占：它只捕获这层背景，不捕获页面内容。
  * 这样内容卡片采样它不会形成自引用（卡片本身不在这个 source 里）。
  */
@@ -30,7 +34,13 @@ import io.github.qq3.shared.ui.theme.QQ3Colors
 fun PageBackdrop(
     hazeState: HazeState,
     modifier: Modifier = Modifier,
+    /** 加浓环境底；仅在毛玻璃特效开启时为 true。 */
+    vivid: Boolean = false,
 ) {
+    // 加浓档位只给玻璃卡片提供可透出的颜色；关闭毛玻璃时保持原来的极淡层次。
+    val accentAlpha = if (vivid) 0.20f else 0.07f
+    val warmAlpha = if (vivid) 0.55f else 0.55f
+    val inkAlpha = if (vivid) 0.07f else 0.03f
     Box(
         modifier
             .fillMaxSize()
@@ -43,7 +53,7 @@ fun PageBackdrop(
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            QQ3Colors.Accent.copy(alpha = 0.07f),
+                            QQ3Colors.Accent.copy(alpha = accentAlpha),
                             Color.Transparent,
                         ),
                         center = Offset(size.width * 0.15f, size.height * 0.06f),
@@ -53,7 +63,7 @@ fun PageBackdrop(
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            QQ3Colors.HeroWarm.copy(alpha = 0.55f),
+                            QQ3Colors.HeroWarm.copy(alpha = warmAlpha),
                             Color.Transparent,
                         ),
                         center = Offset(size.width * 0.95f, size.height * 0.02f),
@@ -63,13 +73,27 @@ fun PageBackdrop(
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            QQ3Colors.Ink.copy(alpha = 0.03f),
+                            QQ3Colors.Ink.copy(alpha = inkAlpha),
                             Color.Transparent,
                         ),
                         center = Offset(size.width * 0.92f, size.height * 0.78f),
                         radius = size.minDimension * 0.75f,
                     ),
                 )
+                if (vivid) {
+                    // 加浓档补一团左下冷光：页面下半部分的卡片离顶部两团柔光太远，
+                    // 没有它就只有靠近 Hero 的卡片能透出颜色。
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                QQ3Colors.Accent.copy(alpha = 0.12f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.08f, size.height * 0.88f),
+                            radius = size.minDimension * 0.7f,
+                        ),
+                    )
+                }
             },
     )
 }

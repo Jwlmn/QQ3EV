@@ -86,6 +86,9 @@ fun ProfilePage(
     onWearRemoteChange: (Boolean) -> Unit = {},
     onWearPasswordSave: (String) -> Unit = {},
     onWearPasswordClear: () -> Unit = {},
+    /** 毛玻璃特效（内容卡片云母材质）是否开启 */
+    glassEnabled: Boolean = false,
+    onGlassEnabledChange: (Boolean) -> Unit = {},
     /** 自定义保活通知标题；空表示使用默认文案 */
     wearNotificationTitle: String = "",
     /** 自定义保活通知正文；空表示使用默认文案 */
@@ -353,6 +356,42 @@ fun ProfilePage(
                     "开启应用锁后，手环 / 手表发来的请求需先在手机上解锁。",
                     fontSize = QQ3Type.Meta,
                     color = QQ3Colors.InkSecondary,
+                )
+            }
+        }
+
+        // 显示效果只有这一个开关，单独成卡，方便日后加入其它外观项。
+        SectionCard(title = "显示") {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                QQ3Icon(IconKind.Settings, QQ3Colors.Accent, size = 20.dp)
+                Spacer(Modifier.size(QQ3Spacing.sm))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "毛玻璃特效",
+                        fontSize = QQ3Type.Value,
+                        fontWeight = FontWeight.Medium,
+                        color = QQ3Colors.Ink,
+                    )
+                    Text(
+                        if (glassEnabled) {
+                            "已开启：卡片为云母材质，会略增耗电"
+                        } else {
+                            "卡片透出背景冷暖色；会增加渲染负担，滚动可能变卡"
+                        },
+                        fontSize = QQ3Type.Meta,
+                        color = QQ3Colors.InkSecondary,
+                    )
+                }
+                Switch(
+                    checked = glassEnabled,
+                    onCheckedChange = onGlassEnabledChange,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = QQ3Colors.Accent,
+                    ),
                 )
             }
         }

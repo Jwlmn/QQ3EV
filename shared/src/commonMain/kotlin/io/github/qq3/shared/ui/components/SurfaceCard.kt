@@ -45,7 +45,7 @@ fun Modifier.hairlineBorder(
 ): Modifier = this.border(androidx.compose.foundation.BorderStroke(1.dp, color), shape)
 
 /**
- * 卡片底材质修饰符：有玻璃环境就用玻璃，否则退回纯白。
+ * 卡片底材质修饰符：有玻璃环境（用户开启了「毛玻璃特效」）就用玻璃，否则退回纯白。
  *
  * 抽成 Modifier 扩展而不是包一层容器，是为了不改动各组件现有的
  * `clip → background → padding` 结构——那些组件还带着自己的对齐、
@@ -73,17 +73,16 @@ fun Modifier.glassCardSurface(
 }
 
 /**
- * 标准内容卡片：白底 + 发丝描边 + 统一内边距，**带液态玻璃材质**。
+ * 标准内容卡片：白底 + 发丝描边 + 统一内边距。
  *
  * 全项目的内容分组都走这一个入口，避免每处各写一遍
  * `clip → background → border → padding` 而漏掉其中一步。
  *
- * 玻璃的实现方式：
- * - 从 [rememberCardHazeState] 取环境采样源（App 层注入）
- * - 取不到就退回纯白 + 描边（预览、测试、未来其它平台入口）
+ * [glass] 为 true（默认）时，若用户开启了「毛玻璃特效」，卡片改用云母材质
+ * （从 [rememberCardHazeState] 取 App 层注入的环境底采样源）；开关关闭或不在
+ * 玻璃环境内时仍是白底。明确不该带玻璃的卡片传 `glass = false`。
  *
- * 卡片的不透明度取 0.86：既保留材质感，又保证卡内文字与数字的对比度
- * 不受背后内容影响——车况数字的准确性比玻璃观感重要得多。
+ * 默认不启用玻璃：每张卡每帧一次离屏合成，首页一屏约 8 张，实测跟不上 120Hz。
  */
 @OptIn(dev.chrisbanes.haze.ExperimentalHazeApi::class)
 @Composable

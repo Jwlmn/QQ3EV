@@ -72,6 +72,7 @@ import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.AirDuration
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.AppLock
+import io.github.qq3.shared.GlassEffectSettings
 import io.github.qq3.shared.WearBridgeGate
 import io.github.qq3.shared.WearNotificationCopy
 import io.github.qq3.shared.WearControlPasswordStore
@@ -836,6 +837,11 @@ private fun AppContent(
     val wearSettings = remember { WearRemoteSettings(context) }
     val wearPasswordStore = remember { WearControlPasswordStore(context) }
     var wearRemoteEnabled by remember { mutableStateOf(wearSettings.enabled) }
+
+    // 毛玻璃特效：默认关闭，由「我的」里的开关控制，只影响内容卡片的材质。
+    val glassSettings = remember { GlassEffectSettings(context) }
+    var glassEnabled by remember { mutableStateOf(glassSettings.enabled) }
+
     var wearPasswordSaved by remember { mutableStateOf(wearPasswordStore.hasPassword()) }
     // 常驻通知文案：空字符串表示使用默认文案
     var wearNotificationTitle by remember { mutableStateOf(wearSettings.notificationTitle) }
@@ -2260,10 +2266,13 @@ private fun AppContent(
 
             // 内容卡片通过 CompositionLocal 读取环境底采样源：
             // 避免把 HazeState 一层层塞进 7 个页面的签名。
-            CompositionLocalProvider(LocalCardHazeState provides backdropState) {
+            // 毛玻璃特效关闭时传 null，卡片自动退回纯白 + 描边。
+            CompositionLocalProvider(
+                LocalCardHazeState provides if (glassEnabled) backdropState else null,
+            ) {
             Box(Modifier.fillMaxSize().background(QQ3Colors.Canvas)) {
-              // 环境底：给玻璃提供可折射的内容
-              PageBackdrop(hazeState = backdropState)
+              // 环境底：给玻璃提供可折射的内容；毛玻璃开启时加浓，让云母效果看得出来
+              PageBackdrop(hazeState = backdropState, vivid = glassEnabled)
 
               Column(
                   Modifier
@@ -2598,6 +2607,11 @@ private fun AppContent(
                             wearRemoteEnabled = wearRemoteEnabled,
                             wearPasswordSaved = wearPasswordSaved,
                             onWearRemoteChange = { setWearRemoteEnabled(it) },
+                            glassEnabled = glassEnabled,
+                            onGlassEnabledChange = {
+                                glassSettings.enabled = it
+                                glassEnabled = it
+                            },
                             onWearPasswordSave = { saveWearPassword(it) },
                             onWearPasswordClear = { clearWearPassword() },
                             wearNotificationTitle = wearNotificationTitle,
