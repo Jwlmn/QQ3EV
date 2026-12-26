@@ -187,12 +187,13 @@ private data class AirDurationBaseline(val minutes: Int?)
 private const val LOAD_MORE_MIN_MS = 500L
 
 /**
- * 指令记录下拉刷新指示器的最短展示时长。
+ * 所有页面下拉刷新指示器的最短展示时长。
  *
- * 本地 SQLite 查询通常几毫秒就返回；没有最短时长时刷新指示器一闪而过，
- * 用户会以为刷新没有生效。取 600ms 让指示器完整停留一次再收回。
+ * 部分刷新（本地 SQLite 查询、缓存命中）几毫秒就返回；没有最短时长时
+ * 刷新指示器一闪而过，用户会以为刷新没有生效。取 600ms 让指示器在
+ * 每个页面都完整停留一次再收回，体验保持一致。
  */
-private const val COMMAND_REFRESH_MIN_MS = 600L
+private const val PULL_REFRESH_MIN_MS = 600L
 
 /**
  * 行程记录的展示顺序：日期倒序，同一天内开始时刻倒序。
@@ -1384,6 +1385,7 @@ private fun AppContent(
         markUserAction()
         scope.launch {
             snapshotRefreshing = true
+            val startedAt = System.currentTimeMillis()
             message = null
             // 手动刷新排队等前一次读完：用户点了就该有结果，
             // 不能像自动同步那样直接丢弃。
@@ -1424,6 +1426,12 @@ private fun AppContent(
                 if (isAuthFailure(e)) dropSession(authReason(e))
                 else message = "读取车况失败：${friendlyError(e)}"
             } finally {
+                // 刷新很快完成时也保留一段可见的过渡，
+                // 不让指示器一闪而过。
+                val elapsed = System.currentTimeMillis() - startedAt
+                if (elapsed < PULL_REFRESH_MIN_MS) {
+                    delay(PULL_REFRESH_MIN_MS - elapsed)
+                }
                 snapshotRefreshing = false
             }
         }
@@ -2702,8 +2710,8 @@ private fun AppContent(
                                             // 刷新很快完成时也保留一段可见的过渡，
                                             // 不让指示器一闪而过。
                                             val elapsed = System.currentTimeMillis() - startedAt
-                                            if (elapsed < COMMAND_REFRESH_MIN_MS) {
-                                                delay(COMMAND_REFRESH_MIN_MS - elapsed)
+                                            if (elapsed < PULL_REFRESH_MIN_MS) {
+                                                delay(PULL_REFRESH_MIN_MS - elapsed)
                                             }
                                             historyRefreshing = false
                                         }
@@ -2738,6 +2746,7 @@ private fun AppContent(
                                 if (tripSyncing) return@TripPage
                                 scope.launch {
                                     tripRefreshing = true
+                                    val startedAt = System.currentTimeMillis()
                                     tripSyncing = true
                                     try {
                                         tripSettings = runCatching {
@@ -2758,6 +2767,12 @@ private fun AppContent(
                                     } catch (e: Exception) {
                                         message = "读取行程失败：${friendlyError(e)}"
                                     } finally {
+                                        // 刷新很快完成时也保留一段可见的过渡，
+                                        // 不让指示器一闪而过。
+                                        val elapsed = System.currentTimeMillis() - startedAt
+                                        if (elapsed < PULL_REFRESH_MIN_MS) {
+                                            delay(PULL_REFRESH_MIN_MS - elapsed)
+                                        }
                                         tripSyncing = false
                                         tripRefreshing = false
                                     }
