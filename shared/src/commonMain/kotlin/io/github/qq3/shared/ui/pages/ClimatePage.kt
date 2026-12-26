@@ -241,31 +241,6 @@ fun ClimatePage(
                         )
                     }
                 }
-
-                // ---- 能力说明 ----
-                SurfaceCard(glass = false) {
-                    Text(
-                        "说明",
-                        fontSize = QQ3Type.Label,
-                        fontWeight = FontWeight.SemiBold,
-                        color = QQ3Colors.Ink,
-                    )
-                    Spacer(Modifier.height(QQ3Spacing.sm))
-                    Text(
-                        "QQ3 支持空调开关、15–31℃ 温度设定（LO / HI）与开启时长" +
-                            "（常开或 5–30 分钟，对应协议的 times 字段）。" +
-                            "车端未提供制冷制热模式、风量或座椅通风加热，因此界面不提供这些设置。" +
-                            "开启时长按旧版协议实现，是否到点自动关闭以实车表现为准。",
-                        fontSize = QQ3Type.Meta,
-                        color = QQ3Colors.InkSecondary,
-                    )
-                    Spacer(Modifier.height(QQ3Spacing.sm))
-                    Text(
-                        "车辆上电/启动状态下空调指令可能被车辆本体拒绝；失败原因会在顶部提示中显示。",
-                        fontSize = QQ3Type.Meta,
-                        color = QQ3Colors.InkSecondary,
-                    )
-                }
             }
         }
     }
