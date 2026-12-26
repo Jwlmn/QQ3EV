@@ -1,0 +1,35 @@
+name: 功能建议
+description: 针对 2026 款奇瑞 QQ3 EV 的新功能或改进
+title: "[功能] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本项目只服务 2026 款奇瑞 QQ3 EV，其他车型的适配不在范围内。
+        涉及新接口或新字段时，请先阅读 README「关键实现说明」与「已知限制」。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      description: 请描述使用场景，而不只是想要某个功能。
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议的做法
+      description: 如果有思路，可以写明希望怎么实现；已知接口或字段的话也请附上。
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 其他方案
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明
+

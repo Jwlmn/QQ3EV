@@ -227,6 +227,18 @@ Uncertain  网络中断/5xx，结果不确定
 
 ---
 
+## 参与贡献
+
+本项目只服务 2026 款奇瑞 QQ3 EV，欢迎提交 PR。开发环境、提交流程、提交信息规范、
+测试要求与安全红线见 [CONTRIBUTING.md](.github/CONTRIBUTING.md)。
+
+- 报告问题 / 提建议请使用 [Issue 模板](https://github.com/Jwlmn/QQ3EV/issues/new/choose)，
+  附上 App 版本、机型、复现步骤与**脱敏后**的诊断日志；
+- 安全漏洞请勿公开提 Issue，见 [SECURITY.md](.github/SECURITY.md)；
+- 发布 APK 仅由维护者签名发布，贡献者不需要也不应接触发布密钥。
+
+---
+
 ## 许可
 
 本项目代码遵循 MIT。

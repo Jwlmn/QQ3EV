@@ -1,0 +1,85 @@
+name: Bug 反馈
+description: QQ3EV 手机端或手环端出现的异常行为
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。提交前请确认：
+        - 已升级到最新版本，并在「已知限制」中确认不是已知问题；
+        - **不要**填写手机号、验证码、控制密码、完整 VIN、坐标或未脱敏的日志原文。
+
+  - type: input
+    id: app-version
+    attributes:
+      label: App 版本
+      description: 「我的」页显示的版本号，例如 0.3.2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: 安装来源
+      options:
+        - GitHub Releases 发布版
+        - 自己从源码构建（请补充 commit）
+        - 其他（请说明）
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 手机型号与系统版本
+      placeholder: 例如 小米 15 · HyperOS 2 (Android 15)
+    validations:
+      required: true
+
+  - type: input
+    id: band
+    attributes:
+      label: 手环 / 手表型号（如涉及）
+      placeholder: 例如 小米手环 10 Pro；不涉及请留空
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请按顺序写清楚每一步操作。
+      placeholder: |
+        1. 打开 …
+        2. 点击 …
+        3. 出现 …
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 如有报错，请附上界面显示的提示文案。
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 诊断日志
+      description: |
+        「我的 → 诊断日志」：先清除日志 → 复现问题 → 导出日志，把文本粘贴到这里。
+        导出前请确认内容中不含敏感信息。
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充说明
+      description: 车辆状态（熄火 / 充电中 / 行驶中）、是否偶发、截图等。

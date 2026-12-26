@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# 关闭不必要的写权限；本工作流只读取代码并运行构建
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: 单元测试与 Debug 构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v6
+
+      - name: 配置 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
+
+      # 运行器自带 Android SDK，但 compileSdk 37 可能缺失；
+      # 接受许可后 AGP 会自动下载所需的平台与构建工具。
+      - name: 接受 Android SDK 许可
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: 单元测试
+        run: ./gradlew --no-daemon :shared:testDebugUnitTest
+
+      - name: 构建 Debug APK
+        run: ./gradlew --no-daemon :androidapp:assembleDebug
+
+      - name: 上传测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: shared/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 7
