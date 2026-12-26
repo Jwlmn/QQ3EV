@@ -45,6 +45,7 @@ import androidx.compose.ui.window.PopupProperties
 import io.github.qq3.shared.CommandRecordOutcome
 import io.github.qq3.shared.CommandSource
 import io.github.qq3.shared.RecentCommand
+import io.github.qq3.shared.toUncertainReason
 import io.github.qq3.shared.formatCommandTime
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
@@ -222,7 +223,8 @@ fun RecentCommandRow(
             ) {
                 ReasonBadge(
                     failed = command.outcome == CommandRecordOutcome.Failed,
-                    reason = command.reason,
+                    // 升级前落库的原因可能是 SDK 内部文案，显示时再翻译一次
+                    reason = command.reason.toUncertainReason(command.source),
                     expanded = expanded,
                     onToggle = onToggleExpanded,
                 )

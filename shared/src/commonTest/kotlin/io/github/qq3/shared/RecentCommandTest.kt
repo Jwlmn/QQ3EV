@@ -33,8 +33,21 @@ class RecentCommandTest {
             "车辆已启动，无法远程执行。请熄火锁车后再试（服务端说明：车辆已启动）",
             CommandOutcome.Failed("s", "95", "车辆已启动").recordReason(),
         )
-        // 结果未知：保留底层说明
-        assertEquals("timeout", CommandOutcome.Uncertain("s", " timeout ").recordReason())
+        // 结果未知：SDK 内部文案按类别翻译，穿戴来源点明是手机端的问题
+        assertEquals(
+            "网络异常，请检查网络后重试",
+            CommandOutcome.Uncertain("s", "Chery SDK: uncertain").recordReason(),
+        )
+        assertEquals(
+            "手机端处理失败：网络异常，指令未能送达",
+            CommandOutcome.Uncertain("s", "Chery SDK: uncertain").recordReason(CommandSource.WEAR),
+        )
+        assertEquals(
+            "手机端等待回执超时，结果未知",
+            CommandOutcome.Uncertain("s", "Chery SDK: timeout").recordReason(CommandSource.WEAR),
+        )
+        // 非 SDK 文案（如 WearBridge 兜底写的）原样保留
+        assertEquals("手机端处理失败", "手机端处理失败".toUncertainReason(CommandSource.WEAR))
     }
 
     @Test

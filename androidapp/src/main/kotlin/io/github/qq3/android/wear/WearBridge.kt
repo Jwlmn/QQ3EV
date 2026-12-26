@@ -467,7 +467,7 @@ class WearBridge(
                 label,
                 outcome.recordOutcome(),
                 CommandSource.WEAR,
-                reason = outcome.recordReason(),
+                reason = outcome.recordReason(CommandSource.WEAR),
             )
         }.getOrDefault(-1L)
 
@@ -475,7 +475,11 @@ class WearBridge(
     private fun updateHistory(recordId: Long, outcome: CommandOutcome) {
         if (recordId <= 0L) return
         runCatching {
-            historyStore.updateOutcome(recordId, outcome.recordOutcome(), outcome.recordReason())
+            historyStore.updateOutcome(
+                recordId,
+                outcome.recordOutcome(),
+                outcome.recordReason(CommandSource.WEAR),
+            )
         }
     }
 
