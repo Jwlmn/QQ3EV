@@ -74,7 +74,7 @@ bandapp/      Vela 快应用（手环 / 手表）
 Release 签名从本地 `secrets.properties` 读取（已被 `.gitignore` 忽略，不要提交）：
 
 ```properties
-release.keystore.path=/Users/liwenlu/chery-release.jks
+release.keystore.path=/path/to/chery-release.jks
 release.keystore.password=<你的 keystore 密码>
 release.key.alias=qq3
 # key 密码与 keystore 密码相同时可省略
