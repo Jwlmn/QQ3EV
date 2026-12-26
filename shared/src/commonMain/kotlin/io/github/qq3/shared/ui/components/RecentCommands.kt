@@ -1,22 +1,21 @@
 package io.github.qq3.shared.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -45,8 +43,8 @@ import androidx.compose.ui.window.PopupProperties
 import io.github.qq3.shared.CommandRecordOutcome
 import io.github.qq3.shared.CommandSource
 import io.github.qq3.shared.RecentCommand
-import io.github.qq3.shared.toUncertainReason
 import io.github.qq3.shared.formatCommandTime
+import io.github.qq3.shared.toUncertainReason
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
@@ -244,6 +242,9 @@ fun RecentCommandRow(
  *
  * 图标自己消费点击事件，不会触发整张卡片的「进入二级页」；
  * 气泡是带焦点的 Popup，点外部任意位置即关闭。
+ *
+ * [Popup] 必须写在图标自己的 [Box] 里面：Compose 以 Popup 的父布局为锚点，
+ * 写在外面会以「图标 + 结果文字」整排为锚点，箭头就对不准图标了。
  */
 @Composable
 private fun ReasonBadge(
@@ -255,7 +256,7 @@ private fun ReasonBadge(
     val tint = if (failed) QQ3Colors.Danger else QQ3Colors.Warning
     Box(
         Modifier
-            .size(15.dp)
+            .size(REASON_BADGE_SIZE_DP.dp)
             .clip(CircleShape)
             .background(tint)
             .clickable(onClickLabel = "查看原因") { onToggle?.invoke() },
@@ -268,22 +269,23 @@ private fun ReasonBadge(
             fontWeight = FontWeight.Bold,
             color = Color.White,
         )
-    }
 
-    if (expanded && onToggle != null) {
-        val gapPx = with(LocalDensity.current) { REASON_BUBBLE_GAP_DP.dp.roundToPx() }
-        val positionProvider = remember(gapPx) { AboveAnchorPositionProvider(gapPx) }
-        Popup(
-            popupPositionProvider = positionProvider,
-            onDismissRequest = onToggle,
-            properties = PopupProperties(focusable = true),
-        ) {
-            ReasonBubble(
-                title = if (failed) "失败原因" else "结果未知的原因",
-                reason = reason,
-                tint = tint,
-                arrowBelow = positionProvider.placedBelow,
-            )
+        if (expanded && onToggle != null) {
+            val gapPx = with(LocalDensity.current) { REASON_BUBBLE_GAP_DP.dp.roundToPx() }
+            val positionProvider = remember(gapPx) { AboveAnchorPositionProvider(gapPx) }
+            Popup(
+                popupPositionProvider = positionProvider,
+                onDismissRequest = onToggle,
+                properties = PopupProperties(focusable = true),
+            ) {
+                ReasonBubble(
+                    title = if (failed) "失败原因" else "结果未知的原因",
+                    reason = reason,
+                    tint = tint,
+                    // 气泡被放到图标下方时，箭头翻到气泡顶部朝上指
+                    arrowOnTop = positionProvider.placedBelow,
+                )
+            }
         }
     }
 }
@@ -309,61 +311,105 @@ private class AboveAnchorPositionProvider(private val gapPx: Int) : PopupPositio
     }
 }
 
+/**
+ * 原因气泡：与页面卡片同一套材质——白底、发丝描边、柔和投影。
+ *
+ * 气泡和箭头用同一个轮廓（[bubbleShape]）绘制，描边与投影连成一体，
+ * 不会在箭头根部出现接缝。云母材质需要采样主窗口下方的内容，
+ * 而 Popup 在 Android 上是独立窗口，采不到，所以这里不用玻璃。
+ */
 @Composable
 private fun ReasonBubble(
     title: String,
     reason: String,
     tint: Color,
-    arrowBelow: Boolean,
+    arrowOnTop: Boolean,
 ) {
+    val density = LocalDensity.current
+    val shape = with(density) {
+        bubbleShape(
+            radiusPx = REASON_BUBBLE_RADIUS_DP.dp.toPx(),
+            arrowHalfPx = (REASON_BUBBLE_ARROW_DP / 2).dp.toPx(),
+            // 气泡右缘与图标右缘对齐，箭头中心落在 15dp 图标的正中
+            arrowCenterFromRightPx = (REASON_BADGE_SIZE_DP / 2).dp.toPx(),
+            arrowOnTop = arrowOnTop,
+        )
+    }
+    val arrowHalf = (REASON_BUBBLE_ARROW_DP / 2).dp
     Column(
-        Modifier.widthIn(max = 240.dp),
-        horizontalAlignment = Alignment.End,
+        Modifier
+            .widthIn(max = 240.dp)
+            .shadow(10.dp, shape)
+            .background(QQ3Colors.Surface, shape)
+            .border(1.dp, QQ3Colors.Hairline, shape)
+            .padding(
+                start = 12.dp,
+                end = 12.dp,
+                top = if (arrowOnTop) arrowHalf + 9.dp else 9.dp,
+                bottom = if (arrowOnTop) 9.dp else arrowHalf + 9.dp,
+            ),
     ) {
-        if (!arrowBelow) ReasonBubbleArrow(arrowBelow = false)
-        Column(
-            Modifier
-                .shadow(8.dp, RoundedCornerShape(REASON_BUBBLE_RADIUS_DP.dp))
-                .background(QQ3Colors.Ink, RoundedCornerShape(REASON_BUBBLE_RADIUS_DP.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-        ) {
-            Text(
-                title,
-                fontSize = QQ3Type.Meta,
-                fontWeight = FontWeight.SemiBold,
-                color = tint,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                reason,
-                fontSize = QQ3Type.Label,
-                lineHeight = 15.sp,
-                color = Color.White,
-            )
-        }
-        if (arrowBelow) ReasonBubbleArrow(arrowBelow = true)
+        Text(
+            title,
+            fontSize = QQ3Type.Meta,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            reason,
+            fontSize = QQ3Type.Label,
+            lineHeight = 15.sp,
+            color = QQ3Colors.Ink,
+        )
     }
 }
 
 /**
- * 气泡箭头：旋转 45° 的小方块，一半压进气泡里；水平位置对准 15dp 原因图标的中心。
+ * 气泡轮廓：圆角矩形 + 一个朝外的小三角。
  *
- * 占位高度仍是完整的一块，用 offset 把它推进气泡一半，所以 [REASON_BUBBLE_GAP_DP]
- * 只需给剩下那一半留出视觉间距。
+ * @param arrowOnTop true 时三角在顶部朝上（气泡挂在图标下方），否则在底部朝下
+ * @param arrowCenterFromRightPx 三角中心到右缘的距离
  */
-@Composable
-private fun ReasonBubbleArrow(arrowBelow: Boolean) {
-    Box(
-        Modifier
-            .padding(end = 2.5.dp)
-            .size(REASON_BUBBLE_ARROW_DP.dp)
-            .offset(y = if (arrowBelow) (-REASON_BUBBLE_ARROW_DP / 2).dp else (REASON_BUBBLE_ARROW_DP / 2).dp)
-            .rotate(45f)
-            .background(QQ3Colors.Ink),
-    )
+private fun bubbleShape(
+    radiusPx: Float,
+    arrowHalfPx: Float,
+    arrowCenterFromRightPx: Float,
+    arrowOnTop: Boolean,
+): GenericShape = GenericShape { size, _ ->
+    val w = size.width
+    val h = size.height
+    val r = radiusPx
+    val cx = w - arrowCenterFromRightPx
+    val tipY = if (arrowOnTop) 0f else h
+    // 四个圆角所在的矩形范围
+    val top = if (arrowOnTop) arrowHalfPx else 0f
+    val bottom = if (arrowOnTop) h else h - arrowHalfPx
+
+    moveTo(r, top)
+    if (arrowOnTop) {
+        lineTo(cx - arrowHalfPx, top)
+        lineTo(cx, tipY)
+        lineTo(cx + arrowHalfPx, top)
+    }
+    lineTo(w - r, top)
+    quadraticBezierTo(w, top, w, top + r)
+    lineTo(w, bottom - r)
+    quadraticBezierTo(w, bottom, w - r, bottom)
+    if (!arrowOnTop) {
+        lineTo(cx + arrowHalfPx, bottom)
+        lineTo(cx, tipY)
+        lineTo(cx - arrowHalfPx, bottom)
+    }
+    lineTo(r, bottom)
+    quadraticBezierTo(0f, bottom, 0f, bottom - r)
+    lineTo(0f, top + r)
+    quadraticBezierTo(0f, top, r, top)
+    close()
 }
 
-/** 气泡箭头与图标之间的视觉间距、圆角、箭头边长（dp）。 */
+/** 原因图标边长、气泡与图标的间距、圆角、箭头边长（dp）。 */
+private const val REASON_BADGE_SIZE_DP = 15
 private const val REASON_BUBBLE_GAP_DP = 4
 private const val REASON_BUBBLE_RADIUS_DP = 10
 private const val REASON_BUBBLE_ARROW_DP = 10
