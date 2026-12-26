@@ -23,11 +23,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Shapes
 import io.github.qq3.shared.ui.theme.QQ3Type
@@ -39,20 +41,46 @@ import kotlin.math.abs
 /** 滚轮单项高度。 */
 internal val WHEEL_ITEM_HEIGHT: Dp = 40.dp
 
-/** 预约充电时间滚轮的可视高度（5 项）。 */
-internal val WHEEL_VISIBLE_HEIGHT: Dp = WHEEL_ITEM_HEIGHT * 5
+/** 滚轮可视行数上限：中间选中一行，上下各一行。 */
+internal const val WHEEL_MAX_ROWS: Int = 3
+
+/** 预约充电时间滚轮的可视高度（[WHEEL_MAX_ROWS] 行）。 */
+internal val WHEEL_VISIBLE_HEIGHT: Dp = WHEEL_ITEM_HEIGHT * WHEEL_MAX_ROWS
+
+/**
+ * 未选中项相对居中项的缩放与透明度：相邻一行缩到 [WHEEL_EDGE_SCALE]、淡到 [WHEEL_EDGE_ALPHA]，
+ * 中间距离按比例连续过渡，形成真正滚轮的视觉。
+ */
+internal const val WHEEL_EDGE_SCALE: Float = 0.82f
+internal const val WHEEL_EDGE_ALPHA: Float = 0.55f
+
+/**
+ * 可视行数：默认 [WHEEL_MAX_ROWS]，最多也不超过它，且不超过选项数。
+ *
+ * 抽成纯函数便于单测。
+ */
+internal fun wheelVisibleRows(requested: Int, itemCount: Int): Int =
+    requested.coerceAtLeast(1).coerceAtMost(WHEEL_MAX_ROWS).coerceAtMost(itemCount)
+
+/**
+ * 把「离视口中心的距离（行数）」换算成边缘进度：居中为 0，相邻一行及以上为 1，
+ * 中间连续过渡；缩放与透明度都按它插值。
+ */
+internal fun wheelEdgeFraction(distanceInRows: Float): Float =
+    distanceInRows.coerceIn(0f, 1f)
 
 /**
  * 通用滚轮选择列：滚动停止后吸附到中间项并回写选择，点击某一项则滚动到该项。
  *
  * 不负责弹窗外壳，调用方可以把它放进 [QQ3Dialog]、`AlertDialog` 或普通卡片。
  * 选中项始终是「离视口中心最近的那一项」，与时间选择器保持一致。
+ * 文字按离视口中心的距离连续缩放并淡出，滚动时只重绘不重组。
  *
  * @param items 选项列表，调用方应保持列表实例稳定，避免每次重组重启自动选择 Effect
  * @param selectedIndex 当前选中项下标
  * @param onSelectIndex 滚动或点击导致选中项变化时回调
  * @param label 选项展示文案
- * @param visibleRows 可视行数；选项较少时可用 3 行，避免弹窗里留白过多
+ * @param visibleRows 可视行数，默认 3 行，最多 3 行且不超过选项数
  */
 @Composable
 fun <T> WheelColumn(
@@ -62,13 +90,13 @@ fun <T> WheelColumn(
     label: (T) -> String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    visibleRows: Int = 5,
+    visibleRows: Int = WHEEL_MAX_ROWS,
 ) {
     if (items.isEmpty()) return
 
     val normalizedSelected = selectedIndex.coerceIn(0, items.lastIndex)
     val itemHeight = WHEEL_ITEM_HEIGHT
-    val visibleHeight = itemHeight * visibleRows.coerceAtLeast(1)
+    val visibleHeight = itemHeight * wheelVisibleRows(visibleRows, items.size)
     val verticalPadding = (visibleHeight - itemHeight) / 2
 
     val state = rememberLazyListState(
@@ -157,6 +185,23 @@ fun <T> WheelColumn(
                     Modifier
                         .fillMaxWidth()
                         .height(itemHeight)
+                        // 真正的滚轮视觉：按本项中心到视口中心的距离连续缩放并淡出。
+                        // 在绘制阶段读取布局偏移，滚动时只重绘不重组。
+                        .graphicsLayer {
+                            val info = state.layoutInfo
+                            val item = info.visibleItemsInfo.find { it.index == index }
+                            if (item != null) {
+                                val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                                val itemCenter = item.offset + item.size / 2
+                                val fraction = wheelEdgeFraction(
+                                    abs(itemCenter - viewportCenter) / itemHeight.toPx(),
+                                )
+                                val scale = lerp(1f, WHEEL_EDGE_SCALE, fraction)
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = lerp(1f, WHEEL_EDGE_ALPHA, fraction)
+                            }
+                        }
                         .then(
                             if (enabled) {
                                 Modifier.clickable {
@@ -198,7 +243,9 @@ fun <T> WheelColumn(
                 ) {
                     Text(
                         label(value),
-                        fontSize = if (active) QQ3Type.BarTitle else QQ3Type.Value,
+                        // 字号统一取选中档，未选中项靠 graphicsLayer 连续缩小，
+                        // 避免滚动到一半时字号突然跳变。
+                        fontSize = QQ3Type.BarTitle,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                         color = when {
                             !enabled -> QQ3Colors.InkSecondary.copy(alpha = 0.45f)

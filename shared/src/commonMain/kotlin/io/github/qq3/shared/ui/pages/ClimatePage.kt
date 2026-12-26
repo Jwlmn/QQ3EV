@@ -200,7 +200,6 @@ fun ClimatePage(
                         onSelectIndex = { onDurationChange(AirDuration.OPTIONS[it]) },
                         label = { AirDuration.label(it) },
                         enabled = !busy,
-                        visibleRows = 3,
                     )
                     Spacer(Modifier.height(QQ3Spacing.lg))
 

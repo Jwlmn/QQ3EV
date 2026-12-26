@@ -56,3 +56,30 @@ class WheelPickerTest {
         assertEquals(59, nearestCenteredIndex(items, viewportCenter = 100))
     }
 }
+
+/** 滚轮可视行数上限与缩放进度换算。 */
+class WheelRowsTest {
+
+    @Test
+    fun visibleRowsCappedAtThree() {
+        assertEquals(3, wheelVisibleRows(requested = 5, itemCount = 24))
+        assertEquals(3, wheelVisibleRows(requested = 3, itemCount = 6))
+        assertEquals(1, wheelVisibleRows(requested = 0, itemCount = 24))
+    }
+
+    @Test
+    fun visibleRowsNeverExceedItemCount() {
+        assertEquals(2, wheelVisibleRows(requested = 3, itemCount = 2))
+        assertEquals(1, wheelVisibleRows(requested = 3, itemCount = 1))
+    }
+
+    @Test
+    fun edgeFractionClampsBetweenCenterAndAdjacentRow() {
+        assertEquals(0f, wheelEdgeFraction(0f))
+        assertEquals(0.5f, wheelEdgeFraction(0.5f))
+        assertEquals(1f, wheelEdgeFraction(1f))
+        // 超过一行后保持满值；不出现负数
+        assertEquals(1f, wheelEdgeFraction(2f))
+        assertEquals(0f, wheelEdgeFraction(-0.3f))
+    }
+}
