@@ -1,6 +1,7 @@
 package io.github.qq3.shared
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -81,6 +82,64 @@ class CommandHistoryStoreTest {
         assertEquals(55, combined.distinct().size)
         assertEquals("动作55", combined.first())
         assertEquals("动作1", combined.last())
+    }
+
+    @Test
+    fun storesAndReloadsReason() {
+        val store = CommandHistoryStore(context)
+        store.append("上锁", CommandRecordOutcome.Success, timestampMillis = 100L)
+        store.append(
+            "车窗关闭",
+            CommandRecordOutcome.Failed,
+            timestampMillis = 200L,
+            reason = " 车辆已启动，无法执行 ",
+        )
+
+        val rows = CommandHistoryStore(context).loadRecent()
+        assertEquals("车窗关闭", rows[0].label)
+        assertEquals("车辆已启动，无法执行", rows[0].reason)
+        assertEquals("", rows[1].reason)
+    }
+
+    @Test
+    fun updateOutcomeBackfillsReason() {
+        val store = CommandHistoryStore(context)
+        val id = store.append("寻车", CommandRecordOutcome.Pending, CommandSource.WEAR, 100L)
+
+        store.updateOutcome(id, CommandRecordOutcome.Failed, "车门未上锁")
+        // 之后只改结果、不传原因：沿用已有原因
+        store.updateOutcome(id, CommandRecordOutcome.Uncertain)
+
+        val row = CommandHistoryStore(context).loadRecent().first()
+        assertEquals(CommandRecordOutcome.Uncertain, row.outcome)
+        assertEquals("车门未上锁", row.reason)
+    }
+
+    @Test
+    fun upgradesVersionOneDatabaseKeepingOldRows() {
+        // 手工造一个 v1 的库：没有 reason 列，且已有一条旧记录
+        // @BeforeTest 的 clear() 已按 v2 建好了库，先删掉再手工造一个 v1 的库
+        context.deleteDatabase("qq3_commands.db")
+        val dbFile = context.getDatabasePath("qq3_commands.db")
+        dbFile.parentFile?.mkdirs()
+        val old = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        old.execSQL(
+            "CREATE TABLE command_history (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, " +
+                "label TEXT NOT NULL, outcome TEXT NOT NULL, source TEXT NOT NULL)",
+        )
+        old.execSQL("INSERT INTO command_history (ts, label, outcome, source) VALUES (100, '上锁', 'Failed', 'PHONE')")
+        old.version = 1
+        old.close()
+
+        val id = CommandHistoryStore(context)
+            .append("寻车", CommandRecordOutcome.Failed, CommandSource.WEAR, 200L, reason = "车辆已启动")
+        assertTrue(id > 0L)
+
+        val rows = CommandHistoryStore(context).loadRecent(10)
+        assertEquals(listOf("寻车", "上锁"), rows.map { it.label })
+        assertEquals("车辆已启动", rows[0].reason)
+        assertEquals("", rows[1].reason, "升级前的记录没有原因，应为空串而不是崩溃")
     }
 
     @Test

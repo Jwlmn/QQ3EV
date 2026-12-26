@@ -15,6 +15,7 @@ import io.github.qq3.shared.CommandHistoryStore
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.CommandRecordOutcome
 import io.github.qq3.shared.CommandSource
+import io.github.qq3.shared.recordReason
 import io.github.qq3.shared.ControlAction
 import io.github.qq3.shared.DiagLog
 import io.github.qq3.shared.QQ3Repository
@@ -426,6 +427,7 @@ class WearBridge(
                             label,
                             CommandRecordOutcome.Uncertain,
                             CommandSource.WEAR,
+                            reason = "手机端处理失败",
                         )
                     }
                 }
@@ -458,17 +460,22 @@ class WearBridge(
         else -> action.ifBlank { "未知指令" }
     }
 
-    /** 写入一条来源为穿戴端的指令记录；失败不影响车控本身。 */
+    /** 写入一条来源为穿戴端的指令记录（失败 / 未知时连同原因）；失败不影响车控本身。 */
     private fun recordHistory(label: String, outcome: CommandOutcome): Long =
         runCatching {
-            historyStore.append(label, outcome.recordOutcome(), CommandSource.WEAR)
+            historyStore.append(
+                label,
+                outcome.recordOutcome(),
+                CommandSource.WEAR,
+                reason = outcome.recordReason(),
+            )
         }.getOrDefault(-1L)
 
-    /** 两段回执拿到最终结果后，回填同一行记录的结果。 */
+    /** 两段回执拿到最终结果后，回填同一行记录的结果与原因。 */
     private fun updateHistory(recordId: Long, outcome: CommandOutcome) {
         if (recordId <= 0L) return
         runCatching {
-            historyStore.updateOutcome(recordId, outcome.recordOutcome())
+            historyStore.updateOutcome(recordId, outcome.recordOutcome(), outcome.recordReason())
         }
     }
 

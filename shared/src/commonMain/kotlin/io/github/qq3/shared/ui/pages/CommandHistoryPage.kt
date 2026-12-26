@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,11 @@ fun CommandHistoryPage(
         commands.groupBy { formatCommandDay(it.timestampMillis) }
     }
     val listState = rememberLazyListState()
+    // 同一时间只展开一个原因气泡；列表一开始滚动就收起，避免气泡跟着行一起飘。
+    var expandedReason by remember { mutableStateOf<RecentCommand?>(null) }
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) expandedReason = null
+    }
 
     // ---- 「拉到底后继续下拉」触发加载更多（与行程记录列表同一套手势）----
     //
@@ -195,7 +201,14 @@ fun CommandHistoryPage(
                                         .background(QQ3Colors.SurfaceMuted),
                                 )
                             }
-                            RecentCommandRow(command = command, nowMillis = nowMillis)
+                            RecentCommandRow(
+                                command = command,
+                                nowMillis = nowMillis,
+                                expanded = expandedReason == command,
+                                onToggleExpanded = {
+                                    expandedReason = if (expandedReason == command) null else command
+                                },
+                            )
                         }
                     }
                 }

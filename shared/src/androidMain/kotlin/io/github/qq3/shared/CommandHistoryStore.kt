@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import org.json.JSONArray
-
 /**
  * 指令历史的本地持久化（SQLite）。
  *
@@ -17,7 +16,7 @@ import org.json.JSONArray
  * 现在改为与行程记录一致的本地库：全量累积、按时间倒序分页读取，
  * 「我的」页卡片只展示最近 [COMMAND_HISTORY_CARD_LIMIT] 条。
  *
- * 只保存时间、动作名、结果与来源，不保存任何凭据、车辆标识或服务端原始错误文本。
+ * 保存时间、动作名、结果、来源与（失败时的）原因文案，不保存任何凭据、车辆标识或服务端原始回执。
  *
  * 所有写入都走 `INSERT`（不做「读列表 → 整段写回」），因此手机界面与
  * 手环桥接服务同时记录时不会互相覆盖。跨实例的写入由同一把进程级锁串行，
@@ -35,8 +34,11 @@ class CommandHistoryStore(context: Context) {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // 建表语句都是 IF NOT EXISTS；未来升版本在这里按 oldVersion 迁移。
-            STATEMENTS.forEach { db.execSQL(it) }
+            // v1 → v2：增加原因列。CREATE IF NOT EXISTS 不会给已有的表补列，
+            // 必须显式 ALTER；旧记录的原因默认为空串，界面上不显示图标。
+            if (oldVersion < 2) {
+                db.execSQL("ALTER TABLE $TABLE ADD COLUMN reason TEXT NOT NULL DEFAULT ''")
+            }
         }
     }
 
@@ -55,9 +57,11 @@ class CommandHistoryStore(context: Context) {
         outcome: CommandRecordOutcome,
         source: CommandSource = CommandSource.PHONE,
         timestampMillis: Long = System.currentTimeMillis(),
+        reason: String = "",
     ): Long {
         val cleanLabel = label.trim().take(MAX_LABEL_LENGTH)
         if (cleanLabel.isEmpty() || timestampMillis <= 0L) return -1L
+        val cleanReason = reason.sanitizeReason()
         val id = synchronized(lock) {
             runCatching {
                 migrateLegacyLocked()
@@ -66,6 +70,7 @@ class CommandHistoryStore(context: Context) {
                     put("label", cleanLabel)
                     put("outcome", outcome.name)
                     put("source", source.name)
+                    put("reason", cleanReason)
                 }
                 helper.writableDatabase.insert("command_history", null, values)
             }.getOrDefault(-1L)
@@ -74,13 +79,20 @@ class CommandHistoryStore(context: Context) {
         return id
     }
 
-    /** 回填某一行的最终结果（穿戴端两段回执：先受理，后补最终结果）。 */
-    fun updateOutcome(id: Long, outcome: CommandRecordOutcome) {
+    /**
+     * 回填某一行的最终结果（穿戴端两段回执：先受理，后补最终结果）。
+     *
+     * @param reason 最终结果对应的原因；null 表示沿用该行已有的原因
+     */
+    fun updateOutcome(id: Long, outcome: CommandRecordOutcome, reason: String? = null) {
         if (id <= 0L) return
         val updated = synchronized(lock) {
             runCatching {
                 migrateLegacyLocked()
-                val values = ContentValues().apply { put("outcome", outcome.name) }
+                val values = ContentValues().apply {
+                    put("outcome", outcome.name)
+                    if (reason != null) put("reason", reason.sanitizeReason())
+                }
                 helper.writableDatabase.update(
                     "command_history",
                     values,
@@ -219,11 +231,13 @@ class CommandHistoryStore(context: Context) {
             val source = CommandSource.entries
                 .firstOrNull { it.name == c.getString(4) } ?: CommandSource.PHONE
             if (ts <= 0L) continue
+            val reason = c.getString(5).orEmpty()
             out += RecentCommand(
                 timestampMillis = ts,
                 label = label.take(MAX_LABEL_LENGTH),
                 outcome = outcome,
                 source = source,
+                reason = reason,
                 id = id,
             )
         }
@@ -235,9 +249,9 @@ class CommandHistoryStore(context: Context) {
 
     companion object {
         private const val DB_NAME = "qq3_commands.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         private const val TABLE = "command_history"
-        private const val COLUMNS = "id, ts, label, outcome, source"
+        private const val COLUMNS = "id, ts, label, outcome, source, reason"
         private const val MAX_LABEL_LENGTH = 40
         private const val MAX_LIMIT = 1000
         private const val LEGACY_PREFS = "qq3_command_history"
@@ -250,7 +264,8 @@ class CommandHistoryStore(context: Context) {
                 ts INTEGER NOT NULL,
                 label TEXT NOT NULL,
                 outcome TEXT NOT NULL,
-                source TEXT NOT NULL
+                source TEXT NOT NULL,
+                reason TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent(),
             "CREATE INDEX IF NOT EXISTS idx_command_history_ts " +

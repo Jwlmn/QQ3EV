@@ -5,14 +5,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,8 +28,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import io.github.qq3.shared.CommandRecordOutcome
 import io.github.qq3.shared.CommandSource
 import io.github.qq3.shared.RecentCommand
@@ -37,8 +53,9 @@ import io.github.qq3.shared.ui.theme.QQ3Type
 /**
  * 近期指令卡：本地保存的最近 [COMMAND_HISTORY_CARD_LIMIT] 条车控记录。
  *
- * 记录只含动作名、结果、时间与来源；不展示服务端原始错误文本，也不含 VIN、
- * 位置或密码。完整历史在二级页分页展示，点击整张卡片进入。
+ * 记录只含动作名、结果、时间、来源与失败原因文案；不含 VIN、位置、密码或
+ * 服务端原始回执。失败 / 结果未知的记录在结果左侧带一个小图标，点击弹出气泡
+ * 查看完整原因。完整历史在二级页分页展示，点击整张卡片进入。
  */
 @Composable
 fun RecentCommandsCard(
@@ -51,6 +68,8 @@ fun RecentCommandsCard(
     modifier: Modifier = Modifier,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
+    // 同一时间只展开一个原因气泡；状态放在卡片层，各行之间才能互相关闭。
+    var expandedReason by remember { mutableStateOf<RecentCommand?>(null) }
 
     SurfaceCard(modifier = modifier, onClick = onOpenAll) {
         Row(
@@ -94,7 +113,14 @@ fun RecentCommandsCard(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(QQ3Spacing.xs)) {
                 commands.forEach { command ->
-                    RecentCommandRow(command = command, nowMillis = nowMillis)
+                    RecentCommandRow(
+                        command = command,
+                        nowMillis = nowMillis,
+                        expanded = expandedReason == command,
+                        onToggleExpanded = {
+                            expandedReason = if (expandedReason == command) null else command
+                        },
+                    )
                 }
             }
             Spacer(Modifier.height(QQ3Spacing.xs))
@@ -137,6 +163,9 @@ fun RecentCommandsCard(
 fun RecentCommandRow(
     command: RecentCommand,
     nowMillis: Long,
+    /** 该行原因气泡是否展开；由父组件持有，保证同一时间只开一个。 */
+    expanded: Boolean = false,
+    onToggleExpanded: (() -> Unit)? = null,
 ) {
     val (outcomeText, outcomeColor) = when (command.outcome) {
         CommandRecordOutcome.Success -> "成功" to QQ3Colors.Success
@@ -185,13 +214,157 @@ fun RecentCommandRow(
                 )
             }
         }
-        Text(
-            outcomeText,
-            fontSize = QQ3Type.Meta,
-            color = outcomeColor,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // 图标放在结果左侧而不是右侧：结果文字的右边缘才能保持对齐。
+            if (command.reason.isNotBlank() &&
+                (command.outcome == CommandRecordOutcome.Failed ||
+                    command.outcome == CommandRecordOutcome.Uncertain)
+            ) {
+                ReasonBadge(
+                    failed = command.outcome == CommandRecordOutcome.Failed,
+                    reason = command.reason,
+                    expanded = expanded,
+                    onToggle = onToggleExpanded,
+                )
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(
+                outcomeText,
+                fontSize = QQ3Type.Meta,
+                color = outcomeColor,
+            )
+        }
     }
 }
+
+/**
+ * 原因图标 + 点击后在其上方弹出的气泡。
+ *
+ * 图标自己消费点击事件，不会触发整张卡片的「进入二级页」；
+ * 气泡是带焦点的 Popup，点外部任意位置即关闭。
+ */
+@Composable
+private fun ReasonBadge(
+    failed: Boolean,
+    reason: String,
+    expanded: Boolean,
+    onToggle: (() -> Unit)?,
+) {
+    val tint = if (failed) QQ3Colors.Danger else QQ3Colors.Warning
+    Box(
+        Modifier
+            .size(15.dp)
+            .clip(CircleShape)
+            .background(tint)
+            .clickable(onClickLabel = "查看原因") { onToggle?.invoke() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (failed) "!" else "?",
+            fontSize = 9.sp,
+            lineHeight = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+        )
+    }
+
+    if (expanded && onToggle != null) {
+        val gapPx = with(LocalDensity.current) { REASON_BUBBLE_GAP_DP.dp.roundToPx() }
+        val positionProvider = remember(gapPx) { AboveAnchorPositionProvider(gapPx) }
+        Popup(
+            popupPositionProvider = positionProvider,
+            onDismissRequest = onToggle,
+            properties = PopupProperties(focusable = true),
+        ) {
+            ReasonBubble(
+                title = if (failed) "失败原因" else "结果未知的原因",
+                reason = reason,
+                tint = tint,
+                arrowBelow = positionProvider.placedBelow,
+            )
+        }
+    }
+}
+
+/** 把气泡放在锚点正上方、右边缘与锚点对齐；上方放不下时改放下方。 */
+private class AboveAnchorPositionProvider(private val gapPx: Int) : PopupPositionProvider {
+    /** 气泡最终是否被放到了锚点下方（上方空间不够时），箭头方向据此翻转。 */
+    var placedBelow by mutableStateOf(false)
+        private set
+
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+        val x = (anchorBounds.right - popupContentSize.width).coerceIn(0, maxX)
+        val above = anchorBounds.top - popupContentSize.height - gapPx
+        placedBelow = above < 0
+        val y = if (above >= 0) above else anchorBounds.bottom + gapPx
+        return IntOffset(x, y)
+    }
+}
+
+@Composable
+private fun ReasonBubble(
+    title: String,
+    reason: String,
+    tint: Color,
+    arrowBelow: Boolean,
+) {
+    Column(
+        Modifier.widthIn(max = 240.dp),
+        horizontalAlignment = Alignment.End,
+    ) {
+        if (!arrowBelow) ReasonBubbleArrow(arrowBelow = false)
+        Column(
+            Modifier
+                .shadow(8.dp, RoundedCornerShape(REASON_BUBBLE_RADIUS_DP.dp))
+                .background(QQ3Colors.Ink, RoundedCornerShape(REASON_BUBBLE_RADIUS_DP.dp))
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            Text(
+                title,
+                fontSize = QQ3Type.Meta,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                reason,
+                fontSize = QQ3Type.Label,
+                lineHeight = 15.sp,
+                color = Color.White,
+            )
+        }
+        if (arrowBelow) ReasonBubbleArrow(arrowBelow = true)
+    }
+}
+
+/**
+ * 气泡箭头：旋转 45° 的小方块，一半压进气泡里；水平位置对准 15dp 原因图标的中心。
+ *
+ * 占位高度仍是完整的一块，用 offset 把它推进气泡一半，所以 [REASON_BUBBLE_GAP_DP]
+ * 只需给剩下那一半留出视觉间距。
+ */
+@Composable
+private fun ReasonBubbleArrow(arrowBelow: Boolean) {
+    Box(
+        Modifier
+            .padding(end = 2.5.dp)
+            .size(REASON_BUBBLE_ARROW_DP.dp)
+            .offset(y = if (arrowBelow) (-REASON_BUBBLE_ARROW_DP / 2).dp else (REASON_BUBBLE_ARROW_DP / 2).dp)
+            .rotate(45f)
+            .background(QQ3Colors.Ink),
+    )
+}
+
+/** 气泡箭头与图标之间的视觉间距、圆角、箭头边长（dp）。 */
+private const val REASON_BUBBLE_GAP_DP = 4
+private const val REASON_BUBBLE_RADIUS_DP = 10
+private const val REASON_BUBBLE_ARROW_DP = 10
 
 /** 仅用于记录的图标展示，不参与任何逻辑判断。 */
 private fun iconForCommand(label: String): IconKind = when {

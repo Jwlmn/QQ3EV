@@ -69,6 +69,7 @@ import io.github.qq3.shared.api.QQLoginException
 import io.github.qq3.shared.CaptchaImage
 import io.github.qq3.shared.CommandOutcome
 import io.github.qq3.shared.ControlAction
+import io.github.qq3.shared.friendlyControlFailure
 import io.github.qq3.shared.AirDuration
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.AppLock
@@ -123,6 +124,7 @@ import io.github.qq3.shared.ui.pages.TripPage
 import io.github.qq3.shared.ui.pages.TripDisabledPage
 import io.github.qq3.shared.CommandHistoryStore
 import io.github.qq3.shared.CommandRecordOutcome
+import io.github.qq3.shared.recordReason
 import io.github.qq3.shared.CommandSource
 import io.github.qq3.shared.DiagLog
 import io.github.qq3.shared.RecentCommand
@@ -386,22 +388,6 @@ internal fun authReason(e: Throwable): String? = when (e) {
 internal fun looksLikeSessionRejected(e: Throwable): Boolean = e is QQLoginException
 
 /**
- * 已知车控失败码的中文翻译（来自上游实测记录与社区文档）。
- *
- * 只做「码 → 更友好文案」的替换，不编造未知码的含义——
- * 未知码显示服务端原文或裸码，绝不猜测成"正常"。
- */
-private val controlFailureHints: Map<String, String> = mapOf(
-    // 车辆上电/启动状态下，锁车/车窗/空调等指令会被车辆本体拒绝
-    "95" to "车辆已启动，无法远程执行。请熄火锁车后再试",
-    "31" to "车辆已启动，无法远程执行。请熄火锁车后再试",
-    // 上游实测：车未上锁时部分指令被拒
-    "11" to "车门未上锁，无法执行该操作",
-    // 车辆正在执行上一条指令（一次操作被重复下发或操作过快时常见）
-    "A00082" to "车辆正在执行上一条指令，请稍后重试",
-)
-
-/**
  * 需要控制密码的动作，在密码框里展示的**后果说明**。
  *
  * 密码框同时就是二次确认，所以这段文字必须说清「这条指令会让车做什么」，
@@ -412,22 +398,6 @@ internal fun credentialWarning(action: ControlAction): String = when (action) {
         "输入控制密码后，车辆会立即鸣笛并闪灯。" +
             "请确认车辆所在位置适合鸣笛，且你要操作的就是这辆车。"
     else -> "输入控制密码后，指令将下发到车辆。"
-}
-
-/** 把车控失败提示翻译得更友好；非已知码原样保留。 */
-internal fun friendlyControlFailure(code: String, reason: String): String {
-    val hint = controlFailureHints[code]
-    // 内部 SDK 异常文案（如 "Chery SDK: business (A00082)"）不是服务端原话，不展示给用户。
-    val serverText = reason.takeIf { it.isNotBlank() && !it.startsWith("Chery SDK:") }
-    return when {
-        // 已知码 + 无服务端内文：用我们的固定译文
-        hint != null && serverText == null -> hint
-        // 已知码 + 有内文：译文为主，服务端原话附在后面供排查
-        hint != null -> "$hint（服务端说明：$serverText）"
-        // 未知码：不编造含义，有内文给内文，没内文给裸码
-        serverText != null -> serverText
-        else -> "执行失败（码 $code）"
-    }
 }
 
 /**
@@ -687,7 +657,7 @@ private fun AppContent(
 
     // ---- 近期指令（本地持久化）----
     //
-    // 只记录动作名、结果、时间与来源；不存 VIN、密码、坐标或服务端原始错误文本。
+    // 只记录动作名、结果、时间、来源与失败原因文案；不存 VIN、密码、坐标或服务端原始回执。
     // 退出登录 / 会话失效时一并清空，避免下一个账号看到上一个账号的操作记录。
     // 完整历史存在本地 SQLite（CommandHistoryStore），卡片只展示最近 3 条。
     val commandHistoryStore = remember { CommandHistoryStore(context) }
@@ -715,9 +685,9 @@ private fun AppContent(
      * 穿戴端发起的指令由 WearBridge 直接写入同一个存储（来源标记为 WEAR），
      * 两者都会通过 CommandHistoryStore.changes 通知界面刷新。
      */
-    suspend fun recordCommand(label: String, outcome: CommandRecordOutcome) {
+    suspend fun recordCommand(label: String, outcome: CommandRecordOutcome, reason: String = "") {
         withContext(Dispatchers.IO) {
-            commandHistoryStore.append(label, outcome, CommandSource.PHONE)
+            commandHistoryStore.append(label, outcome, CommandSource.PHONE, reason = reason)
         }
         reloadCommandHistory()
     }
@@ -1465,7 +1435,7 @@ private fun AppContent(
             busy = true
             try {
                 val outcome = withContext(Dispatchers.IO) { repo.submit(v.vin, action) }
-                recordCommand(action.label, outcome.recordOutcome())
+                recordCommand(action.label, outcome.recordOutcome(), outcome.recordReason())
                 onDone(
                     when (outcome) {
                         is CommandOutcome.Success -> "${action.label}：执行成功"
@@ -1529,7 +1499,7 @@ private fun AppContent(
                     }
                 }
             } catch (e: Exception) {
-                recordCommand(action.label, CommandRecordOutcome.Uncertain)
+                recordCommand(action.label, CommandRecordOutcome.Uncertain, friendlyError(e))
                 onDone("${action.label}：${friendlyError(e)}")
             } finally {
                 busy = false
@@ -1770,9 +1740,13 @@ private fun AppContent(
                 when (result) {
                     is ChargeSaveResult.Success -> recordCommand("预约充电", CommandRecordOutcome.Success)
                     is ChargeSaveResult.Pending -> recordCommand("预约充电", CommandRecordOutcome.Pending)
-                    is ChargeSaveResult.Failed -> recordCommand("预约充电", CommandRecordOutcome.Failed)
-                    is ChargeSaveResult.Uncertain -> recordCommand("预约充电", CommandRecordOutcome.Uncertain)
-                    is ChargeSaveResult.Mismatch -> recordCommand("预约充电", CommandRecordOutcome.Uncertain)
+                    is ChargeSaveResult.Failed -> recordCommand("预约充电", CommandRecordOutcome.Failed, result.reason)
+                    is ChargeSaveResult.Uncertain -> recordCommand("预约充电", CommandRecordOutcome.Uncertain, result.message)
+                    is ChargeSaveResult.Mismatch -> recordCommand(
+                        "预约充电",
+                        CommandRecordOutcome.Uncertain,
+                        "保存后读回不一致（预期 ${result.expected}，实际 ${result.actual}）",
+                    )
                     // 本地校验未通过，没有发请求，不记入「近期指令」
                     is ChargeSaveResult.Rejected -> Unit
                 }
@@ -1797,7 +1771,7 @@ private fun AppContent(
                 // 否则会凭空清空他刚填好的时段。
                 chargeDraft = chargeSchedule?.normalizedForEditing() ?: chargeDraft
             } catch (e: Exception) {
-                recordCommand("预约充电", CommandRecordOutcome.Uncertain)
+                recordCommand("预约充电", CommandRecordOutcome.Uncertain, friendlyError(e))
                 message = "保存失败：${friendlyError(e)}"
             } finally {
                 chargeSaving = false
@@ -1833,7 +1807,7 @@ private fun AppContent(
                 val outcome = withContext(Dispatchers.IO) {
                     repo.submit(v.vin, action, password)
                 }
-                recordCommand(action.label, outcome.recordOutcome())
+                recordCommand(action.label, outcome.recordOutcome(), outcome.recordReason())
                 message = when (outcome) {
                     is CommandOutcome.Success -> "${action.label}：执行成功"
                     is CommandOutcome.Pending -> "${action.label}：已受理，回执超时（结果未知，请勿重复操作）"
@@ -1842,7 +1816,7 @@ private fun AppContent(
                 }
                 if (outcome is CommandOutcome.Success) reloadSnapshotQuietly()
             } catch (e: Exception) {
-                recordCommand(action.label, CommandRecordOutcome.Uncertain)
+                recordCommand(action.label, CommandRecordOutcome.Uncertain, friendlyError(e))
                 message = "${action.label}：${friendlyError(e)}"
             } finally {
                 credentialBusy = false
@@ -2391,7 +2365,7 @@ private fun AppContent(
                                             val outcome = withContext(Dispatchers.IO) {
                                                 repo.turnOnAir(v.vin, temp, duration)
                                             }
-                                            recordCommand("空调 $temp℃", outcome.recordOutcome())
+                                            recordCommand("空调 $temp℃", outcome.recordOutcome(), outcome.recordReason())
                                             message = when (outcome) {
                                                 is CommandOutcome.Success ->
                                                     "空调已开启：$temp℃ · ${AirDuration.label(duration)}"
@@ -2410,7 +2384,7 @@ private fun AppContent(
                                                 reloadSnapshotQuietly()
                                             }
                                         } catch (e: Exception) {
-                                            recordCommand("空调 $temp℃", CommandRecordOutcome.Uncertain)
+                                            recordCommand("空调 $temp℃", CommandRecordOutcome.Uncertain, friendlyError(e))
                                             message = "开启失败：${friendlyError(e)}"
                                             // 抛异常同样没被受理，撤掉意图值
                                             airPendingTemperature = null

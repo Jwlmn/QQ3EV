@@ -3,7 +3,7 @@ package io.github.qq3.shared
 import io.github.qq3.shared.api.CheryException
 import io.github.qq3.shared.api.QQLoginException
 import io.github.qq3.shared.ui.authReason
-import io.github.qq3.shared.ui.friendlyControlFailure
+import io.github.qq3.shared.friendlyControlFailure
 import io.github.qq3.shared.ui.friendlyError
 import io.github.qq3.shared.ui.isAuthFailure
 import io.github.qq3.shared.ui.looksLikeSessionRejected
