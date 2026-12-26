@@ -58,6 +58,28 @@ sealed interface Route {
 }
 
 /**
+ * 页面状态的保存键，供 `SaveableStateHolder.SaveableStateProvider` 使用。
+ *
+ * App 用 `when (route)` 直接切换页面，进入二级页时原页面会离开组合树，
+ * 其中的 `rememberScrollState` / `rememberLazyListState` 随之销毁，返回时就回到了顶部。
+ * 以此键把页面状态存进 holder，页面重新组合时即可恢复到离开时的滚动位置。
+ *
+ * [Route.TripTrack] 带上行程 id：不同行程的详情各自保留状态，避免打开另一条行程时
+ * 继承上一条的滚动位置。
+ */
+val Route.stateKey: String
+    get() = when (this) {
+        Route.Home -> "Home"
+        Route.Climate -> "Climate"
+        Route.Profile -> "Profile"
+        Route.Trip -> "Trip"
+        is Route.TripTrack -> "TripTrack/${id}"
+        Route.Charging -> "Charging"
+        Route.Location -> "Location"
+        Route.CommandHistory -> "CommandHistory"
+    }
+
+/**
  * 每个 Tab 的根页面。
  *
  * 滑动切换 Tab 或点击底部导航时，都回到目标 Tab 的根页面。

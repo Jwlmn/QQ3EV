@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,6 +96,7 @@ import io.github.qq3.shared.ui.nav.Route
 import io.github.qq3.shared.ui.nav.Tab
 import io.github.qq3.shared.ui.nav.ownerTab
 import io.github.qq3.shared.ui.nav.rootRoute
+import io.github.qq3.shared.ui.nav.stateKey
 import io.github.qq3.shared.ui.components.Toast
 import io.github.qq3.shared.ui.components.ToastKind
 import io.github.qq3.shared.ui.components.inferToastKind
@@ -2274,6 +2276,16 @@ private fun AppContent(
                         // 内容区仍挂 hazeSource：Toast 浮在内容上方，需要采样它。
                         .hazeSource(contentState),
                 ) {
+                    // 页面状态容器：记住每个页面离开时的滚动位置等可保存状态。
+                    //
+                    // 页面用 `when (route)` 直接切换，进二级页时根页会整体离开组合树，
+                    // 没有它的话 rememberScrollState / rememberLazyListState 会随之销毁，
+                    // 返回时页面又从顶部开始。
+                    //
+                    // ⚠️ 必须创建在 HorizontalPager **外面**：Pager 滑出屏幕的页会被销毁，
+                    // 若 holder 建在页内会跟着一起没了；建在这里它和 Pager 同生命周期。
+                    val pageStateHolder = rememberSaveableStateHolder()
+
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
@@ -2284,6 +2296,8 @@ private fun AppContent(
                         // 这样滑动过程中滑出中的二级页保持原样，目标页是根页。
                         val route = if (pageTab == nav.route.ownerTab) nav.route else pageTab.rootRoute
 
+                        // 按路由存取状态：离开的页面在这里留下滚动位置，回来时原样恢复。
+                        pageStateHolder.SaveableStateProvider(key = route.stateKey) {
                         when (route) {
                         Route.Home -> HomePage(
                             vehicle = vehicle!!,
@@ -2783,6 +2797,7 @@ private fun AppContent(
                                     onBack = { nav = nav.back() },
                                 )
                             }
+                        }
                         }
 
                     }
