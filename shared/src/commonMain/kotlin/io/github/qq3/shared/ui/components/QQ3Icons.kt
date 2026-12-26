@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 enum class IconKind {
     Lock, Unlock, Window, Vent, WindowOpen,
     Snowflake, Wind, Hood, Trunk, Plug, Tyre, Thermometer,
+    Fan,
     Fire, Refresh, ChevronDown, ChevronUp, Car, Location,
     ChevronRight, Back, User, Settings, Gauge, Info,
     Power, Horn, Navigate, Logout, Shield, Bolt, Clock,
@@ -55,6 +56,7 @@ fun QQ3Icon(
             IconKind.Plug -> drawPlug(this, tint, stroke)
             IconKind.Tyre -> drawTyre(this, tint, stroke)
             IconKind.Thermometer -> drawThermometer(this, tint, stroke)
+            IconKind.Fan -> drawFan(this, tint, stroke)
             IconKind.Fire -> drawFire(this, tint, stroke)
             IconKind.Refresh -> drawRefresh(this, tint, stroke)
             IconKind.ChevronDown -> drawChevron(this, tint, stroke, up = false)
@@ -296,6 +298,40 @@ private fun drawThermometer(d: DrawScope, c: Color, s: Stroke) {
             style = s,
         )
         drawCircle(c, radius = px(3.2f), center = Offset(px(12f), px(18f)), style = s)
+    }
+}
+
+/**
+ * 风扇：三片带弧度的扇叶 + 中心轴点。
+ *
+ * 扇叶做成弯曲的镰刀形（而非直叶片），旋转时轮廓变化更明显；
+ * 三片按 120° 均布，整体非中心对称，匀速转动时不会被看成静止。
+ */
+private fun drawFan(d: DrawScope, c: Color, s: Stroke) {
+    with(d) {
+        val cx = px(12f)
+        val cy = px(12f)
+        fun pt(angle: Float, r: Float) =
+            Offset(cx + kotlin.math.cos(angle) * px(r), cy + kotlin.math.sin(angle) * px(r))
+        for (i in 0..2) {
+            val a = Math.PI.toFloat() * 2f * i / 3f
+            val blade = Path().apply {
+                // 叶根 → 叶尖：前缘向内收，形成弯钩
+                moveTo(pt(a, 2.2f).x, pt(a, 2.2f).y)
+                quadraticBezierTo(
+                    pt(a + 0.6f, 4.5f).x, pt(a + 0.6f, 4.5f).y,
+                    pt(a + 1.0f, 9.5f).x, pt(a + 1.0f, 9.5f).y,
+                )
+                // 叶尖 → 叶根：后缘向外鼓，撑出叶宽
+                quadraticBezierTo(
+                    pt(a + 1.9f, 6.0f).x, pt(a + 1.9f, 6.0f).y,
+                    pt(a + 0.75f, 2.2f).x, pt(a + 0.75f, 2.2f).y,
+                )
+                close()
+            }
+            drawPath(blade, c, style = s)
+        }
+        drawCircle(c, radius = px(1.3f), center = Offset(cx, cy))
     }
 }
 

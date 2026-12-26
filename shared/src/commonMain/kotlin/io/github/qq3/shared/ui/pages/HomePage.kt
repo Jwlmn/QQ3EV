@@ -1,5 +1,10 @@
 package io.github.qq3.shared.ui.pages
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -396,7 +402,21 @@ private fun ClimateSummaryCard(
                     .background(QQ3Colors.AccentSoft),
                 contentAlignment = Alignment.Center,
             ) {
-                QQ3Icon(IconKind.Thermometer, QQ3Colors.Accent, size = 17.dp)
+                if (on) {
+                    // 空调运行中：风扇匀速转动，表示正在工作
+                    val transition = rememberInfiniteTransition(label = "climateFan")
+                    val angle by transition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(2400, easing = LinearEasing),
+                        ),
+                        label = "fanRotation",
+                    )
+                    QQ3Icon(IconKind.Fan, QQ3Colors.Accent, modifier = Modifier.rotate(angle), size = 17.dp)
+                } else {
+                    QQ3Icon(IconKind.Thermometer, QQ3Colors.Accent, size = 17.dp)
+                }
             }
         }
         Spacer(Modifier.height(QQ3Spacing.sm))
