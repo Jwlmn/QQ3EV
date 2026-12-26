@@ -31,13 +31,13 @@ import chery_qq3.shared.generated.resources.car_qq3_cabin
 import io.github.qq3.shared.AirDuration
 import io.github.qq3.shared.AirTemperature
 import io.github.qq3.shared.VehicleSnapshot
-import io.github.qq3.shared.ui.components.AirDurationPicker
 import io.github.qq3.shared.ui.components.HeroGradient
 import io.github.qq3.shared.ui.components.PrimaryActionButton
 import io.github.qq3.shared.ui.components.QQ3PullRefresh
 import io.github.qq3.shared.ui.components.StatusPill
 import io.github.qq3.shared.ui.components.SurfaceCard
 import io.github.qq3.shared.ui.components.TemperatureStepper
+import io.github.qq3.shared.ui.components.WheelColumn
 import io.github.qq3.shared.ui.theme.QQ3Colors
 import io.github.qq3.shared.ui.theme.QQ3Spacing
 import io.github.qq3.shared.ui.theme.QQ3Type
@@ -59,6 +59,9 @@ import org.jetbrains.compose.resources.imageResource
  *
  * 顶部 Hero：座舱俯视图 + 唯一一处「− 目标温度 +」。读数与加减按钮合并后
  * 不再在下方卡片里重复（2026-12-26 之前 Hero 大号读数与卡内步进器各画一遍）。
+ *
+ * 运行时长是卡片内常驻的 3 行滚轮（不再折叠成一行点开弹窗）：滚动经过的
+ * 中间档位同样会触发 App 层的 600ms 防抖下发，停手后只发最后停下的那一档。
  */
 @Composable
 fun ClimatePage(
@@ -190,11 +193,14 @@ fun ClimatePage(
                         color = QQ3Colors.Ink,
                     )
 
-                    Spacer(Modifier.height(QQ3Spacing.lg))
-                    AirDurationPicker(
-                        selected = durationMinutes,
-                        onSelect = onDurationChange,
+                    Spacer(Modifier.height(QQ3Spacing.md))
+                    WheelColumn(
+                        items = AirDuration.OPTIONS,
+                        selectedIndex = AirDuration.OPTIONS.indexOf(durationMinutes).coerceAtLeast(0),
+                        onSelectIndex = { onDurationChange(AirDuration.OPTIONS[it]) },
+                        label = { AirDuration.label(it) },
                         enabled = !busy,
+                        visibleRows = 3,
                     )
                     Spacer(Modifier.height(QQ3Spacing.lg))
 
