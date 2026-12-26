@@ -96,8 +96,10 @@ fun <T> WheelColumn(
             .distinctUntilChanged()
             .collect { index ->
                 // 点击触发的滚动过渡期间不回写中间项，选中值以点击目标为准。
-                if (!programmaticScroll.isRunning && index != currentSelected) {
-                    items.getOrNull(index)?.let { currentOnSelect(index) }
+                // 按下标判断而不是 `items[index]?.let`：选项值本身可以为 null
+                // （空调时长的「常开」），按值判空会让这一档永远选不中。
+                if (!programmaticScroll.isRunning && index != currentSelected && index in items.indices) {
+                    currentOnSelect(index)
                 }
             }
     }
