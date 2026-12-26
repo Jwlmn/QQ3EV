@@ -196,16 +196,6 @@ fun ClimatePage(
                         onSelect = onDurationChange,
                         enabled = !busy,
                     )
-                    Spacer(Modifier.height(QQ3Spacing.sm))
-                    Text(
-                        if (on) {
-                            "修改时长会立即重新下发并重置倒计时"
-                        } else {
-                            "到达时长后空调自动关闭；常开由你手动关闭"
-                        },
-                        fontSize = QQ3Type.Micro,
-                        color = QQ3Colors.InkSecondary,
-                    )
                     Spacer(Modifier.height(QQ3Spacing.lg))
 
                     PrimaryActionButton(
@@ -228,14 +218,6 @@ fun ClimatePage(
                         Spacer(Modifier.height(QQ3Spacing.sm))
                         Text(
                             "已受理，等待车辆上报；结果未知时请勿重复操作",
-                            fontSize = QQ3Type.Micro,
-                            color = QQ3Colors.Warning,
-                        )
-                    }
-                    if (stale) {
-                        Spacer(Modifier.height(QQ3Spacing.sm))
-                        Text(
-                            "状态来自 ${dataAgeMinutes} 分钟前",
                             fontSize = QQ3Type.Micro,
                             color = QQ3Colors.Warning,
                         )
